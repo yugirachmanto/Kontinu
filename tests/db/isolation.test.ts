@@ -1,35 +1,17 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createDatabase, id } from './harness'
 
-const root = join(import.meta.dirname, '..', '..')
-const db = new PGlite()
+let db: Awaited<ReturnType<typeof createDatabase>>['db']
+let as: Awaited<ReturnType<typeof createDatabase>>['as']
 
-const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`
 const A = { business: id(1), outlet: id(11), outlet2: id(12), item: id(21) }
 const B = { business: id(2), outlet: id(13), item: id(22) }
 const users = { ownerA: id(101), managerA: id(102), cashierA: id(103), waiterA: id(104), ownerB: id(201), stranger: id(301) }
 
-/** Jalankan SQL sebagai pengguna masuk, persis seperti lewat API. */
-async function as(user: string | null, sql: string) {
-  await db.exec(`set role ${user ? 'authenticated' : 'anon'}; set request.jwt.claim.sub = '${user ?? ''}';`)
-  try {
-    return await db.query<Record<string, unknown>>(sql)
-  } finally {
-    await db.exec(`reset role; reset request.jwt.claim.sub;`)
-  }
-}
-
 beforeAll(async () => {
-  await db.exec(readFileSync(join(root, 'tests/db/supabase-shim.sql'), 'utf8'))
-  const migrations = join(root, 'supabase/migrations')
-  for (const file of readdirSync(migrations).sort()) {
-    await db.exec(readFileSync(join(migrations, file), 'utf8'))
-  }
+  ;({ db, as } = await createDatabase())
   await db.exec(`
     insert into auth.users (id) values ${Object.values(users).map(u => `('${u}')`).join(',')};
-    insert into profiles (user_id, full_name) select id, 'x' from auth.users;
     insert into businesses (id, name) values ('${A.business}', 'Usaha A'), ('${B.business}', 'Usaha B');
     insert into outlets (id, business_id, code, name) values
       ('${A.outlet}', '${A.business}', 'A1', 'A satu'),
