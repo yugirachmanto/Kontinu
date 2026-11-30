@@ -1,0 +1,132 @@
+# Model data Kontinu POS, versi pertama
+
+Draf, 30 November 2026. Seluruhnya **usulan**, diturunkan dari [konsep-pos.md](konsep-pos.md). Belum ada database atau kode. Nama tabel dalam bahasa Inggris.
+
+## 1. Gambaran
+
+```mermaid
+erDiagram
+    businesses ||--o{ outlets : punya
+    businesses ||--o{ memberships : anggota
+    outlets ||--o{ devices : perangkat
+    outlets ||--o{ dining_tables : meja
+    outlets ||--o{ business_days : hari
+    business_days ||--o{ shifts : shift
+    business_days ||--o{ orders : pesanan
+    orders ||--o{ order_items : isi
+    orders ||--o{ bills : tagihan
+    bills ||--o{ bill_lines : baris
+    order_items ||--o{ bill_lines : dialokasikan
+    bills ||--o{ payments : dibayar
+    payments ||--o{ refunds : dikembalikan
+```
+
+Inti rancangan: **pesanan** (apa yang diminta) terpisah dari **bill** (apa yang ditagih) dan **pembayaran** (uang yang diterima).
+
+## 2. Usaha, orang, dan izin
+
+| Tabel | Isi |
+|---|---|
+| `businesses` | Usaha (pelanggan Kontinu) |
+| `outlets` | Outlet, zona waktu, jam ganti hari, kode outlet |
+| `profiles` | Satu orang satu akun |
+| `memberships` | Orang, usaha, peran (pemilik, manager, kasir, pelayan) |
+| `membership_outlets` | Outlet yang boleh diakses |
+| `role_permissions` | Perubahan izin bawaan per usaha |
+| `manager_pins` | PIN tersimpan teracak (hash), bukan angka aslinya |
+| `devices` | Perangkat terdaftar, jenis, penanda kasir utama, terakhir terhubung |
+| `subscriptions` | Produk yang aktif per usaha |
+
+Peran **pemilik** diusulkan memiliki semua izin manager.
+
+## 3. Menu, harga, dan pengaturan
+
+| Tabel | Isi |
+|---|---|
+| `menu_categories`, `menu_items` | Menu per usaha |
+| `modifier_groups`, `modifiers` | Pilihan tambahan: wajib atau tidak, minimal dan maksimal pilih, tambahan harga |
+| `item_modifier_groups` | Menu mana memakai pilihan mana |
+| `outlet_menu_items` | Harga dan ketersediaan per outlet |
+| `sales_channels` | Kanal online, persentase kenaikan, kelipatan pembulatan |
+| `channel_item_prices` | Harga khusus per menu per kanal (opsional) |
+| `dining_tables` | Meja per outlet |
+| `order_type_settings` | Makan di tempat, bawa pulang, online: aktif, nomor antrean, kena service |
+| `charge_settings` | Pajak, service, termasuk harga atau belum, service dipajaki atau tidak, pembulatan |
+| `payment_methods` | Metode bayar, termasuk "lewat kanal"; penanda masuk kas laci atau tidak |
+
+## 4. Transaksi
+
+| Tabel | Isi penting |
+|---|---|
+| `business_days` | Tanggal bisnis per outlet; status terbuka atau sudah Settlement |
+| `shifts` | Kasir, perangkat, modal awal, kas dihitung, kas seharusnya, selisih |
+| `orders` | Jenis, meja, kanal, nomor pesanan kanal, nomor antrean, status, salinan pengaturan pajak dan service |
+| `order_items` | Menu, **salinan nama dan harga**, jumlah (harus positif), catatan, siapa dan kapan |
+| `order_item_modifiers` | Salinan pilihan tambahan dan harganya |
+| `kitchen_tickets` | Tiket tercetak dan item di dalamnya; status cetak |
+| `bills` | Nomor struk, subtotal, diskon, service, pajak, pembulatan, total, status |
+| `bill_lines` | Item mana dan berapa jumlahnya masuk bill mana |
+| `payments` | Metode, jumlah, uang diterima, kembalian, shift |
+| `refunds` | Merujuk pembayaran asal, jumlah, alasan, penyetuju |
+| `voids` | Pembatalan item, pesanan, atau bill; alasan, pelaku, penyetuju |
+| `discounts` | Jenis, nilai, alasan, penyetuju |
+
+### Status pesanan
+
+`terbuka` → `lunas`, atau `dibatalkan`, atau `digabung`.
+
+### Gabung meja
+
+Item pindah ke pesanan tujuan. Pesanan asal berstatus `digabung` dan menunjuk tujuannya. Diusulkan hanya boleh bila belum ada pembayaran di keduanya.
+
+### Pisah bill
+
+| Cara | Disimpan sebagai |
+|---|---|
+| Per item | Beberapa bill, `bill_lines` membagi item |
+| Bagi rata | Satu bill, beberapa pembayaran |
+| Nominal bebas | Satu bill, beberapa pembayaran |
+
+Total dihitung sekali di tingkat pesanan, lalu dibagikan ke bill, sehingga jumlahnya selalu sama persis. Item yang ditambahkan setelah ada bill lunas masuk ke bill baru.
+
+## 5. Aturan data
+
+**Uang dan angka**
+- Uang bilangan bulat rupiah. Tarif disimpan sebagai basis poin (11% = 1100).
+- Server menghitung ulang total dari salinan harga dan tarif, lalu membandingkan.
+
+**Sejarah tidak berubah**
+- Nama, harga, dan tarif disalin ke transaksi saat terjadi.
+- Bill lunas tidak diedit. Koreksi lewat `voids` dan `refunds`.
+- Data induk yang sudah dipakai dinonaktifkan, bukan dihapus.
+
+**Offline**
+- Nomor identitas (UUID) dibuat di perangkat, sehingga kiriman ulang tidak menggandakan.
+- Tiap data menyimpan waktu kejadian di perangkat dan waktu diterima server.
+- Nomor struk berurutan per perangkat, misalnya `OUT1-K1-000123`, supaya unik tanpa internet.
+- Nomor antrean diberikan perangkat kasir.
+- Pelayan hanya menambah item, tidak mengubah yang sudah diterima; ini mencegah tabrakan dengan kasir.
+- Kiriman yang ditolak server tetap tersimpan dan terlihat sampai ditangani. Tidak pernah dihapus otomatis.
+- Settlement ditolak selama kasir masih punya antrean belum terkirim atau ada pesanan terbuka.
+
+**Keamanan**
+- Semua tabel usaha memuat `business_id`; database menolak akses lintas usaha (RLS).
+- Relasi antar tabel menyertakan `business_id`, sehingga data satu usaha tidak bisa menunjuk milik usaha lain.
+- `memberships`, `role_permissions`, dan `subscriptions` tidak bisa ditulis langsung oleh pengguna.
+- Pembayaran, void, refund, diskon, dan Settlement hanya lewat fungsi server yang memeriksa pemanggil, usaha, outlet, dan peran.
+- `audit_log` hanya bisa ditambah.
+
+**Untuk Accounting nanti**
+- `outbox_events` mencatat kejadian: bill lunas, refund, void, Settlement. Accounting membaca kejadian ini, tidak menulis tabel POS.
+
+## 6. Belum dibuat di versi pertama
+
+Stok dan resep, pelanggan, promo, komisi platform. `menu_items` punya identitas tetap sehingga resep bisa ditempelkan belakangan.
+
+## 7. Pertanyaan terbuka
+
+- Sudah dijawab: hari bisnis berganti pukul 00.00 waktu outlet. Kolom jam ganti hari tetap ada per outlet dengan bawaan 00.00 (kolom ini usulan).
+- Sudah dijawab: outlet pertama tidak punya uang keluar atau masuk laci di luar penjualan, jadi `cash_movements` tidak dibuat di versi pertama.
+- Satu hari bisa lebih dari satu shift? Model ini sudah memungkinkan.
+- Apakah harga menu bisa berbeda antar outlet? Model ini sudah memungkinkan.
+- Cara memeriksa PIN manager saat offline dengan aman: dirancang di tahap arsitektur.
