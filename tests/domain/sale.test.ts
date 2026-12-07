@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import type { ChargeRow } from '../../src/lib/charges'
+import {
+  addLine,
+  billNumber,
+  cartTotals,
+  linePrice,
+  modifierProblem,
+  quickCash,
+  settle,
+  unitPrice,
+  type SaleChannel,
+  type SellItem,
+} from '../../src/lib/sale'
+
+const teh: SellItem = {
+  id: 'teh',
+  category_id: 'minuman',
+  name: 'Es Teh',
+  price: 10000,
+  groups: [
+    { id: 'gula', name: 'Gula', min_select: 1, max_select: 1, modifiers: [{ id: 'normal', name: 'Normal', extra_price: 0 }, { id: 'less', name: 'Less', extra_price: 0 }] },
+    { id: 'topping', name: 'Topping', min_select: 0, max_select: 2, modifiers: [{ id: 'boba', name: 'Boba', extra_price: 3000 }] },
+  ],
+}
+const gofood: SaleChannel = { id: 'gofood', name: 'GoFood', markup_bps: 2000, rounding_step: 500, special: {} }
+const noCharges: ChargeRow = {
+  tax_enabled: false, tax_bps: 0, tax_included: false, service_enabled: false, service_bps: 0,
+  service_included: false, service_taxable: true, cash_rounding_step: 100,
+}
+
+describe('harga', () => {
+  it('harga kanal: kenaikan dibulatkan ke atas, harga khusus dipakai apa adanya', () => {
+    expect(unitPrice(teh, null)).toBe(10000)
+    expect(unitPrice(teh, gofood)).toBe(12000)
+    expect(unitPrice(teh, { ...gofood, special: { teh: 11000 } })).toBe(11000)
+    expect(linePrice(teh, { modifierIds: ['normal', 'boba'] }, gofood)).toBe(15000)
+  })
+
+  it('aturan pilihan tambahan', () => {
+    expect(modifierProblem(teh.groups, [])).toBe('Pilih Gula.')
+    expect(modifierProblem(teh.groups, ['normal', 'less'])).toBe('Gula paling banyak 1.')
+    expect(modifierProblem(teh.groups, ['less', 'boba'])).toBe('')
+  })
+})
+
+describe('keranjang', () => {
+  it('baris yang sama digabung, catatan berbeda dipisah', () => {
+    let cart = addLine([], { itemId: 'teh', modifierIds: ['boba', 'less'], qty: 1, note: '' })
+    cart = addLine(cart, { itemId: 'teh', modifierIds: ['less', 'boba'], qty: 2, note: ' ' })
+    cart = addLine(cart, { itemId: 'teh', modifierIds: ['less', 'boba'], qty: 1, note: 'Es sedikit' })
+    expect(cart.map(l => l.qty)).toEqual([3, 1])
+  })
+
+  it('total keranjang memakai modul hitung', () => {
+    const cart = addLine([], { itemId: 'teh', modifierIds: ['less', 'boba'], qty: 2, note: '' })
+    const totals = cartTotals(cart, new Map([['teh', teh]]), { ...noCharges, tax_enabled: true, tax_bps: 1000 }, true, null)
+    expect(totals).toMatchObject({ gross: 26000, tax: 2600, total: 28600 })
+    expect(cartTotals([], new Map(), noCharges, true, null)).toBeNull()
+  })
+})
+
+describe('bayar', () => {
+  it('sisa tunai dibulatkan ke bawah, kembalian dari tunai', () => {
+    expect(settle(41000, 10300, 500, 50000)).toEqual({ remainder: 30700, cashDue: 30500, rounding: -200, change: 19500, short: 0, overpaid: false })
+    expect(settle(15000, 0, 100, 10000)).toMatchObject({ cashDue: 15000, short: 5000, change: 0 })
+    expect(settle(15000, 16000, 100, 0)).toMatchObject({ remainder: 0, overpaid: true })
+  })
+
+  it('tombol uang cepat', () => {
+    expect(quickCash(41000)).toEqual([41000, 50000, 60000, 100000])
+    expect(quickCash(100000)).toEqual([100000])
+  })
+
+  it('nomor struk sama dengan susunan server', () => {
+    expect(billNumber('U1', 1, '2026-12-07', 12)).toBe('U1-K1-261207-0012')
+  })
+})

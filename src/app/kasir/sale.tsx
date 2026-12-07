@@ -1,0 +1,705 @@
+'use client'
+
+import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { cashierError } from '@/lib/cashier'
+import type { ChargeRow } from '@/lib/charges'
+import type { PairedDevice } from '@/lib/devices'
+import { formatAmount, formatRupiah, parsePrice } from '@/lib/menu'
+import type { PaymentKind } from '@/lib/payment-methods'
+import {
+  addLine,
+  cartTotals,
+  linePrice,
+  modifierProblem,
+  modifiersOf,
+  orderTypeName,
+  quickCash,
+  settle,
+  type CartLine,
+  type ModifierGroup,
+  type OrderType,
+  type SaleChannel,
+  type SellItem,
+} from '@/lib/sale'
+import { browserClient } from '@/lib/supabase/browser'
+
+interface TypeSetting {
+  order_type: OrderType
+  enabled: boolean
+  queue_number: boolean
+  service_charge: boolean
+}
+
+interface Method {
+  id: string
+  name: string
+  kind: PaymentKind
+}
+
+interface SaleData {
+  categories: { id: string; name: string }[]
+  items: Map<string, SellItem>
+  types: TypeSetting[]
+  channels: SaleChannel[]
+  methods: Method[]
+  charges: ChargeRow
+  nextSeq: number
+  nextQueue: number
+}
+
+interface Done {
+  bill_number: string
+  queue_number: number | null
+  total: number
+  change: number
+  cash_rounding: number
+}
+
+const orderTypes: OrderType[] = ['dine_in', 'takeaway', 'online']
+
+async function loadSaleData(device: PairedDevice, businessDayId: string): Promise<SaleData> {
+  const supabase = browserClient()
+  const b = device.business_id
+  const o = device.outlet_id
+  const r = await Promise.all([
+    supabase.from('menu_categories').select('id, name').eq('business_id', b).eq('active', true).order('position').order('name'),
+    supabase.from('menu_items').select('id, category_id, name, price').eq('business_id', b).eq('active', true).order('name'),
+    supabase.from('outlet_menu_items').select('menu_item_id, price, available').eq('outlet_id', o),
+    supabase.from('modifier_groups').select('id, name, min_select, max_select').eq('business_id', b).eq('active', true),
+    supabase.from('modifiers').select('id, group_id, name, extra_price').eq('business_id', b).eq('active', true).order('position').order('name'),
+    supabase.from('item_modifier_groups').select('menu_item_id, group_id').eq('business_id', b).order('position'),
+    supabase.from('order_type_settings').select('order_type, enabled, queue_number, service_charge').eq('outlet_id', o),
+    supabase.from('sales_channels').select('id, name, markup_bps, rounding_step').eq('business_id', b).order('name'),
+    supabase.from('outlet_sales_channels').select('channel_id').eq('outlet_id', o),
+    supabase.from('channel_item_prices').select('channel_id, menu_item_id, price').eq('business_id', b),
+    supabase.from('payment_methods').select('id, name, kind').eq('business_id', b),
+    supabase.from('outlet_payment_methods').select('method_id').eq('outlet_id', o),
+    supabase.from('charge_settings').select('*').eq('outlet_id', o).single(),
+    supabase.from('bills').select('seq').eq('device_id', device.device_id).eq('business_day_id', businessDayId).order('seq', { ascending: false }).limit(1),
+    supabase.from('orders').select('queue_number').eq('business_day_id', businessDayId).not('queue_number', 'is', null).order('queue_number', { ascending: false }).limit(1),
+  ])
+  const failed = r.find(x => x.error)
+  if (failed?.error) throw failed.error
+  const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges, lastBill, lastQueue] =
+    r.map(x => x.data) as [
+      { id: string; name: string }[],
+      { id: string; category_id: string; name: string; price: number }[],
+      { menu_item_id: string; price: number | null; available: boolean }[],
+      { id: string; name: string; min_select: number; max_select: number }[],
+      { id: string; group_id: string; name: string; extra_price: number }[],
+      { menu_item_id: string; group_id: string }[],
+      TypeSetting[],
+      { id: string; name: string; markup_bps: number; rounding_step: number }[],
+      { channel_id: string }[],
+      { channel_id: string; menu_item_id: string; price: number }[],
+      Method[],
+      { method_id: string }[],
+      ChargeRow,
+      { seq: number }[],
+      { queue_number: number }[],
+    ]
+
+  // Sama dengan aturan server: kategori aktif, menu aktif, tidak dimatikan di outlet.
+  const activeCategory = new Set(cats.map(c => c.id))
+  const outletRow = new Map(outletMenu.map(m => [m.menu_item_id, m]))
+  const groupDef = new Map<string, ModifierGroup>(
+    groups.map(g => [g.id, { ...g, modifiers: mods.filter(m => m.group_id === g.id).map(({ id, name, extra_price }) => ({ id, name, extra_price })) }]),
+  )
+  const items = new Map<string, SellItem>()
+  for (const m of menu) {
+    const row = outletRow.get(m.id)
+    if (!activeCategory.has(m.category_id) || row?.available === false) continue
+    items.set(m.id, {
+      id: m.id,
+      category_id: m.category_id,
+      name: m.name,
+      price: row?.price ?? m.price,
+      groups: links.filter(l => l.menu_item_id === m.id).flatMap(l => groupDef.get(l.group_id) ?? []),
+    })
+  }
+  const onChannels = new Set(outletChannels.map(c => c.channel_id))
+  const onMethods = new Set(outletMethods.map(m => m.method_id))
+  const kindOrder: PaymentKind[] = ['cash', 'qris', 'transfer', 'card', 'other']
+  return {
+    categories: cats.filter(c => [...items.values()].some(i => i.category_id === c.id)),
+    items,
+    types: orderTypes.flatMap(t => types.filter(s => s.order_type === t && s.enabled)),
+    channels: channels
+      .filter(c => onChannels.has(c.id))
+      .map(c => ({
+        ...c,
+        special: Object.fromEntries(specials.filter(s => s.channel_id === c.id).map(s => [s.menu_item_id, s.price])),
+      })),
+    methods: methods
+      .filter(m => m.kind === 'cash' || (m.kind !== 'channel' && onMethods.has(m.id)))
+      .sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || a.name.localeCompare(b.name, 'id')),
+    charges,
+    nextSeq: (lastBill[0]?.seq ?? 0) + 1,
+    nextQueue: (lastQueue[0]?.queue_number ?? 0) + 1,
+  }
+}
+
+/** Panel bawah layar untuk pilihan tambahan, keranjang, dan bayar. */
+function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/40" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="mx-auto flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-lg bg-surface-100">
+        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <h2 className="heading">{title}</h2>
+          <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Tutup">
+            <X className="size-5" />
+          </button>
+        </div>
+        <div className="flex-1 space-y-4 overflow-y-auto p-4">{children}</div>
+        <div className="border-t border-line p-4">{footer}</div>
+      </div>
+    </div>
+  )
+}
+
+function Qty({ value, onChange, min = 1 }: { value: number; onChange: (n: number) => void; min?: number }) {
+  return (
+    <div className="flex items-center gap-2">
+      <button type="button" className="btn btn-icon" onClick={() => onChange(Math.max(min, value - 1))} aria-label="Kurangi">
+        <Minus className="size-4" />
+      </button>
+      <span className="w-8 text-center font-mono text-lg">{value}</span>
+      <button type="button" className="btn btn-icon" onClick={() => onChange(Math.min(999, value + 1))} aria-label="Tambah">
+        <Plus className="size-4" />
+      </button>
+    </div>
+  )
+}
+
+export function SaleScreen({
+  device,
+  businessDayId,
+  header,
+}: {
+  device: PairedDevice
+  businessDayId: string
+  header: ReactNode
+}) {
+  const [data, setData] = useState<SaleData | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [category, setCategory] = useState('')
+  const [orderType, setOrderType] = useState<OrderType>('dine_in')
+  const [channelId, setChannelId] = useState('')
+  const [channelRef, setChannelRef] = useState('')
+  const [cart, setCart] = useState<CartLine[]>([])
+  const [picking, setPicking] = useState<{ item: SellItem; selected: string[]; qty: number; note: string } | null>(null)
+  const [pickError, setPickError] = useState('')
+  const [view, setView] = useState<'menu' | 'cart' | 'pay'>('menu')
+  const [nonCash, setNonCash] = useState<Record<string, string>>({})
+  const [tendered, setTendered] = useState('')
+  const [saleId, setSaleId] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [done, setDone] = useState<Done | null>(null)
+
+  const load = useCallback(async () => {
+    setLoadError('')
+    try {
+      const next = await loadSaleData(device, businessDayId)
+      setData(next)
+      setCategory(c => (next.categories.some(x => x.id === c) ? c : (next.categories[0]?.id ?? '')))
+      setOrderType(t => (next.types.some(x => x.order_type === t) ? t : (next.types[0]?.order_type ?? 'dine_in')))
+      setChannelId(c => (next.channels.some(x => x.id === c) ? c : (next.channels[0]?.id ?? '')))
+    } catch (error) {
+      setLoadError(cashierError(error as { code?: string; message: string }))
+    }
+  }, [device, businessDayId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const typeSetting = data?.types.find(t => t.order_type === orderType)
+  const channel = orderType === 'online' ? (data?.channels.find(c => c.id === channelId) ?? null) : null
+  const totals = useMemo(
+    () => (data ? cartTotals(cart, data.items, data.charges, typeSetting?.service_charge ?? false, channel) : null),
+    [cart, data, typeSetting, channel],
+  )
+  const count = cart.reduce((sum, l) => sum + l.qty, 0)
+
+  // Keranjang berubah: penjualan baru (ID baru), pembayaran diisi ulang.
+  useEffect(() => {
+    setSaleId('')
+  }, [cart, orderType, channelId])
+
+  if (loadError) {
+    return (
+      <main className="page space-y-4">
+        {header}
+        <div className="card space-y-3">
+          <p className="text-error">{loadError}</p>
+          <button type="button" className="btn btn-block btn-lg" onClick={() => void load()}>
+            Coba Lagi
+          </button>
+        </div>
+      </main>
+    )
+  }
+  if (!data) {
+    return (
+      <main className="page space-y-4">
+        {header}
+        <p className="small text-ink-muted">Memuat menu…</p>
+      </main>
+    )
+  }
+
+  const items = [...data.items.values()]
+
+  function tapItem(item: SellItem) {
+    if (item.groups.length === 0) {
+      setCart(c => addLine(c, { itemId: item.id, modifierIds: [], qty: 1, note: '' }))
+      return
+    }
+    // Pilihan wajib tunggal yang hanya punya satu opsi langsung terpilih.
+    const preset = item.groups.flatMap(g => (g.min_select === 1 && g.modifiers.length === 1 ? [g.modifiers[0]!.id] : []))
+    setPickError('')
+    setPicking({ item, selected: preset, qty: 1, note: '' })
+  }
+
+  function toggleModifier(group: ModifierGroup, id: string) {
+    if (!picking) return
+    const inGroup = group.modifiers.map(m => m.id)
+    let selected = picking.selected
+    if (selected.includes(id)) selected = selected.filter(x => x !== id)
+    else if (group.max_select === 1) selected = [...selected.filter(x => !inGroup.includes(x)), id]
+    else if (selected.filter(x => inGroup.includes(x)).length < group.max_select) selected = [...selected, id]
+    setPicking({ ...picking, selected })
+  }
+
+  function addPicked() {
+    if (!picking) return
+    const problem = modifierProblem(picking.item.groups, picking.selected)
+    if (problem) {
+      setPickError(problem)
+      return
+    }
+    setCart(c => addLine(c, { itemId: picking.item.id, modifierIds: picking.selected, qty: picking.qty, note: picking.note }))
+    setPicking(null)
+  }
+
+  function setQty(key: string, qty: number) {
+    setCart(c => (qty <= 0 ? c.filter(l => l.key !== key) : c.map(l => (l.key === key ? { ...l, qty } : l))))
+  }
+
+  function openPay() {
+    if (!totals) return
+    setMessage('')
+    setNonCash({})
+    setTendered('')
+    setSaleId(id => id || crypto.randomUUID())
+    setView('pay')
+  }
+
+  const nonCashSum = Object.values(nonCash).reduce((sum, v) => sum + (parsePrice(v) ?? 0), 0)
+  const tenderedValue = parsePrice(tendered) ?? 0
+  const settlement = totals ? settle(totals.total, nonCashSum, data.charges.cash_rounding_step, tenderedValue) : null
+
+  function toggleMethod(m: Method) {
+    if (!totals) return
+    if (m.kind === 'cash') return
+    setNonCash(current => {
+      if (m.id in current) {
+        const { [m.id]: _, ...rest } = current
+        return rest
+      }
+      const used = Object.values(current).reduce((sum, v) => sum + (parsePrice(v) ?? 0), 0)
+      return { ...current, [m.id]: formatAmount(Math.max(0, totals.total - used)) }
+    })
+  }
+
+  async function submit() {
+    if (!totals || !settlement || !data) return
+    setMessage('')
+    if (orderType === 'online') {
+      if (!channel) return setMessage('Pilih kanal online.')
+      if (!channelRef.trim()) return setMessage('Isi nomor pesanan dari aplikasi kanal.')
+    } else {
+      if (settlement.overpaid) return setMessage('Non-tunai melebihi total. Non-tunai dibayar persis, tanpa kembalian.')
+      if (Object.values(nonCash).some(v => !parsePrice(v))) return setMessage('Isi jumlah untuk setiap metode non-tunai.')
+      if (settlement.short > 0) return setMessage(`Uang tunai kurang ${formatRupiah(settlement.short)}.`)
+    }
+    const cash = data.methods.find(m => m.kind === 'cash')
+    const payments =
+      orderType === 'online'
+        ? []
+        : [
+            ...Object.entries(nonCash).map(([method_id, v]) => ({ method_id, amount: parsePrice(v) })),
+            ...(cash && settlement.remainder > 0 && (settlement.cashDue > 0 || tenderedValue > 0)
+              ? [{ method_id: cash.id, tendered: tenderedValue }]
+              : []),
+          ]
+    const sale = {
+      id: saleId,
+      ordered_at: new Date().toISOString(),
+      order_type: orderType,
+      receipt_seq: data.nextSeq,
+      queue_number: typeSetting?.queue_number ? data.nextQueue : null,
+      channel_id: channel?.id ?? null,
+      channel_order_ref: orderType === 'online' ? channelRef.trim() : null,
+      items: cart.map(l => ({ menu_item_id: l.itemId, qty: l.qty, modifiers: l.modifierIds, note: l.note || null })),
+      payments,
+      expected_total: totals.total,
+    }
+    setBusy(true)
+    const { data: result, error } = await browserClient().rpc('record_sale', { device_token: device.token, sale })
+    setBusy(false)
+    if (error) {
+      setMessage(cashierError(error))
+      // Nomor struk atau antrean bentrok, atau menu berubah: muat ulang agar angka segar.
+      if (/sudah dipakai|Muat ulang/.test(error.message)) void load()
+      return
+    }
+    setDone(result as Done)
+    setData(d => (d ? { ...d, nextSeq: d.nextSeq + 1, nextQueue: d.nextQueue + (typeSetting?.queue_number ? 1 : 0) } : d))
+    setCart([])
+    setChannelRef('')
+    setView('menu')
+  }
+
+  if (done) {
+    return (
+      <main className="page space-y-4">
+        {header}
+        <section className="card space-y-4 text-center">
+          <p className="tag tag-ok mx-auto w-fit">Lunas</p>
+          <p className="font-mono text-sm text-ink-muted">{done.bill_number}</p>
+          {done.queue_number && (
+            <p>
+              Nomor Antrean <span className="block text-5xl font-bold">{done.queue_number}</span>
+            </p>
+          )}
+          <dl className="space-y-1 text-left">
+            <div className="flex justify-between">
+              <dt className="text-ink-muted">Total</dt>
+              <dd className="font-mono">{formatRupiah(done.total)}</dd>
+            </div>
+            {done.cash_rounding !== 0 && (
+              <div className="flex justify-between">
+                <dt className="text-ink-muted">Pembulatan Tunai</dt>
+                <dd className="font-mono">−{formatRupiah(-done.cash_rounding)}</dd>
+              </div>
+            )}
+          </dl>
+          <p>
+            Kembalian <span className="block font-mono text-4xl font-bold">{formatRupiah(done.change)}</span>
+          </p>
+          <p className="small text-ink-muted">Cetak struk menyusul setelah cara cetak dipilih.</p>
+          <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => setDone(null)}>
+            Pesanan Baru
+          </button>
+        </section>
+      </main>
+    )
+  }
+
+  return (
+    <main className="page space-y-4 pb-28">
+      {header}
+
+      <div className="flex gap-2" role="radiogroup" aria-label="Jenis Pesanan">
+        {data.types.map(t => (
+          <button
+            key={t.order_type}
+            type="button"
+            role="radio"
+            aria-checked={orderType === t.order_type}
+            className={`btn flex-1 ${orderType === t.order_type ? 'btn-primary' : ''}`}
+            onClick={() => setOrderType(t.order_type)}
+          >
+            {orderTypeName[t.order_type]}
+          </button>
+        ))}
+      </div>
+
+      {orderType === 'online' && (
+        <div className="card space-y-3">
+          {data.channels.length === 0 ? (
+            <p className="small text-error">Belum ada kanal online yang aktif di outlet ini.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {data.channels.map(c => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`btn ${channelId === c.id ? 'btn-primary' : ''}`}
+                  onClick={() => setChannelId(c.id)}
+                  aria-pressed={channelId === c.id}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <label className="block">
+            Nomor Pesanan Kanal
+            <input className="field font-mono" value={channelRef} onChange={e => setChannelRef(e.target.value)} maxLength={40} placeholder="Misalnya F-123" />
+          </label>
+        </div>
+      )}
+
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+        {data.categories.map(c => (
+          <button
+            key={c.id}
+            type="button"
+            className={`btn shrink-0 ${category === c.id ? 'btn-primary' : ''}`}
+            onClick={() => setCategory(c.id)}
+            aria-pressed={category === c.id}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
+
+      {items.length === 0 ? (
+        <p className="card small text-ink-muted">Belum ada menu yang dijual di outlet ini. Atur di back office.</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          {items
+            .filter(i => i.category_id === category)
+            .map(item => (
+              <button
+                key={item.id}
+                type="button"
+                className="flex min-h-20 flex-col items-start justify-between rounded-md border border-line bg-surface-200 p-3 text-left hover:bg-surface-300"
+                onClick={() => tapItem(item)}
+              >
+                <span className="font-semibold leading-tight">{item.name}</span>
+                <span className="small font-mono text-ink-muted">{formatRupiah(linePrice(item, { modifierIds: [] }, channel))}</span>
+              </button>
+            ))}
+        </div>
+      )}
+
+      {count > 0 && totals && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface-100 p-3">
+          <button type="button" className="btn btn-primary btn-lg mx-auto flex w-full max-w-md justify-between" onClick={() => setView('cart')}>
+            <span className="flex items-center gap-2">
+              <ShoppingBag className="size-5" />
+              {count} Item
+            </span>
+            <span className="font-mono">{formatRupiah(totals.total)}</span>
+          </button>
+        </div>
+      )}
+
+      {picking && (
+        <Sheet
+          title={picking.item.name}
+          onClose={() => setPicking(null)}
+          footer={
+            <div className="space-y-2">
+              {pickError && <p role="alert" className="small text-error">{pickError}</p>}
+              <div className="flex items-center justify-between gap-3">
+                <Qty value={picking.qty} onChange={qty => setPicking({ ...picking, qty })} />
+                <button type="button" className="btn btn-primary btn-lg flex-1" onClick={addPicked}>
+                  Tambah {formatRupiah(linePrice(picking.item, { modifierIds: picking.selected }, channel) * picking.qty)}
+                </button>
+              </div>
+            </div>
+          }
+        >
+          {picking.item.groups.map(g => (
+            <fieldset key={g.id}>
+              <legend className="mb-2 font-semibold">
+                {g.name}
+                <span className="small ml-2 font-normal text-ink-muted">
+                  {g.min_select > 0 ? 'Wajib' : 'Opsional'}
+                  {g.max_select > 1 ? `, maks. ${g.max_select}` : ''}
+                </span>
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {g.modifiers.map(m => {
+                  const on = picking.selected.includes(m.id)
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      aria-pressed={on}
+                      className={`btn h-auto min-h-12 flex-col items-start py-2 ${on ? 'btn-primary' : ''}`}
+                      onClick={() => toggleModifier(g, m.id)}
+                    >
+                      <span>{m.name}</span>
+                      {m.extra_price > 0 && <span className="small font-mono">+{formatRupiah(m.extra_price)}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            </fieldset>
+          ))}
+          <label className="block">
+            Catatan
+            <input
+              className="field"
+              value={picking.note}
+              onChange={e => setPicking({ ...picking, note: e.target.value })}
+              maxLength={140}
+              placeholder="Misalnya es sedikit"
+            />
+          </label>
+        </Sheet>
+      )}
+
+      {view === 'cart' && totals && (
+        <Sheet
+          title={`Pesanan · ${orderTypeName[orderType]}${channel ? ` ${channel.name}` : ''}`}
+          onClose={() => setView('menu')}
+          footer={
+            <button type="button" className="btn btn-primary btn-block btn-lg" onClick={openPay}>
+              Bayar {formatRupiah(totals.total)}
+            </button>
+          }
+        >
+          <ul className="divide-y divide-line">
+            {cart.map(l => {
+              const item = data.items.get(l.itemId)
+              if (!item) return null
+              const mods = modifiersOf(item, l.modifierIds)
+              return (
+                <li key={l.key} className="flex items-start gap-3 py-3">
+                  <div className="flex-1">
+                    <p className="font-semibold">{item.name}</p>
+                    {mods.length > 0 && <p className="small text-ink-muted">{mods.map(m => m.name).join(', ')}</p>}
+                    {l.note && <p className="small italic text-ink-muted">{l.note}</p>}
+                    <p className="small font-mono">{formatRupiah(linePrice(item, l, channel) * l.qty)}</p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {l.qty === 1 ? (
+                      <button type="button" className="btn btn-icon text-error" onClick={() => setQty(l.key, 0)} aria-label={`Hapus ${item.name}`}>
+                        <Trash2 className="size-4" />
+                      </button>
+                    ) : null}
+                    <Qty value={l.qty} onChange={qty => setQty(l.key, qty)} min={1} />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <dl className="space-y-1 border-t border-line pt-3">
+            {(
+              [
+                ['Subtotal', totals.gross],
+                ...(totals.service ? [['Service', totals.service] as const] : []),
+                ...(totals.tax ? [['Pajak', totals.tax] as const] : []),
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="flex justify-between">
+                <dt className="text-ink-muted">{label}</dt>
+                <dd className="font-mono">{formatRupiah(value)}</dd>
+              </div>
+            ))}
+            <div className="flex justify-between font-semibold">
+              <dt>Total</dt>
+              <dd className="font-mono">{formatRupiah(totals.total)}</dd>
+            </div>
+          </dl>
+        </Sheet>
+      )}
+
+      {view === 'pay' && totals && settlement && (
+        <Sheet
+          title={`Bayar ${formatRupiah(totals.total)}`}
+          onClose={() => setView('cart')}
+          footer={
+            <div className="space-y-2">
+              {message && <p role="alert" className="small text-error">{message}</p>}
+              <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => void submit()} disabled={busy}>
+                {busy ? 'Menyimpan…' : 'Selesaikan'}
+              </button>
+            </div>
+          }
+        >
+          {orderType === 'online' ? (
+            <p>
+              Dibayar lewat <span className="font-semibold">{channel?.name ?? 'kanal'}</span>. Tidak masuk kas laci.
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-2">
+                {data.methods
+                  .filter(m => m.kind !== 'cash')
+                  .map(m => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      aria-pressed={m.id in nonCash}
+                      className={`btn ${m.id in nonCash ? 'btn-primary' : ''}`}
+                      onClick={() => toggleMethod(m)}
+                    >
+                      {m.name}
+                    </button>
+                  ))}
+              </div>
+              {Object.keys(nonCash).map(id => {
+                const m = data.methods.find(x => x.id === id)
+                return (
+                  <label key={id} className="block">
+                    {m?.name}
+                    <div className="relative mt-1">
+                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-muted">Rp</span>
+                      <input
+                        className="field mt-0 pl-10 font-mono text-lg"
+                        inputMode="numeric"
+                        value={nonCash[id]}
+                        onChange={e => setNonCash({ ...nonCash, [id]: e.target.value })}
+                      />
+                    </div>
+                  </label>
+                )
+              })}
+              {settlement.remainder > 0 && (
+                <div className="space-y-2">
+                  <label className="block">
+                    Tunai Diterima
+                    <span className="small ml-2 text-ink-muted">
+                      harus {formatRupiah(settlement.cashDue)}
+                      {settlement.rounding !== 0 && ` (dibulatkan dari ${formatRupiah(settlement.remainder)})`}
+                    </span>
+                    <div className="relative mt-1">
+                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-muted">Rp</span>
+                      <input
+                        className="field mt-0 h-14 pl-10 font-mono text-2xl"
+                        inputMode="numeric"
+                        value={tendered}
+                        onChange={e => setTendered(e.target.value)}
+                        placeholder={formatAmount(settlement.cashDue)}
+                      />
+                    </div>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {quickCash(settlement.cashDue).map(v => (
+                      <button key={v} type="button" className="btn font-mono" onClick={() => setTendered(formatAmount(v))}>
+                        {v === settlement.cashDue ? 'Uang Pas' : formatRupiah(v)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <dl className="space-y-1 border-t border-line pt-3">
+                {settlement.overpaid ? (
+                  <p className="small text-error">Non-tunai melebihi total.</p>
+                ) : settlement.remainder === 0 ? (
+                  <p className="small text-ink-muted">Lunas tanpa tunai.</p>
+                ) : (
+                  <div className="flex justify-between text-lg font-semibold">
+                    <dt>{settlement.short > 0 ? 'Kurang' : 'Kembalian'}</dt>
+                    <dd className={`font-mono ${settlement.short > 0 ? 'text-error' : ''}`}>
+                      {formatRupiah(settlement.short > 0 ? settlement.short : settlement.change)}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </>
+          )}
+        </Sheet>
+      )}
+    </main>
+  )
+}

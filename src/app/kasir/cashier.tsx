@@ -7,11 +7,13 @@ import { deviceNumber, formatTime, pairedDeviceKey, type PairedDevice } from '@/
 import { formatAmount, formatRupiah, parsePrice } from '@/lib/menu'
 import { formatBusinessDate } from '@/lib/shifts'
 import { browserClient } from '@/lib/supabase/browser'
+import { SaleScreen } from './sale'
 
 interface OpenShift {
   id: string
   number: number
   device_id: string
+  business_day_id: string
   opened_at: string
   opening_cash: number
   business_date: string
@@ -83,7 +85,7 @@ export function Cashier({ email }: { email: string }) {
       supabase.from('devices').select('revoked_at').eq('id', d.device_id).maybeSingle(),
       supabase
         .from('shifts')
-        .select('id, number, device_id, opened_at, opening_cash, business_days(business_date), devices(number)')
+        .select('id, number, device_id, business_day_id, opened_at, opening_cash, business_days(business_date), devices(number)')
         .eq('outlet_id', d.outlet_id)
         .is('closed_at', null)
         .maybeSingle(),
@@ -115,6 +117,7 @@ export function Cashier({ email }: { email: string }) {
             id: row.id,
             number: row.number,
             device_id: row.device_id,
+            business_day_id: row.business_day_id,
             opened_at: row.opened_at,
             opening_cash: row.opening_cash,
             business_date: row.business_days?.business_date ?? '',
@@ -346,28 +349,26 @@ export function Cashier({ email }: { email: string }) {
   }
 
   return (
-    <main className="page space-y-4">
-      {header}
-      <section className="card space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="heading">Shift {shift.number}</h2>
-          <span className="tag tag-ok">Terbuka</span>
-        </div>
-        <dl className="small grid grid-cols-2 gap-2">
-          <dt className="text-ink-muted">Hari Bisnis</dt>
-          <dd>{shift.business_date ? formatBusinessDate(shift.business_date) : '—'}</dd>
-          <dt className="text-ink-muted">Dibuka</dt>
-          <dd className="font-mono">{formatTime(shift.opened_at, timezone)}</dd>
-          <dt className="text-ink-muted">Modal Awal</dt>
-          <dd className="font-mono">{formatRupiah(shift.opening_cash)}</dd>
-        </dl>
-      </section>
-      <p className="small rounded-md border border-line bg-surface-200 px-4 py-3 text-ink-muted">
-        Layar penjualan menyusul setelah cara cetak dipilih dari uji di H10.
-      </p>
-      <button type="button" className="btn btn-danger btn-block btn-lg" onClick={startClosing}>
-        Tutup Shift
-      </button>
-    </main>
+    <SaleScreen
+      device={device}
+      businessDayId={shift.business_day_id}
+      header={
+        <>
+          {header}
+          <div className="-mt-2 flex items-center justify-between gap-3 rounded-md border border-line bg-surface-200 px-3 py-2">
+            <p className="small">
+              <span className="font-semibold">Shift {shift.number}</span>
+              <span className="text-ink-muted">
+                {' '}
+                · {shift.business_date ? formatBusinessDate(shift.business_date) : '—'} · sejak {formatTime(shift.opened_at, timezone)}
+              </span>
+            </p>
+            <button type="button" className="btn btn-danger" onClick={startClosing}>
+              Tutup Shift
+            </button>
+          </div>
+        </>
+      }
+    />
   )
 }

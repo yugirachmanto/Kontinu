@@ -27,6 +27,7 @@ const tables = [
   'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
   'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
+  'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments',
 ]
 
 // Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.
@@ -49,6 +50,7 @@ const functions = {
   open_shift: { device_token: 'x', opening_cash: 0 },
   close_shift: { device_token: 'x', counted_cash: 0 },
   close_business_day: { target_outlet: dummy },
+  record_sale: { device_token: 'x', sale: {} },
 }
 
 const results = []

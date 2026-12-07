@@ -117,8 +117,20 @@ insert into public.device_pair_codes (device_id, business_id, outlet_id, code, e
   ('7e570000-0000-4000-8000-0000000000a7', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'ZZZZZ9', now() + interval '15 minutes');
 insert into public.business_days (id, business_id, outlet_id, business_date, opened_by) values
   ('7e570000-0000-4000-8000-0000000000a9', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', current_date, '7e570000-0000-4000-8000-000000000c01');
-insert into public.shifts (business_id, outlet_id, business_day_id, device_id, number, opened_by, opening_cash) values
-  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000a9', '7e570000-0000-4000-8000-0000000000a7', 1, '7e570000-0000-4000-8000-000000000c01', 0);
+insert into public.shifts (id, business_id, outlet_id, business_day_id, device_id, number, opened_by, opening_cash) values
+  ('7e570000-0000-4000-8000-0000000000aa', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000a9', '7e570000-0000-4000-8000-0000000000a7', 1, '7e570000-0000-4000-8000-000000000c01', 0);
+insert into public.orders (id, business_id, outlet_id, business_day_id, shift_id, device_id, order_type, tax_bps, tax_included,
+    service_bps, service_included, service_taxable, cash_rounding_step, ordered_at, created_by) values
+  ('7e570000-0000-4000-8000-0000000000ab', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000a9', '7e570000-0000-4000-8000-0000000000aa', '7e570000-0000-4000-8000-0000000000a7', 'dine_in', 0, false, 0, false, true, 1, now(), '7e570000-0000-4000-8000-000000000c01');
+insert into public.order_items (id, business_id, order_id, line_no, menu_item_id, name, category_name, qty, unit_price, modifiers_price, line_total) values
+  ('7e570000-0000-4000-8000-0000000000ac', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000ab', 1, '7e570000-0000-4000-8000-0000000000a5', 'Es Teh', 'Minuman', 1, 10000, 0, 10000);
+insert into public.order_item_modifiers (business_id, order_item_id, modifier_id, group_name, name, extra_price)
+  select '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000ac', id, 'Gula', name, 0 from public.modifiers where business_id = '7e570000-0000-4000-8000-0000000000a1';
+insert into public.bills (id, business_id, order_id, business_day_id, device_id, seq, number, gross, net, service, tax, total, cash_rounding, paid_at) values
+  ('7e570000-0000-4000-8000-0000000000ad', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000ab', '7e570000-0000-4000-8000-0000000000a9', '7e570000-0000-4000-8000-0000000000a7', 1, 'ZA1-K1-000000-0001', 10000, 10000, 0, 0, 10000, 0, now());
+insert into public.payments (business_id, bill_id, shift_id, method_id, kind, method_name, amount, tendered, change)
+  select '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000ad', '7e570000-0000-4000-8000-0000000000aa', id, 'cash', 'Tunai', 10000, 10000, 0 from public.payment_methods
+  where business_id = '7e570000-0000-4000-8000-0000000000a1' and kind = 'cash';
 
 -- ---------------------------------------------------------------------------
 -- Pemeriksaan
@@ -145,7 +157,8 @@ declare
     'table_areas', 'role_permissions', 'member_permissions',
     'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
     'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
-    'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts'];
+    'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
+    'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments'];
   t text;
   col text;
   n bigint;
@@ -197,6 +210,7 @@ begin
   -- Fungsi juga memeriksa usaha.
   perform pg_temp.check('pemilik B menambah perangkat di outlet usaha A: ditolak', owner_b, format('select count(*) from (select public.add_device(%L, %L)) s', a1, ''), 'deny');
   perform pg_temp.check('pemilik B menutup hari outlet usaha A: ditolak', owner_b, format('select count(*) from (select public.close_business_day(%L)) s', a1), 'deny:tidak punya izin');
+  perform pg_temp.check('pemilik B mencatat penjualan dengan token palsu: ditolak', owner_b, 'select count(*) from (select public.record_sale(''palsu'', ''{}''::jsonb)) s', 'deny:belum terpasang');
   perform pg_temp.check('pemilik B memakai kode pasang usaha A: ditolak', owner_b, 'select count(*) from (select public.claim_device(''ZZZZZ9'')) s', 'deny:tidak punya akses');
   perform pg_temp.check('pemilik B mengubah izin usaha A: ditolak', owner_b,
     format('select count(*) from (select public.set_role_permission(%L, %L, %L, true)) s', a, 'cashier', 'manage_menu'), 'deny');

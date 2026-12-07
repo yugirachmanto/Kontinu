@@ -65,13 +65,14 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 |---|---|
 | `business_days` | Hari bisnis per outlet. Tanggalnya ditetapkan saat shift pertama dibuka (tanggal di zona waktu outlet dikurangi jam ganti hari) dan berlaku sampai hari ditutup, jadi penjualan lewat tengah malam tetap masuk hari itu. Satu hari terbuka per outlet. Tutup Hari (izin `close_day`) hanya bila tidak ada shift terbuka; laporan Settlement menyusul |
 | `shifts` | Satu shift terbuka per outlet. Dibuka dan ditutup dari perangkat kasir terpasang (token perangkat) oleh yang berizin `run_shift`. Modal awal (bawaan dari `charge_settings.opening_cash`), kas dihitung, kas seharusnya. Hitung kas buta: kas seharusnya baru disimpan dan ditampilkan setelah hasil hitung dikirim. Ditutup dari perangkat yang membukanya, kecuali perangkat itu sudah dicabut |
-| `orders` | Jenis, meja, kanal, nomor pesanan kanal, nomor antrean, status, salinan pengaturan pajak dan service |
-| `order_items` | Menu, **salinan nama dan harga**, jumlah (harus positif), catatan, siapa dan kapan |
-| `order_item_modifiers` | Salinan pilihan tambahan dan harganya |
+| `orders` | ID dibuat perangkat (kiriman ulang diterima sekali). Jenis, kanal dan nomor pesanan kanal, nomor antrean (dari perangkat, unik per hari bisnis), shift, perangkat, waktu di perangkat, salinan pajak, service, dan pembulatan tunai. Meja dan status menyusul di tahap meja |
+| `order_items` | Menu, **salinan nama, kategori, dan harga** (harga kanal untuk online), harga pilihan tambahan per porsi, jumlah 1–999, catatan |
+| `order_item_modifiers` | Salinan nama grup, nama pilihan, dan harganya |
 | `kitchen_tickets` | Tiket tercetak dan item di dalamnya; status cetak |
-| `bills` | Nomor struk, subtotal, diskon, service, pajak, pembulatan, total, status |
+| `bills` | Satu per pesanan untuk bayar di depan. Nomor struk `KODE-K1-YYMMDD-0001` (urutan per perangkat per hari bisnis), subtotal, nilai bersih, service, pajak, total, pembulatan tunai (ke bawah, nol atau negatif). Diskon menyusul bersama PIN manager |
 | `bill_lines` | Item mana dan berapa jumlahnya masuk bill mana |
-| `payments` | Metode, jumlah, uang diterima, kembalian, shift |
+| `payments` | Metode (dan salinan jenis serta namanya), jumlah, uang diterima dan kembalian (tunai saja), shift. Non-tunai dibayar persis; sisa tunai dibulatkan ke bawah. Online otomatis Lewat Kanal. Kas seharusnya shift = modal awal + jumlah tunai |
+| (catat) | Semua penjualan lewat fungsi `record_sale` dengan izin Terima Pembayaran (`take_payment`): server memeriksa menu, pilihan tambahan, jenis pesanan, kanal, dan metode, lalu menghitung ulang total dengan rumus `src/domain/bill.ts`; total perangkat yang berbeda ditolak |
 | `refunds` | Merujuk pembayaran asal, jumlah, alasan, penyetuju |
 | `voids` | Pembatalan item, pesanan, atau bill; alasan, pelaku, penyetuju |
 | `discounts` | Jenis, nilai, alasan, penyetuju |

@@ -24,6 +24,8 @@ const permissionHelp: Record<Permission, string> = {
     'Menambah perangkat kasir dan membuat kode pasangnya, memilih kasir utama, mengganti nama, dan mencabut perangkat di outlet yang boleh diakses.',
   run_shift:
     'Membuka shift dengan modal awal dan menutupnya dengan hitung kas, dari perangkat kasir yang terpasang di outlet yang boleh diakses.',
+  take_payment:
+    'Mencatat penjualan dan menerima pembayaran (tunai, non-tunai, bayar campur) dari perangkat kasir di outlet yang boleh diakses, selama shift terbuka di perangkat itu.',
   close_day:
     'Menutup hari bisnis outlet yang boleh diakses setelah semua shift ditutup. Shift berikutnya membuka hari bisnis baru.',
 }

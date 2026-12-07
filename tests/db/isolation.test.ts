@@ -45,8 +45,20 @@ beforeAll(async () => {
       values ('${id(61)}', '${A.business}', '${A.outlet}', 'ABCDEF', now() + interval '15 minutes');
     insert into business_days (id, business_id, outlet_id, business_date, opened_by)
       values ('${id(71)}', '${A.business}', '${A.outlet}', current_date, '${users.ownerA}');
-    insert into shifts (business_id, outlet_id, business_day_id, device_id, number, opened_by, opening_cash)
-      values ('${A.business}', '${A.outlet}', '${id(71)}', '${id(61)}', 1, '${users.ownerA}', 0);
+    insert into shifts (id, business_id, outlet_id, business_day_id, device_id, number, opened_by, opening_cash)
+      values ('${id(72)}', '${A.business}', '${A.outlet}', '${id(71)}', '${id(61)}', 1, '${users.ownerA}', 0);
+    insert into orders (id, business_id, outlet_id, business_day_id, shift_id, device_id, order_type, tax_bps, tax_included,
+        service_bps, service_included, service_taxable, cash_rounding_step, ordered_at, created_by)
+      values ('${id(81)}', '${A.business}', '${A.outlet}', '${id(71)}', '${id(72)}', '${id(61)}', 'dine_in', 0, false, 0, false, true, 1, now(), '${users.ownerA}');
+    insert into order_items (id, business_id, order_id, line_no, menu_item_id, name, category_name, qty, unit_price, modifiers_price, line_total)
+      values ('${id(82)}', '${A.business}', '${id(81)}', 1, '${A.item}', 'Es teh', 'Minuman', 1, 8000, 0, 8000);
+    insert into order_item_modifiers (business_id, order_item_id, modifier_id, group_name, name, extra_price)
+      select '${A.business}', '${id(82)}', id, 'Gula', name, 0 from modifiers where business_id = '${A.business}';
+    insert into bills (id, business_id, order_id, business_day_id, device_id, seq, number, gross, net, service, tax, total, cash_rounding, paid_at)
+      values ('${id(83)}', '${A.business}', '${id(81)}', '${id(71)}', '${id(61)}', 1, 'A1-K1-000000-0001', 8000, 8000, 0, 0, 8000, 0, now());
+    insert into payments (business_id, bill_id, shift_id, method_id, kind, method_name, amount, tendered, change)
+      select '${A.business}', '${id(83)}', '${id(72)}', id, 'cash', 'Tunai', 8000, 8000, 0 from payment_methods
+      where business_id = '${A.business}' and kind = 'cash';
     insert into outlet_menu_items (business_id, outlet_id, menu_item_id, price) values
       ('${A.business}', '${A.outlet}', '${A.item}', 10000),
       ('${A.business}', '${A.outlet2}', '${A.item}', 11000),
@@ -63,6 +75,7 @@ const tenantTables = [
   'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
   'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
+  'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments',
 ]
 
 describe('pemisahan antar usaha', () => {
