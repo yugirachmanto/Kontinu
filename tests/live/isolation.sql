@@ -1,0 +1,259 @@
+-- Uji isolasi antar usaha di database Supabase sungguhan.
+--
+-- Cara pakai: jalankan seluruh berkas ini sebagai satu kueri di SQL editor Supabase
+-- (atau lewat execute_sql). Semuanya di dalam satu transaksi yang diakhiri ROLLBACK,
+-- jadi pengguna, usaha, dan data uji tidak pernah tersimpan. Hasilnya satu tabel:
+-- setiap baris satu pemeriksaan, kolom pass harus true semua.
+--
+-- Pengguna uji dijalankan dengan peran dan identitas (request.jwt.claims) yang sama
+-- seperti yang dipasang API Supabase untuk permintaan dari aplikasi, sehingga yang diuji
+-- adalah RLS, hak kolom, dan fungsi yang sama yang dilalui aplikasi.
+-- Isinya cermin tests/db/isolation.test.ts, ditambah undangan, langganan, dan fungsi.
+
+begin;
+
+create temp table r (at timestamptz default clock_timestamp(), test text, pass boolean, detail text) on commit drop;
+
+-- Jalankan satu kueri sebagai pengguna (null = pengunjung tanpa login). Kueri harus
+-- mengembalikan satu angka. want: 'hidden' (0 baris atau ditolak), 'deny' / 'deny:<pola>'
+-- (harus gagal), atau 'count=N'.
+create function pg_temp.check(test text, uid uuid, q text, want text) returns void language plpgsql as $$
+declare
+  n bigint;
+  err text;
+  ok boolean;
+begin
+  perform set_config('request.jwt.claim.sub', coalesce(uid::text, ''), true);
+  perform set_config('request.jwt.claims',
+    case when uid is null then '{"role":"anon"}' else json_build_object('sub', uid, 'role', 'authenticated')::text end, true);
+  begin
+    if uid is null then set local role anon; else set local role authenticated; end if;
+    execute q into n;
+    reset role;
+  exception when others then
+    err := sqlstate || ' ' || sqlerrm;
+  end;
+  reset role;
+  ok := case
+    when want = 'hidden' then (err is null and n = 0) or err ~ 'permission denied'
+    when want = 'deny' then err is not null
+    when want like 'deny:%' then err ~ substr(want, 6)
+    when want like 'count=%' then err is null and n = substr(want, 7)::bigint
+  end;
+  insert into r (test, pass, detail) values (test, coalesce(ok, false), coalesce(err, 'baris=' || n));
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Data uji. Usaha A: pemilik, manager, kasir, pelayan, dua outlet. Usaha B: pemilik.
+-- Satu orang luar tanpa usaha.
+-- ---------------------------------------------------------------------------
+
+insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at) values
+  ('00000000-0000-0000-0000-000000000000', '7e570000-0000-4000-8000-000000000c01', 'authenticated', 'authenticated', 'uji-pemilik-a@contoh.test', now()),
+  ('00000000-0000-0000-0000-000000000000', '7e570000-0000-4000-8000-000000000c02', 'authenticated', 'authenticated', 'uji-manager-a@contoh.test', now()),
+  ('00000000-0000-0000-0000-000000000000', '7e570000-0000-4000-8000-000000000c03', 'authenticated', 'authenticated', 'uji-kasir-a@contoh.test', now()),
+  ('00000000-0000-0000-0000-000000000000', '7e570000-0000-4000-8000-000000000c04', 'authenticated', 'authenticated', 'uji-pelayan-a@contoh.test', now()),
+  ('00000000-0000-0000-0000-000000000000', '7e570000-0000-4000-8000-000000000d01', 'authenticated', 'authenticated', 'uji-pemilik-b@contoh.test', now()),
+  ('00000000-0000-0000-0000-000000000000', '7e570000-0000-4000-8000-000000000e01', 'authenticated', 'authenticated', 'uji-luar@contoh.test', now());
+insert into public.profiles (user_id, full_name)
+  select id, email from auth.users where id::text like '7e570000-%' on conflict do nothing;
+
+insert into public.businesses (id, name) values
+  ('7e570000-0000-4000-8000-0000000000a1', 'Uji Isolasi A'), ('7e570000-0000-4000-8000-0000000000b1', 'Uji Isolasi B');
+insert into public.outlets (id, business_id, code, name) values
+  ('7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000a1', 'ZA1', 'A Satu'),
+  ('7e570000-0000-4000-8000-0000000000a3', '7e570000-0000-4000-8000-0000000000a1', 'ZA2', 'A Dua'),
+  ('7e570000-0000-4000-8000-0000000000b2', '7e570000-0000-4000-8000-0000000000b1', 'ZB1', 'B Satu');
+insert into public.memberships (business_id, user_id, role) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-000000000c01', 'owner'),
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-000000000c02', 'manager'),
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-000000000c03', 'cashier'),
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-000000000c04', 'waiter'),
+  ('7e570000-0000-4000-8000-0000000000b1', '7e570000-0000-4000-8000-000000000d01', 'owner');
+insert into public.membership_outlets (business_id, user_id, outlet_id) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-000000000c02', '7e570000-0000-4000-8000-0000000000a2'),
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-000000000c03', '7e570000-0000-4000-8000-0000000000a2'),
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-000000000c04', '7e570000-0000-4000-8000-0000000000a2');
+insert into public.subscriptions (business_id, product) values
+  ('7e570000-0000-4000-8000-0000000000a1', 'pos'), ('7e570000-0000-4000-8000-0000000000b1', 'pos');
+insert into public.role_permissions (business_id, role, permission, allowed) values
+  ('7e570000-0000-4000-8000-0000000000a1', 'waiter', 'manage_tables', true);
+insert into public.member_permissions (business_id, user_id, permission, allowed) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-000000000c02', 'manage_charges', false);
+insert into public.invitations (business_id, email, role, outlet_ids, invited_by) values
+  ('7e570000-0000-4000-8000-0000000000a1', 'uji-undangan@contoh.test', 'cashier',
+   array['7e570000-0000-4000-8000-0000000000a2']::uuid[], '7e570000-0000-4000-8000-000000000c01');
+
+insert into public.menu_categories (id, business_id, name) values
+  ('7e570000-0000-4000-8000-0000000000a4', '7e570000-0000-4000-8000-0000000000a1', 'Minuman'),
+  ('7e570000-0000-4000-8000-0000000000b4', '7e570000-0000-4000-8000-0000000000b1', 'Minuman');
+insert into public.menu_items (id, business_id, category_id, name, price) values
+  ('7e570000-0000-4000-8000-0000000000a5', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a4', 'Es Teh', 8000),
+  ('7e570000-0000-4000-8000-0000000000b5', '7e570000-0000-4000-8000-0000000000b1', '7e570000-0000-4000-8000-0000000000b4', 'Kopi', 15000);
+insert into public.outlet_menu_items (business_id, outlet_id, menu_item_id, price) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000a5', 10000),
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a3', '7e570000-0000-4000-8000-0000000000a5', 11000),
+  ('7e570000-0000-4000-8000-0000000000b1', '7e570000-0000-4000-8000-0000000000b2', '7e570000-0000-4000-8000-0000000000b5', 20000);
+insert into public.modifier_groups (id, business_id, name) values
+  ('7e570000-0000-4000-8000-0000000000a6', '7e570000-0000-4000-8000-0000000000a1', 'Gula');
+insert into public.modifiers (business_id, group_id, name) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a6', 'Normal');
+insert into public.item_modifier_groups (business_id, menu_item_id, group_id) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a5', '7e570000-0000-4000-8000-0000000000a6');
+insert into public.outlet_sales_channels (business_id, outlet_id, channel_id)
+  select business_id, '7e570000-0000-4000-8000-0000000000a2', id from public.sales_channels
+  where business_id = '7e570000-0000-4000-8000-0000000000a1' and logo = 'gofood';
+insert into public.channel_item_prices (business_id, channel_id, menu_item_id, price)
+  select business_id, id, '7e570000-0000-4000-8000-0000000000a5', 12000 from public.sales_channels
+  where business_id = '7e570000-0000-4000-8000-0000000000a1' and logo = 'gofood';
+insert into public.table_areas (id, business_id, outlet_id, name) values
+  ('7e570000-0000-4000-8000-0000000000a8', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'Teras Uji');
+insert into public.dining_tables (business_id, outlet_id, area_id, name) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000a8', 'A1');
+insert into public.devices (id, business_id, outlet_id, number, name) values
+  ('7e570000-0000-4000-8000-0000000000a7', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 1, 'Kasir 1');
+insert into public.device_pair_codes (device_id, business_id, outlet_id, code, expires_at) values
+  ('7e570000-0000-4000-8000-0000000000a7', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'ZZZZZ9', now() + interval '15 minutes');
+
+-- ---------------------------------------------------------------------------
+-- Pemeriksaan
+-- ---------------------------------------------------------------------------
+
+do $$
+declare
+  a constant text := '7e570000-0000-4000-8000-0000000000a1';
+  b constant text := '7e570000-0000-4000-8000-0000000000b1';
+  a1 constant text := '7e570000-0000-4000-8000-0000000000a2';
+  a2 constant text := '7e570000-0000-4000-8000-0000000000a3';
+  b1 constant text := '7e570000-0000-4000-8000-0000000000b2';
+  item_a constant text := '7e570000-0000-4000-8000-0000000000a5';
+  cat_a constant text := '7e570000-0000-4000-8000-0000000000a4';
+  owner_a constant uuid := '7e570000-0000-4000-8000-000000000c01';
+  manager_a constant uuid := '7e570000-0000-4000-8000-000000000c02';
+  cashier_a constant uuid := '7e570000-0000-4000-8000-000000000c03';
+  waiter_a constant uuid := '7e570000-0000-4000-8000-000000000c04';
+  owner_b constant uuid := '7e570000-0000-4000-8000-000000000d01';
+  stranger constant uuid := '7e570000-0000-4000-8000-000000000e01';
+  tables text[] := array[
+    'businesses', 'outlets', 'memberships', 'membership_outlets', 'subscriptions', 'invitations',
+    'menu_categories', 'menu_items', 'outlet_menu_items', 'dining_tables', 'audit_log',
+    'table_areas', 'role_permissions', 'member_permissions',
+    'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
+    'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes'];
+  t text;
+  col text;
+  n bigint;
+  missing text;
+begin
+  -- Struktur
+  select string_agg(relname, ', ') into missing from pg_class
+    where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity;
+  insert into r (test, pass, detail) values ('semua tabel public memakai RLS', missing is null, coalesce('tanpa RLS: ' || missing, 'ok'));
+
+  select string_agg(c.relname, ', ') into missing from pg_class c
+    where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname <> 'profiles'
+      and c.relname <> all (tables);
+  insert into r (test, pass, detail) values ('daftar uji mencakup semua tabel usaha', missing is null, coalesce('belum diuji: ' || missing, 'ok'));
+
+  select string_agg(p.proname, ', ') into missing from pg_proc p
+    where p.pronamespace in ('public'::regnamespace, 'app'::regnamespace) and has_function_privilege('anon', p.oid, 'execute');
+  insert into r (test, pass, detail) values ('pengunjung tanpa login tidak bisa menjalankan fungsi apa pun', missing is null, coalesce(missing, 'ok'));
+
+  -- Setiap tabel punya data usaha A, supaya "tidak terlihat" berarti sesuatu.
+  foreach t in array tables loop
+    col := case when t = 'businesses' then 'id' else 'business_id' end;
+    execute format('select count(*) from public.%I where %I = %L', t, col, a) into n;
+    insert into r (test, pass, detail) values (t || ': data uji usaha A ada', n > 0, 'baris=' || n);
+  end loop;
+
+  -- Usaha lain, orang luar, dan pengunjung tanpa login tidak melihat data usaha A.
+  foreach t in array tables loop
+    col := case when t = 'businesses' then 'id' else 'business_id' end;
+    perform pg_temp.check(t || ': tidak terlihat oleh pemilik usaha B', owner_b, format('select count(*) from public.%I where %I = %L', t, col, a), 'hidden');
+    perform pg_temp.check(t || ': tidak terlihat oleh orang luar', stranger, format('select count(*) from public.%I where %I = %L', t, col, a), 'hidden');
+    perform pg_temp.check(t || ': pengunjung tanpa login ditolak', null, format('select count(*) from public.%I', t), 'deny:permission denied');
+  end loop;
+  perform pg_temp.check('profiles: pemilik B hanya melihat dirinya', owner_b,
+    format('select count(*) from public.profiles where user_id <> %L', owner_b), 'count=0');
+
+  -- Usaha lain tidak bisa mengubah atau menambah.
+  perform pg_temp.check('pemilik B mengubah harga usaha A: 0 baris', owner_b,
+    format('with x as (update public.outlet_menu_items set price = 1 where business_id = %L returning 1) select count(*) from x', a), 'count=0');
+  perform pg_temp.check('pemilik B menambah menu di usaha A: ditolak', owner_b,
+    format('with x as (insert into public.menu_items (business_id, category_id, name, price) values (%L, %L, %L, 1000) returning 1) select count(*) from x', a, cat_a, 'sisipan'),
+    'deny:row-level security');
+  perform pg_temp.check('pemilik B menunjuk menu usaha A dari outletnya: ditolak', owner_b,
+    format('with x as (insert into public.outlet_menu_items (business_id, outlet_id, menu_item_id, price) values (%L, %L, %L, 5000) returning 1) select count(*) from x', b, b1, item_a),
+    'deny:foreign key');
+  perform pg_temp.check('pemilik B menghapus kategori usaha A: 0 baris', owner_b,
+    format('with x as (delete from public.menu_categories where business_id = %L returning 1) select count(*) from x', a), 'count=0');
+
+  -- Fungsi juga memeriksa usaha.
+  perform pg_temp.check('pemilik B menambah perangkat di outlet usaha A: ditolak', owner_b, format('select count(*) from (select public.add_device(%L, %L)) s', a1, ''), 'deny');
+  perform pg_temp.check('pemilik B memakai kode pasang usaha A: ditolak', owner_b, 'select count(*) from (select public.claim_device(''ZZZZZ9'')) s', 'deny:tidak punya akses');
+  perform pg_temp.check('pemilik B mengubah izin usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.set_role_permission(%L, %L, %L, true)) s', a, 'cashier', 'manage_menu'), 'deny');
+  perform pg_temp.check('pemilik B mengundang ke usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.invite_member(%L, %L, %L, array[%L]::uuid[])) s', a, 'x@contoh.test', 'owner', a1), 'deny');
+  perform pg_temp.check('pemilik B menonaktifkan kasir usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.set_member_active(%L, %L, false)) s', a, cashier_a), 'deny');
+  perform pg_temp.check('pemilik B tidak punya izin apa pun di usaha A', owner_b,
+    format('select count(*) from (select public.can_i(%L, %L) as ok) s where ok', a, 'manage_menu'), 'count=0');
+  perform pg_temp.check('orang luar membuat usaha: ditolak', stranger,
+    'select count(*) from (select public.create_business(''x'', ''y'', ''ZX1'', ''Asia/Jakarta'', ''x@contoh.test'')) s', 'deny');
+
+  -- Tidak bisa menaikkan hak atau langganan sendiri.
+  for n in 1..2 loop
+    perform pg_temp.check('menaikkan peran sendiri: ditolak', case n when 1 then cashier_a else owner_a end,
+      format('with x as (update public.memberships set role = %L where user_id = %L returning 1) select count(*) from x', 'owner', cashier_a), 'deny:permission denied');
+    perform pg_temp.check('bergabung ke usaha lain: ditolak', case n when 1 then cashier_a else owner_a end,
+      format('with x as (insert into public.memberships values (%L, %L, %L, true) returning 1) select count(*) from x', b, cashier_a, 'owner'), 'deny:permission denied');
+    perform pg_temp.check('menambah outlet sendiri: ditolak', case n when 1 then cashier_a else owner_a end,
+      format('with x as (insert into public.membership_outlets values (%L, %L, %L) returning 1) select count(*) from x', a, cashier_a, a2), 'deny:permission denied');
+    perform pg_temp.check('menambah langganan: ditolak', case n when 1 then cashier_a else owner_a end,
+      format('with x as (insert into public.subscriptions (business_id, product) values (%L, %L) returning 1) select count(*) from x', a, 'accounting'), 'deny:permission denied');
+    perform pg_temp.check('membuat usaha langsung: ditolak', case n when 1 then cashier_a else owner_a end,
+      'with x as (insert into public.businesses (name) values (''baru'') returning 1) select count(*) from x', 'deny:permission denied');
+    perform pg_temp.check('menghapus audit: ditolak', case n when 1 then cashier_a else owner_a end,
+      'with x as (delete from public.audit_log returning 1) select count(*) from x', 'deny:permission denied');
+    perform pg_temp.check('menulis audit palsu: ditolak', case n when 1 then cashier_a else owner_a end,
+      format('with x as (insert into public.audit_log (business_id, action, table_name) values (%L, %L, %L) returning 1) select count(*) from x', a, 'x', 'y'), 'deny:permission denied');
+  end loop;
+
+  -- Peran dan outlet di dalam usaha A.
+  perform pg_temp.check('kasir hanya melihat outletnya', cashier_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=1');
+  perform pg_temp.check('pemilik melihat semua outlet', owner_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=2');
+  perform pg_temp.check('kasir tidak bisa mengubah harga', cashier_a,
+    format('with x as (update public.outlet_menu_items set price = 1 where outlet_id = %L returning 1) select count(*) from x', a1), 'count=0');
+  perform pg_temp.check('pelayan tidak bisa mengubah harga', waiter_a,
+    format('with x as (update public.outlet_menu_items set price = 1 where outlet_id = %L returning 1) select count(*) from x', a1), 'count=0');
+  perform pg_temp.check('manager mengubah harga di outletnya', manager_a,
+    format('with x as (update public.outlet_menu_items set price = 12000 where outlet_id = %L returning 1) select count(*) from x', a1), 'count=1');
+  perform pg_temp.check('manager tidak bisa mengubah harga di outlet lain', manager_a,
+    format('with x as (update public.outlet_menu_items set price = 12000 where outlet_id = %L returning 1) select count(*) from x', a2), 'count=0');
+  perform pg_temp.check('kasir tidak melihat kode pasang perangkat', cashier_a, 'select count(*) from public.device_pair_codes', 'count=0');
+  perform pg_temp.check('hash token perangkat tidak bisa dibaca pemilik', owner_a, 'select count(token_hash) from public.devices', 'deny:permission denied');
+  perform pg_temp.check('harga nol ditolak', owner_a,
+    format('with x as (update public.outlet_menu_items set price = 0 where outlet_id = %L returning 1) select count(*) from x', a1), 'deny:check constraint');
+
+  select count(*) into n from public.audit_log
+    where table_name = 'outlet_menu_items' and action = 'UPDATE' and business_id = a::uuid and actor_id = manager_a;
+  insert into r (test, pass, detail) values ('perubahan harga manager tercatat di audit atas namanya', n = 1, 'baris=' || n);
+
+  -- Keanggotaan nonaktif dan langganan habis.
+  update public.memberships set active = false where user_id = waiter_a;
+  perform pg_temp.check('pelayan nonaktif tidak melihat menu', waiter_a, format('select count(*) from public.menu_items where business_id = %L', a), 'count=0');
+  perform pg_temp.check('pelayan nonaktif tidak melihat outlet', waiter_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=0');
+
+  update public.subscriptions set active_until = current_date - 1 where business_id = a::uuid and product = 'pos';
+  perform pg_temp.check('langganan POS habis: pemilik tidak bisa mengubah harga', owner_a,
+    format('with x as (update public.outlet_menu_items set price = 13000 where outlet_id = %L returning 1) select count(*) from x', a1), 'count=0');
+  perform pg_temp.check('langganan POS habis: pemilik tidak bisa menambah perangkat', owner_a,
+    format('select count(*) from (select public.add_device(%L, %L)) s', a1, ''), 'deny');
+end
+$$;
+
+select test, pass, detail from r order by pass, at;
+
+rollback;

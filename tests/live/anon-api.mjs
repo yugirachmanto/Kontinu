@@ -1,0 +1,82 @@
+// Uji lapis API: pengunjung tanpa login (hanya kunci publik yang memang ada di aplikasi)
+// tidak boleh membaca tabel atau menjalankan fungsi apa pun lewat API Supabase.
+//
+// Cara pakai: node tests/live/anon-api.mjs
+// Membaca NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY dari .env.local.
+// Kunci rahasia tidak dipakai. Tidak ada yang ditulis ke database: semua permintaan ditolak.
+
+import { readFileSync } from 'node:fs'
+
+const env = Object.fromEntries(
+  readFileSync(new URL('../../.env.local', import.meta.url), 'utf8')
+    .split(/\r?\n/)
+    .filter(line => /^[A-Z_]+=/.test(line))
+    .map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1).trim()]),
+)
+const url = env.NEXT_PUBLIC_SUPABASE_URL
+const key = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY belum ada di .env.local')
+
+const headers = { apikey: key, 'Content-Type': 'application/json' }
+const dummy = '00000000-0000-4000-8000-000000000000'
+
+const tables = [
+  'businesses', 'outlets', 'memberships', 'membership_outlets', 'subscriptions', 'invitations', 'profiles',
+  'menu_categories', 'menu_items', 'outlet_menu_items', 'dining_tables', 'audit_log',
+  'table_areas', 'role_permissions', 'member_permissions',
+  'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
+  'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
+]
+
+// Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.
+const functions = {
+  invite_member: { target_business: dummy, target_email: 'x@contoh.test', target_role: 'cashier', target_outlets: [dummy] },
+  revoke_invitation: { target_invitation: dummy },
+  my_invitations: {},
+  accept_invitation: { target_invitation: dummy },
+  set_member_active: { target_business: dummy, target_user: dummy, make_active: false },
+  create_business: { business_name: 'x', outlet_name: 'y', outlet_code: 'ZX1', outlet_timezone: 'Asia/Jakarta', owner_email: 'x@contoh.test' },
+  am_i_platform_admin: {},
+  can_i: { target_business: dummy, target_permission: 'manage_menu' },
+  set_role_permission: { target_business: dummy, target_role: 'cashier', target_permission: 'manage_menu', make_allowed: true },
+  set_member_permission: { target_business: dummy, target_user: dummy, target_permission: 'manage_menu', make_allowed: true },
+  add_device: { target_outlet: dummy, device_name: 'x' },
+  renew_pair_code: { target_device: dummy },
+  set_primary_device: { target_device: dummy },
+  revoke_device: { target_device: dummy },
+  claim_device: { pair_code: 'ABCDEF' },
+}
+
+const results = []
+const record = (test, pass, detail) => results.push({ test, pass, detail })
+const denied = (status, body) => (status === 401 || status === 403) && /permission denied/i.test(body)
+
+for (const table of tables) {
+  const read = await fetch(`${url}/rest/v1/${table}?select=*&limit=1`, { headers })
+  const body = await read.text()
+  record(`baca ${table}`, denied(read.status, body), `${read.status} ${body.slice(0, 80)}`)
+
+  const write = await fetch(`${url}/rest/v1/${table}`, { method: 'POST', headers, body: '{}' })
+  const writeBody = await write.text()
+  record(`tulis ${table}`, write.status === 401 || write.status === 403, `${write.status} ${writeBody.slice(0, 80)}`)
+}
+
+for (const [name, args] of Object.entries(functions)) {
+  const call = await fetch(`${url}/rest/v1/rpc/${name}`, { method: 'POST', headers, body: JSON.stringify(args) })
+  const body = await call.text()
+  record(`jalankan ${name}`, denied(call.status, body), `${call.status} ${body.slice(0, 80)}`)
+}
+
+// Skema internal app tidak boleh terbuka lewat API.
+const internal = await fetch(`${url}/rest/v1/rpc/has_permission`, {
+  method: 'POST',
+  headers: { ...headers, 'Content-Profile': 'app' },
+  body: JSON.stringify({ target_business: dummy, target_permission: 'manage_menu' }),
+})
+const internalBody = await internal.text()
+record('skema app tidak terbuka', internal.status >= 400, `${internal.status} ${internalBody.slice(0, 80)}`)
+
+const failed = results.filter(r => !r.pass)
+for (const r of [...failed, ...results.filter(r => r.pass)]) console.log(`${r.pass ? 'LOLOS' : 'GAGAL'}  ${r.test}  (${r.detail.replace(/\s+/g, ' ')})`)
+console.log(`\n${results.length - failed.length} dari ${results.length} lolos`)
+process.exitCode = failed.length ? 1 : 0
