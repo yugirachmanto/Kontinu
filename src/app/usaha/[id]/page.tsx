@@ -12,7 +12,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
   if (!business.data) notFound()
 
   const [outlets, members, invitations] = await Promise.all([
-    supabase.from('outlets').select('id, code, name').eq('business_id', id).order('code'),
+    supabase.from('outlets').select('id, code, name, active').eq('business_id', id).order('code'),
     supabase.from('memberships').select('user_id, role, active').eq('business_id', id),
     supabase
       .from('invitations')
@@ -40,10 +40,16 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
       <h1 className="text-2xl font-bold">{business.data.name}</h1>
 
       <section className="card">
-        <h2 className="mb-2 text-lg font-semibold">Outlet</h2>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Outlet</h2>
+          <Link href={`/usaha/${id}/outlet`} className="btn">
+            {isOwner ? 'Kelola outlet' : 'Lihat outlet'}
+          </Link>
+        </div>
         {outlets.data.map(outlet => (
           <p key={outlet.id}>
             <span className="font-mono">{outlet.code}</span> · {outlet.name}
+            {!outlet.active && <span className="text-ink-muted"> · nonaktif</span>}
           </p>
         ))}
       </section>
@@ -99,7 +105,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
             </label>
             <fieldset>
               <legend>Outlet (pemilik otomatis semua)</legend>
-              {outlets.data.map(outlet => (
+              {outlets.data.filter(outlet => outlet.active).map(outlet => (
                 <label key={outlet.id} className="flex min-h-12 items-center gap-2">
                   <input type="checkbox" name="outlet" value={outlet.id} className="size-5" />
                   {outlet.name}
