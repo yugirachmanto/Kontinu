@@ -15,6 +15,10 @@ ByteSuite mencetak dengan membuka tautan `rawbt:` dari halaman web. Menurut [dok
 
 **Uji coba pertama sebelum apa pun dibangun:** halaman kecil di Android kasir dengan H10, mencoba A, B, C. Lulus bila 20 tiket yang dipicu dari perangkat lain tercetak tanpa sentuhan, tanpa hilang atau ganda. Bila tidak ada yang lulus, pilih antara tombol Cetak (A) atau pembungkus Android (D).
 
+H10 adalah HP Android POS dengan printer bawaan (bukan printer Bluetooth/USB terpisah), sehingga jalur C tidak berlaku.
+
+**Halaman uji jalur A (7 Desember 2026):** `/uji-cetak`, dibuka di H10 setelah masuk. Cetakan dibuat oleh `src/lib/printing/escpos.ts` (diadaptasi dari Agranusa: dokumen netral, byte ESC/POS, tautan `rawbt:base64,…` atau bentuk `intent:`). Tiga uji: (1) cetak dengan ketukan, (2) cetak tanpa ketukan setelah jeda 5/15/60 detik, (3) 20 tiket bernomor dari perangkat lain lewat Supabase Realtime. Catatan dari Agranusa: di sana jalur RawBT belum diuji di perangkat, dan peramban bisa menolak tautan aplikasi bila jeda sejak ketukan terlalu lama.
+
 ## 2. Susunan
 
 | Bagian | Pilihan |
