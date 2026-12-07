@@ -53,7 +53,7 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 | `table_areas` | Area meja per outlet; bawaan Indoor dan Outdoor; tidak bisa dihapus selama berisi meja |
 | `dining_tables` | Meja per outlet, wajib di satu area outlet yang sama |
 | `order_type_settings` | Makan di tempat, bawa pulang, online: aktif, nomor antrean, kena service |
-| `charge_settings` | Pajak, service, termasuk harga atau belum, service dipajaki atau tidak, pembulatan |
+| `charge_settings` | Satu baris per outlet, dibuat otomatis: pajak, service, termasuk harga atau belum, service dipajaki atau tidak, pembulatan tunai (selalu ke bawah, hanya untuk bayar tunai; total struk tidak dibulatkan) |
 | `payment_methods` | Metode bayar, termasuk "lewat kanal"; penanda masuk kas laci atau tidak |
 
 ## 4. Transaksi

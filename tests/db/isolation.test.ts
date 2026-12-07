@@ -49,7 +49,7 @@ const tenantTables = [
   'businesses', 'outlets', 'memberships', 'membership_outlets', 'subscriptions',
   'menu_categories', 'menu_items', 'outlet_menu_items', 'dining_tables', 'audit_log',
   'table_areas', 'role_permissions', 'member_permissions',
-  'modifier_groups', 'modifiers', 'item_modifier_groups',
+  'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings',
 ]
 
 describe('pemisahan antar usaha', () => {

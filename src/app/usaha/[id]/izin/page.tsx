@@ -17,6 +17,8 @@ import { saveMemberPermissions, saveRolePermissions } from './actions'
 const permissionHelp: Record<Permission, string> = {
   manage_menu:
     'Menambah dan mengubah kategori, menu, harga dasar, dan pilihan tambahan, serta harga dan ketersediaan menu di outlet yang boleh diakses.',
+  manage_charges:
+    'Mengubah tarif pajak dan service charge, apakah sudah termasuk harga, dan pembulatan tunai di outlet yang boleh diakses. Berlaku untuk pesanan baru.',
   manage_tables: 'Menambah, mengubah, dan menonaktifkan meja, serta mengelola area meja di outlet yang boleh diakses.',
 }
 
