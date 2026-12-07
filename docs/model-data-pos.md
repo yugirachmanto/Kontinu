@@ -52,7 +52,7 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 | `channel_item_prices` | Harga khusus per menu per kanal (opsional) |
 | `table_areas` | Area meja per outlet; bawaan Indoor dan Outdoor; tidak bisa dihapus selama berisi meja |
 | `dining_tables` | Meja per outlet, wajib di satu area outlet yang sama |
-| `order_type_settings` | Makan di tempat, bawa pulang, online: aktif, nomor antrean, kena service |
+| `order_type_settings` | Tiga baris per outlet, dibuat otomatis: makan di tempat, bawa pulang, online; aktif, nomor antrean, kena service. Minimal satu aktif. Diatur dengan izin atur pajak & service |
 | `charge_settings` | Satu baris per outlet, dibuat otomatis: pajak, service, termasuk harga atau belum, service dipajaki atau tidak, pembulatan tunai (selalu ke bawah, hanya untuk bayar tunai; total struk tidak dibulatkan) |
 | `payment_methods` | Metode bayar, termasuk "lewat kanal"; penanda masuk kas laci atau tidak |
 
