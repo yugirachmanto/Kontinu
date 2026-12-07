@@ -172,7 +172,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
       await setValue(infoKey(d), info).catch(() => undefined)
 
       // Cocokkan antrean dengan server, hanya bila tidak ada yang menunggu terkirim.
-      const list = (await outbox.reload()) ?? []
+      const list = await outbox.reload().catch(() => [])
       if (pendingEntries(list).length === 0) {
         const mine = shifts.find(s => s.device_id === d.device_id)
         const local = currentShift(list)
@@ -399,6 +399,23 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
           <Link href="/pasang" className="btn btn-primary btn-block btn-lg">
             Pasang Perangkat
           </Link>
+        </div>
+      </main>
+    )
+  }
+
+  if (outbox.storageFailed) {
+    return (
+      <main className="page space-y-4">
+        {header}
+        <div className="card space-y-3">
+          <p className="text-error">
+            Penyimpanan di tablet tidak bisa dibuka, jadi kasir tidak bisa menyimpan penjualan dengan aman. Jangan pakai mode penyamaran (incognito),
+            pastikan browser mengizinkan penyimpanan situs, lalu muat ulang.
+          </p>
+          <button type="button" className="btn btn-block btn-lg" onClick={() => location.reload()}>
+            Muat Ulang
+          </button>
         </div>
       </main>
     )

@@ -43,6 +43,7 @@ export function useOutbox(device: PairedDevice | null) {
   const [entries, setEntries] = useState<Entry[] | null>(null)
   const [reachable, setReachable] = useState(true)
   const [sending, setSending] = useState(false)
+  const [storageFailed, setStorageFailed] = useState(false)
   const running = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -102,30 +103,42 @@ export function useOutbox(device: PairedDevice | null) {
     [flush, reload],
   )
 
+  // Antrean selalu dimuat, juga di tablet yang belum atau sudah tidak terpasang,
+  // supaya catatan yang belum terkirim tetap terlihat.
   useEffect(() => {
-    if (!device) return
     let alive = true
     void (async () => {
-      const list = await listEntries()
-      for (const old of prunable(list, new Date())) if (old.key !== undefined) await deleteEntry(old.key)
-      if (alive) {
-        await reload()
-        void flush()
+      try {
+        const list = await listEntries()
+        for (const old of prunable(list, new Date())) if (old.key !== undefined) await deleteEntry(old.key)
+        if (alive) await reload()
+      } catch {
+        if (alive) {
+          setStorageFailed(true)
+          setEntries([])
+        }
       }
     })()
+    return () => {
+      alive = false
+    }
+  }, [reload])
+
+  useEffect(() => {
+    if (!device || storageFailed) return
+    void flush()
     const again = () => void flush()
     window.addEventListener('online', again)
     // Cadangan: event online tidak selalu muncul di tablet.
     const poll = setInterval(again, 30_000)
     return () => {
-      alive = false
       window.removeEventListener('online', again)
       clearInterval(poll)
       clearTimeout(timer.current)
     }
-  }, [device, flush, reload])
+  }, [device, flush, storageFailed])
 
-  return { entries, reachable, sending, setReachable, flush, enqueue, retry, reload }
+  return { entries, reachable, sending, storageFailed, setReachable, flush, enqueue, retry, reload }
 }
 
 export type Outbox = ReturnType<typeof useOutbox>
