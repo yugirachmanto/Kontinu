@@ -42,6 +42,7 @@ afterAll(() => db.close())
 const tenantTables = [
   'businesses', 'outlets', 'memberships', 'membership_outlets', 'subscriptions',
   'menu_categories', 'menu_items', 'outlet_menu_items', 'dining_tables', 'audit_log',
+  'table_areas', 'role_permissions', 'member_permissions',
 ]
 
 describe('pemisahan antar usaha', () => {

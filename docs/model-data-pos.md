@@ -32,7 +32,8 @@ Inti rancangan: **pesanan** (apa yang diminta) terpisah dari **bill** (apa yang 
 | `profiles` | Satu orang satu akun |
 | `memberships` | Orang, usaha, peran (pemilik, manager, kasir, pelayan) |
 | `membership_outlets` | Outlet yang boleh diakses |
-| `role_permissions` | Perubahan izin bawaan per usaha |
+| `role_permissions` | Perubahan izin bawaan per peran, per usaha |
+| `member_permissions` | Pengecualian izin per orang; mengalahkan aturan peran |
 | `manager_pins` | PIN tersimpan teracak (hash), bukan angka aslinya |
 | `devices` | Perangkat terdaftar, jenis, penanda kasir utama, terakhir terhubung |
 | `subscriptions` | Produk yang aktif per usaha |
@@ -49,7 +50,8 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 | `outlet_menu_items` | Harga dan ketersediaan per outlet |
 | `sales_channels` | Kanal online, persentase kenaikan, kelipatan pembulatan |
 | `channel_item_prices` | Harga khusus per menu per kanal (opsional) |
-| `dining_tables` | Meja per outlet |
+| `table_areas` | Area meja per outlet; bawaan Indoor dan Outdoor; tidak bisa dihapus selama berisi meja |
+| `dining_tables` | Meja per outlet, wajib di satu area outlet yang sama |
 | `order_type_settings` | Makan di tempat, bawa pulang, online: aktif, nomor antrean, kena service |
 | `charge_settings` | Pajak, service, termasuk harga atau belum, service dipajaki atau tidak, pembulatan |
 | `payment_methods` | Metode bayar, termasuk "lewat kanal"; penanda masuk kas laci atau tidak |

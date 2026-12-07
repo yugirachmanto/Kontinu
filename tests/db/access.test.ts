@@ -153,7 +153,8 @@ describe('anggota', () => {
 
 describe('langganan', () => {
   const addTable = (name: string) =>
-    as(users.owner, `insert into dining_tables (business_id, outlet_id, name) values ('${business}', '${outlet}', '${name}')`)
+    as(users.owner, `insert into dining_tables (business_id, outlet_id, area_id, name)
+      select '${business}', '${outlet}', id, '${name}' from table_areas where outlet_id = '${outlet}' and name = 'Indoor'`)
   const addItem = (name: string) =>
     as(users.owner, `insert into menu_items (business_id, name) values ('${business}', '${name}')`)
 
