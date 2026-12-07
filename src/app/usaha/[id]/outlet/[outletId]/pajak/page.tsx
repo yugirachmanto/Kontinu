@@ -23,13 +23,13 @@ export default async function ChargesPage({ params }: { params: Promise<{ id: st
 
   if (canEdit.data !== true) {
     const items: [string, string][] = [
-      ['Pajak', row.tax_enabled ? `${formatRate(row.tax_bps)}%${row.tax_included ? ', sudah termasuk harga' : ''}` : 'Tidak dikenakan'],
+      ['Pajak', row.tax_enabled ? `${formatRate(row.tax_bps)}%${row.tax_included ? ', sudah termasuk harga' : ''}` : 'Tidak Dikenakan'],
       [
-        'Service charge',
-        row.service_enabled ? `${formatRate(row.service_bps)}%${row.service_included ? ', sudah termasuk harga' : ''}` : 'Tidak dikenakan',
+        'Service Charge',
+        row.service_enabled ? `${formatRate(row.service_bps)}%${row.service_included ? ', sudah termasuk harga' : ''}` : 'Tidak Dikenakan',
       ],
-      ['Service ikut dikenai pajak', yesNo(row.service_taxable)],
-      ['Pembulatan tunai', isCashRoundingStep(row.cash_rounding_step) ? cashRoundingName[row.cash_rounding_step] : '—'],
+      ['Service Ikut Dikenai Pajak', yesNo(row.service_taxable)],
+      ['Pembulatan Tunai', isCashRoundingStep(row.cash_rounding_step) ? cashRoundingName[row.cash_rounding_step] : '—'],
     ]
     return (
       <div className="space-y-4">
@@ -51,7 +51,7 @@ export default async function ChargesPage({ params }: { params: Promise<{ id: st
   return (
     <div className="space-y-4">
       <p className="small text-ink-muted">Perubahan hanya berlaku untuk pesanan baru; pesanan lama menyimpan tarif saat dibuat.</p>
-      <ActionForm action={saveCharges} submit="Simpan pengaturan">
+      <ActionForm action={saveCharges} submit="Simpan Pengaturan">
         <input type="hidden" name="business" value={id} />
         <input type="hidden" name="outlet" value={outletId} />
         <ChargeFields initial={row} />

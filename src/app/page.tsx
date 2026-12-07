@@ -43,7 +43,7 @@ export default async function Home() {
                   <strong>{invitation.business_name}</strong>
                   <span className="small block text-ink-muted">sebagai {roleName[invitation.role]}</span>
                 </p>
-                <ActionForm action={acceptInvitation} submit="Terima undangan">
+                <ActionForm action={acceptInvitation} submit="Terima Undangan">
                   <input type="hidden" name="id" value={invitation.id} />
                 </ActionForm>
               </div>
@@ -52,7 +52,7 @@ export default async function Home() {
         )}
 
         <section className="space-y-3">
-          <h1 className="title">Pilih usaha</h1>
+          <h1 className="title">Pilih Usaha</h1>
           {businesses.data.length > 0 ? (
             <ul className="divide-y divide-line rounded-lg border border-line bg-surface-200">
               {businesses.data.map(business => (

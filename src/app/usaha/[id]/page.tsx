@@ -61,15 +61,15 @@ export default async function OverviewPage({ params }: { params: Promise<{ id: s
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat
-          label="Outlet aktif"
+          label="Outlet Aktif"
           value={activeOutlets.length}
           detail={`dari ${outlets.data.length} outlet`}
           href={`/usaha/${id}/outlet`}
         />
-        <Stat label="Meja aktif" value={tables.data?.length ?? 0} detail="di semua outlet" />
+        <Stat label="Meja Aktif" value={tables.data?.length ?? 0} detail="di semua outlet" />
         {seesMembers && (
           <Stat
-            label="Anggota aktif"
+            label="Anggota Aktif"
             value={members.data.filter(m => m.active).length}
             detail={`dari ${members.data.length} anggota`}
             href={`/usaha/${id}/anggota`}
@@ -113,7 +113,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ id: s
                   <div className="flex-1">
                     <p className="font-semibold">{productName[sub.product] ?? sub.product}</p>
                     <p className="small text-ink-muted">
-                      {sub.active_until ? `Berlaku sampai ${dateFormat.format(new Date(sub.active_until))}` : 'Tanpa batas waktu'}
+                      {sub.active_until ? `Berlaku sampai ${dateFormat.format(new Date(sub.active_until))}` : 'Tanpa Batas Waktu'}
                     </p>
                   </div>
                   <span className={active ? 'tag tag-ok' : 'tag text-error'}>{active ? 'Aktif' : 'Berakhir'}</span>

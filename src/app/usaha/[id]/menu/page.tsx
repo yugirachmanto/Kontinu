@@ -74,7 +74,7 @@ export default async function MenuPage({
     return (
       <>
         <label className="block">
-          Nama menu
+          Nama Menu
           <input className="field" name="name" defaultValue={item?.name} maxLength={60} autoFocus={!item} required />
         </label>
         <Select
@@ -84,7 +84,7 @@ export default async function MenuPage({
           options={categories.data.map(c => ({ value: c.id, label: c.name, hint: c.active ? undefined : 'Nonaktif' }))}
         />
         <label className="block">
-          Harga dasar
+          Harga Dasar
           <div className="relative mt-1">
             <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-muted">Rp</span>
             <input
@@ -99,12 +99,12 @@ export default async function MenuPage({
           <span className="hint">Berlaku di semua outlet. Harga khusus per outlet diatur di halaman outlet, tab Menu.</span>
         </label>
         <fieldset className="space-y-2">
-          <legend className="mb-1">Pilihan tambahan</legend>
+          <legend className="mb-1">Pilihan Tambahan</legend>
           {choices.length === 0 ? (
             <p className="small rounded-md border border-dashed border-line px-3 py-3 text-ink-muted">
               Belum ada grup pilihan. Buat dulu di{' '}
               <Link href={`${base}/pilihan`} className="font-semibold text-brand-strong underline">
-                Pilihan tambahan
+                Pilihan Tambahan
               </Link>
               , misalnya Level pedas atau Topping.
             </p>
@@ -138,7 +138,7 @@ export default async function MenuPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1">
-          <h1 className="title">Daftar menu</h1>
+          <h1 className="title">Daftar Menu</h1>
           <p className="small mt-1 text-ink-muted">
             {activeItems} menu aktif · {categories.data.length} kategori. Berlaku untuk semua outlet.
           </p>
@@ -147,12 +147,12 @@ export default async function MenuPage({
           <div className="flex gap-2">
             <Link href={`${base}?panel=tambah-kategori`} scroll={false} className="btn">
               <Plus className="size-4" />
-              Tambah kategori
+              Tambah Kategori
             </Link>
             {categories.data.length > 0 && (
               <Link href={`${base}?panel=tambah-menu`} scroll={false} className="btn btn-primary">
                 <Plus className="size-4" />
-                Tambah menu
+                Tambah Menu
               </Link>
             )}
           </div>
@@ -167,7 +167,7 @@ export default async function MenuPage({
 
       {categories.data.length === 0 && (
         <div className="card text-center">
-          <p className="font-semibold">Belum ada kategori</p>
+          <p className="font-semibold">Belum Ada Kategori</p>
           <p className="small mt-1 text-ink-muted">
             Buat kategori dulu, misalnya Makanan dan Minuman, lalu tambahkan menu ke dalamnya.
           </p>
@@ -195,7 +195,7 @@ export default async function MenuPage({
                     scroll={false}
                     className="btn btn-ghost btn-icon tip tip-left"
                     aria-label={`Tambah menu di ${category.name}`}
-                    data-tip="Tambah menu di sini"
+                    data-tip="Tambah Menu di Sini"
                   >
                     <Plus className="size-4" />
                   </Link>
@@ -203,8 +203,8 @@ export default async function MenuPage({
                     href={`${base}?kategori=${category.id}`}
                     scroll={false}
                     className="btn btn-ghost btn-icon tip tip-left"
-                    aria-label={`Ubah kategori ${category.name}`}
-                    data-tip="Ubah kategori"
+                    aria-label={`Ubah Kategori ${category.name}`}
+                    data-tip="Ubah Kategori"
                   >
                     <Pencil className="size-4" />
                   </Link>
@@ -213,8 +213,8 @@ export default async function MenuPage({
                       href={`${base}?hapus-kategori=${category.id}`}
                       scroll={false}
                       className="btn btn-ghost btn-icon tip tip-left text-error"
-                      aria-label={`Hapus kategori ${category.name}`}
-                      data-tip="Hapus kategori"
+                      aria-label={`Hapus Kategori ${category.name}`}
+                      data-tip="Hapus Kategori"
                     >
                       <Trash2 className="size-4" />
                     </Link>
@@ -231,9 +231,9 @@ export default async function MenuPage({
                   <tr>
                     <th scope="col">Menu</th>
                     <th scope="col" className="text-right">
-                      Harga dasar
+                      Harga Dasar
                     </th>
-                    <th scope="col">Pilihan tambahan</th>
+                    <th scope="col">Pilihan Tambahan</th>
                     <th scope="col">Status</th>
                     {editable && (
                       <th scope="col" className="w-px">
@@ -261,8 +261,8 @@ export default async function MenuPage({
                               href={`${base}?menu=${item.id}`}
                               scroll={false}
                               className="btn btn-ghost btn-icon tip tip-left"
-                              aria-label={`Ubah menu ${item.name}`}
-                              data-tip="Ubah menu"
+                              aria-label={`Ubah Menu ${item.name}`}
+                              data-tip="Ubah Menu"
                             >
                               <Pencil className="size-4" />
                             </Link>
@@ -279,11 +279,11 @@ export default async function MenuPage({
       })}
 
       {editable && search.panel === 'tambah-kategori' && (
-        <Drawer title="Tambah kategori" closeHref={base}>
-          <ActionForm action={addCategory} submit="Tambah kategori" extra={<CancelLink href={base} />}>
+        <Drawer title="Tambah Kategori" closeHref={base}>
+          <ActionForm action={addCategory} submit="Tambah Kategori" extra={<CancelLink href={base} />}>
             {hidden}
             <label className="block">
-              Nama kategori
+              Nama Kategori
               <input className="field" name="name" maxLength={40} autoFocus required />
               <span className="hint">Contoh: Makanan, Minuman, Camilan.</span>
             </label>
@@ -292,8 +292,8 @@ export default async function MenuPage({
       )}
 
       {editable && search.panel === 'tambah-menu' && categories.data.length > 0 && (
-        <Drawer title="Tambah menu" closeHref={base}>
-          <ActionForm action={addItem} submit="Tambah menu" extra={<CancelLink href={base} />}>
+        <Drawer title="Tambah Menu" closeHref={base}>
+          <ActionForm action={addItem} submit="Tambah Menu" extra={<CancelLink href={base} />}>
             {hidden}
             {itemFields()}
           </ActionForm>
@@ -303,14 +303,14 @@ export default async function MenuPage({
       {editingItem && (
         <Drawer title={`Ubah ${editingItem.name}`} closeHref={base}>
           <div className="space-y-8">
-            <ActionForm action={updateItem} submit="Simpan perubahan" extra={<CancelLink href={base} />}>
+            <ActionForm action={updateItem} submit="Simpan Perubahan" extra={<CancelLink href={base} />}>
               {hidden}
               <input type="hidden" name="item" value={editingItem.id} />
               {itemFields(editingItem)}
             </ActionForm>
 
             <div className="space-y-3 border-t border-line pt-6">
-              <h3 className="font-semibold">{editingItem.active ? 'Nonaktifkan menu' : 'Aktifkan menu'}</h3>
+              <h3 className="font-semibold">{editingItem.active ? 'Nonaktifkan Menu' : 'Aktifkan Menu'}</h3>
               <p className="small text-ink-muted">
                 {editingItem.active
                   ? 'Menu nonaktif tidak muncul di kasir di semua outlet. Riwayat penjualannya tetap utuh, dan bisa diaktifkan lagi.'
@@ -331,19 +331,19 @@ export default async function MenuPage({
       )}
 
       {editingCategory && (
-        <Drawer title={`Ubah kategori ${editingCategory.name}`} closeHref={base}>
+        <Drawer title={`Ubah Kategori ${editingCategory.name}`} closeHref={base}>
           <div className="space-y-8">
-            <ActionForm action={updateCategory} submit="Simpan nama" extra={<CancelLink href={base} />}>
+            <ActionForm action={updateCategory} submit="Simpan Nama" extra={<CancelLink href={base} />}>
               {hidden}
               <input type="hidden" name="category" value={editingCategory.id} />
               <label className="block">
-                Nama kategori
+                Nama Kategori
                 <input className="field" name="name" defaultValue={editingCategory.name} maxLength={40} autoFocus required />
               </label>
             </ActionForm>
 
             <div className="space-y-3 border-t border-line pt-6">
-              <h3 className="font-semibold">{editingCategory.active ? 'Nonaktifkan kategori' : 'Aktifkan kategori'}</h3>
+              <h3 className="font-semibold">{editingCategory.active ? 'Nonaktifkan Kategori' : 'Aktifkan Kategori'}</h3>
               <p className="small text-ink-muted">
                 {editingCategory.active
                   ? 'Kategori dan semua menunya tidak muncul di kasir. Menunya tidak ikut berubah dan bisa dipindah ke kategori lain.'
@@ -364,7 +364,7 @@ export default async function MenuPage({
       )}
 
       {deletingCategory && (
-        <Confirm title={`Hapus kategori ${deletingCategory.name}?`} closeHref={base}>
+        <Confirm title={`Hapus Kategori ${deletingCategory.name}?`} closeHref={base}>
           <p className="text-ink-muted">Kategori kosong ini akan hilang. Tidak ada menu yang terpengaruh.</p>
           <ActionForm
             action={deleteCategory}

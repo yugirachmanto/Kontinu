@@ -37,11 +37,11 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
   if (allItems.length === 0) {
     return (
       <div className="card text-center">
-        <p className="font-semibold">Belum ada menu aktif</p>
+        <p className="font-semibold">Belum Ada Menu Aktif</p>
         <p className="small mt-1 text-ink-muted">
           Menu dibuat sekali untuk semua outlet di{' '}
           <Link href={`/usaha/${id}/menu`} className="font-semibold text-brand-strong underline">
-            Daftar menu
+            Daftar Menu
           </Link>
           . Setelah itu, harga khusus dan ketersediaan outlet ini diatur di sini.
         </p>
@@ -61,10 +61,10 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
               <tr>
                 <th scope="col">Menu</th>
                 <th scope="col" className="text-right">
-                  Harga dasar
+                  Harga Dasar
                 </th>
                 <th scope="col" className="w-56">
-                  Harga di outlet ini
+                  Harga di Outlet Ini
                 </th>
                 <th scope="col" className="w-24">
                   Dijual
@@ -94,10 +94,10 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
                       ) : (
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="font-mono">
-                            {own?.price != null ? formatRupiah(own.price) : <span className="text-ink-muted">Ikut dasar</span>}
+                            {own?.price != null ? formatRupiah(own.price) : <span className="text-ink-muted">Ikut Dasar</span>}
                           </span>
                           {own?.price != null && own.price < item.price && (
-                            <span className="tag tag-warn">Di bawah harga dasar</span>
+                            <span className="tag tag-warn">Di Bawah Harga Dasar</span>
                           )}
                         </span>
                       )}
@@ -141,7 +141,7 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
       )}
 
       {editable ? (
-        <ActionForm action={saveOutletMenu} submit="Simpan harga dan ketersediaan">
+        <ActionForm action={saveOutletMenu} submit="Simpan Harga dan Ketersediaan">
           <input type="hidden" name="business" value={id} />
           <input type="hidden" name="outlet" value={outletId} />
           {table}

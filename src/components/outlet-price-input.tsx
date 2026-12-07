@@ -20,7 +20,7 @@ export function OutletPriceInput({ name, label, base, defaultValue }: Props) {
   const [value, setValue] = useState(defaultValue != null ? formatAmount(defaultValue) : '')
   const price = parsePrice(value)
   const below = typeof price === 'number' && price > 0 && price < base
-  const warning = below ? `Di bawah harga dasar ${formatRupiah(base)} (−${formatRupiah(base - price)})` : ''
+  const warning = below ? `Di Bawah Harga Dasar ${formatRupiah(base)} (−${formatRupiah(base - price)})` : ''
   const hintId = `${name}-hint`
 
   return (

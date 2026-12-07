@@ -31,13 +31,13 @@ export default async function OutletGeneralPage({ params }: { params: Promise<{ 
   if (!isOwner) {
     return (
       <section className="card max-w-3xl">
-        <h2 className="heading mb-4">Informasi outlet</h2>
+        <h2 className="heading mb-4">Informasi Outlet</h2>
         <dl className="grid gap-4 sm:grid-cols-2">
           {[
             ['Kode', <span key="c" className="font-mono">{outlet.code}</span>],
             ['Nama', outlet.name],
-            ['Zona waktu', timezoneName[outlet.timezone as Timezone]],
-            ['Jam ganti hari', <span key="t" className="font-mono">{formatCutoff(outlet.day_cutoff_minutes)}</span>],
+            ['Zona Waktu', timezoneName[outlet.timezone as Timezone]],
+            ['Jam Ganti Hari', <span key="t" className="font-mono">{formatCutoff(outlet.day_cutoff_minutes)}</span>],
           ].map(([term, value]) => (
             <div key={String(term)}>
               <dt className="caps">{term}</dt>
@@ -53,12 +53,12 @@ export default async function OutletGeneralPage({ params }: { params: Promise<{ 
   return (
     <div className="grid max-w-5xl gap-6 lg:grid-cols-[1fr_320px] lg:items-start">
       <section className="card">
-        <h2 className="heading mb-4">Informasi outlet</h2>
-        <ActionForm action={updateOutlet} submit="Simpan perubahan">
+        <h2 className="heading mb-4">Informasi Outlet</h2>
+        <ActionForm action={updateOutlet} submit="Simpan Perubahan">
           {hidden}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <span className="block">Kode outlet</span>
+              <span className="block">Kode Outlet</span>
               <p className="field flex items-center bg-surface-100 font-mono text-ink-muted">{outlet.code}</p>
               <span className="hint">Tidak bisa diubah karena dipakai di nomor struk.</span>
             </div>
@@ -68,7 +68,7 @@ export default async function OutletGeneralPage({ params }: { params: Promise<{ 
       </section>
 
       <section className="card space-y-3">
-        <h2 className="heading">Status outlet</h2>
+        <h2 className="heading">Status Outlet</h2>
         <p className="small text-ink-muted">
           {outlet.active
             ? 'Outlet nonaktif tidak bisa dipakai berjualan. Data penjualannya tetap tersimpan, dan bisa diaktifkan lagi.'

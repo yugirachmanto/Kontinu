@@ -107,12 +107,12 @@ export function ChargeFields({ initial }: { initial: ChargeRow }) {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
       <div className="space-y-6">
         <Section title="Pajak (PB1)">
-          <Toggle name="tax_enabled" label="Kenakan pajak" checked={taxOn} onChange={setTaxOn} />
+          <Toggle name="tax_enabled" label="Kenakan Pajak" checked={taxOn} onChange={setTaxOn} />
           <div hidden={!taxOn}>
-            <RateField name="tax_rate" label="Tarif pajak" value={taxRate} onChange={setTaxRate} />
+            <RateField name="tax_rate" label="Tarif Pajak" value={taxRate} onChange={setTaxRate} />
             <Toggle
               name="tax_included"
-              label="Harga menu sudah termasuk pajak"
+              label="Harga Menu Sudah Termasuk Pajak"
               hint="Pajak dihitung dari dalam harga; total yang dibayar tidak bertambah."
               checked={taxIncluded}
               onChange={setTaxIncluded}
@@ -120,28 +120,28 @@ export function ChargeFields({ initial }: { initial: ChargeRow }) {
           </div>
         </Section>
 
-        <Section title="Service charge">
-          <Toggle name="service_enabled" label="Kenakan service charge" checked={serviceOn} onChange={setServiceOn} />
+        <Section title="Service Charge">
+          <Toggle name="service_enabled" label="Kenakan Service Charge" checked={serviceOn} onChange={setServiceOn} />
           <div hidden={!serviceOn}>
-            <RateField name="service_rate" label="Tarif service" value={serviceRate} onChange={setServiceRate} />
+            <RateField name="service_rate" label="Tarif Service" value={serviceRate} onChange={setServiceRate} />
             <Toggle
               name="service_included"
-              label="Harga menu sudah termasuk service"
+              label="Harga Menu Sudah Termasuk Service"
               checked={serviceIncluded}
               onChange={setServiceIncluded}
             />
             <Toggle
               name="service_taxable"
-              label="Service ikut dikenai pajak"
+              label="Service Ikut Dikenai Pajak"
               hint="Umumnya PB1 dihitung dari harga ditambah service. Hanya berlaku bila pajak aktif."
               checked={serviceTaxable}
               onChange={setServiceTaxable}
             />
           </div>
-          <p className="small py-3 text-ink-muted">Jenis pesanan yang tidak kena service, misalnya bawa pulang, diatur di Jenis pesanan.</p>
+          <p className="small py-3 text-ink-muted">Jenis pesanan yang tidak kena service, misalnya bawa pulang, diatur di Jenis Pesanan.</p>
         </Section>
 
-        <Section title="Pembulatan tunai">
+        <Section title="Pembulatan Tunai">
           <fieldset className="py-3">
             <legend className="small mb-3 text-ink-muted">
               Total di struk tidak dibulatkan. Hanya saat dibayar tunai, tagihan dibulatkan ke bawah dan selisihnya dicatat
@@ -173,21 +173,21 @@ export function ChargeFields({ initial }: { initial: ChargeRow }) {
 
       <aside aria-labelledby="contoh-hitungan" className="rounded-md border border-line bg-surface-200 p-4 lg:sticky lg:top-20">
         <h2 id="contoh-hitungan" className="heading">
-          Contoh hitungan
+          Contoh Hitungan
         </h2>
         <p className="small mt-1 text-ink-muted">Pesanan dengan harga menu {formatRupiah(sample)}.</p>
         {totals ? (
           <dl className="mt-4 space-y-1">
-            <Row label="Harga menu" value={formatRupiah(sample)} />
+            <Row label="Harga Menu" value={formatRupiah(sample)} />
             {included.length > 0 && (
               <Row label={`Sebelum ${included.join(' & ')}`} value={formatRupiah(totals.net)} muted />
             )}
             {serviceOn && <Row label={`Service ${serviceRate}%`} value={formatRupiah(totals.service)} />}
             {taxOn && <Row label={`Pajak ${taxRate}%`} value={formatRupiah(totals.tax)} />}
             <div className="my-2 border-t border-line" />
-            <Row label="Total di struk" value={formatRupiah(totals.total)} strong />
-            <Row label="Dibayar tunai" value={formatRupiah(cash)} />
-            {cash !== totals.total && <Row label="Pembulatan tunai" value={`−${formatRupiah(totals.total - cash)}`} muted />}
+            <Row label="Total di Struk" value={formatRupiah(totals.total)} strong />
+            <Row label="Dibayar Tunai" value={formatRupiah(cash)} />
+            {cash !== totals.total && <Row label="Pembulatan Tunai" value={`−${formatRupiah(totals.total - cash)}`} muted />}
           </dl>
         ) : (
           <p className="small mt-4 text-error">Isi tarif yang aktif dengan angka lebih dari 0 untuk melihat contoh.</p>

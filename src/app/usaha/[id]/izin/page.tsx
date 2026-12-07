@@ -70,14 +70,14 @@ export default async function PermissionsPage({ params }: { params: Promise<{ id
 
           <div className="grid divide-line lg:grid-cols-2 lg:divide-x">
             <div className="p-6">
-              <h3 className="caps mb-3">Per peran</h3>
-              <ActionForm action={saveRolePermissions} submit="Simpan izin peran">
+              <h3 className="caps mb-3">Per Peran</h3>
+              <ActionForm action={saveRolePermissions} submit="Simpan Izin Peran">
                 <input type="hidden" name="business" value={id} />
                 <input type="hidden" name="permission" value={permission} />
                 <ul className="divide-y divide-line rounded-md border border-line">
                   <li className="flex h-12 items-center justify-between px-4 text-ink-muted">
                     {roleName.owner}
-                    <span className="small">Selalu boleh</span>
+                    <span className="small">Selalu Boleh</span>
                   </li>
                   {configurableRoles.map(role => (
                     <li key={role}>
@@ -99,13 +99,13 @@ export default async function PermissionsPage({ params }: { params: Promise<{ id
             </div>
 
             <div className="border-t border-line p-6 lg:border-t-0">
-              <h3 className="caps mb-3">Pengecualian per orang</h3>
+              <h3 className="caps mb-3">Pengecualian per Orang</h3>
               {others.length === 0 ? (
                 <p className="small rounded-md border border-dashed border-line px-4 py-6 text-center text-ink-muted">
                   Belum ada anggota selain pemilik. Undang anggota dari menu Anggota.
                 </p>
               ) : (
-                <ActionForm action={saveMemberPermissions} submit="Simpan pengecualian">
+                <ActionForm action={saveMemberPermissions} submit="Simpan Pengecualian">
                   <input type="hidden" name="business" value={id} />
                   <input type="hidden" name="permission" value={permission} />
                   <div className="space-y-3">
@@ -114,17 +114,17 @@ export default async function PermissionsPage({ params }: { params: Promise<{ id
                       return (
                         <Select
                           key={member.user_id}
-                          label={`${names.get(member.user_id) || 'Tanpa nama'} · ${roleName[member.role as Role]}`}
+                          label={`${names.get(member.user_id) || 'Tanpa Nama'} · ${roleName[member.role as Role]}`}
                           name={`member:${member.user_id}`}
                           defaultValue={memberOverride(member.user_id, permission)}
                           options={[
                             {
                               value: 'role',
-                              label: 'Ikut peran',
+                              label: 'Ikut Peran',
                               hint: `${roleName[role]} saat ini ${roleAllows(role, permission) ? 'boleh' : 'tidak boleh'}`,
                             },
-                            { value: 'allow', label: 'Selalu boleh' },
-                            { value: 'deny', label: 'Tidak boleh' },
+                            { value: 'allow', label: 'Selalu Boleh' },
+                            { value: 'deny', label: 'Tidak Boleh' },
                           ]}
                         />
                       )

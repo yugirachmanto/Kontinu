@@ -12,17 +12,17 @@ export function OutletFields({ name = '', timezone = 'Asia/Jakarta', cutoffMinut
   return (
     <>
       <label className="block">
-        Nama outlet
+        Nama Outlet
         <input className="field" name="name" defaultValue={name} required />
       </label>
       <Select
-        label="Zona waktu"
+        label="Zona Waktu"
         name="timezone"
         defaultValue={timezone}
         options={timezones.map(tz => ({ value: tz, label: timezoneName[tz] }))}
       />
       <label className="block">
-        Jam ganti hari bisnis
+        Jam Ganti Hari Bisnis
         <input className="field font-mono" type="time" name="cutoff" defaultValue={formatCutoff(cutoffMinutes)} required />
         <span className="hint">Penjualan sebelum jam ini masuk ke hari sebelumnya. Biasanya 00:00.</span>
       </label>

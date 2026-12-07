@@ -49,7 +49,7 @@ export default async function OutletsPage({
         {isOwner && (
           <Link href={`${base}?panel=tambah`} scroll={false} className="btn btn-primary">
             <Plus className="size-4" />
-            Tambah outlet
+            Tambah Outlet
           </Link>
         )}
       </div>
@@ -60,9 +60,9 @@ export default async function OutletsPage({
             <tr>
               <th scope="col">Kode</th>
               <th scope="col">Nama</th>
-              <th scope="col">Zona waktu</th>
-              <th scope="col">Ganti hari</th>
-              <th scope="col">Meja aktif</th>
+              <th scope="col">Zona Waktu</th>
+              <th scope="col">Ganti Hari</th>
+              <th scope="col">Meja Aktif</th>
               <th scope="col">Status</th>
               <th scope="col" className="w-px">
                 <span className="sr-only">Buka</span>
@@ -98,11 +98,11 @@ export default async function OutletsPage({
       </div>
 
       {isOwner && search.panel === 'tambah' && (
-        <Drawer title="Tambah outlet" closeHref={base}>
-          <ActionForm action={addOutlet} submit="Tambah outlet" extra={<CancelLink href={base} />}>
+        <Drawer title="Tambah Outlet" closeHref={base}>
+          <ActionForm action={addOutlet} submit="Tambah Outlet" extra={<CancelLink href={base} />}>
             <input type="hidden" name="business" value={id} />
             <label className="block">
-              Kode outlet
+              Kode Outlet
               <input
                 className="field font-mono uppercase"
                 name="code"

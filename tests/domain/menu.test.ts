@@ -22,9 +22,9 @@ describe('tampilan', () => {
   it('format rupiah memakai titik ribuan', () => expect(formatRupiah(1250000)).toBe('Rp1.250.000'))
 
   it('aturan pilihan', () => {
-    expect(selectionRule(0, 1)).toBe('Opsional, pilih 1')
-    expect(selectionRule(0, 3)).toBe('Opsional, maks 3')
-    expect(selectionRule(1, 1)).toBe('Wajib pilih 1')
-    expect(selectionRule(1, 2)).toBe('Wajib pilih 1–2')
+    expect(selectionRule(0, 1)).toBe('Opsional, Pilih 1')
+    expect(selectionRule(0, 3)).toBe('Opsional, Maks 3')
+    expect(selectionRule(1, 1)).toBe('Wajib Pilih 1')
+    expect(selectionRule(1, 2)).toBe('Wajib Pilih 1–2')
   })
 })

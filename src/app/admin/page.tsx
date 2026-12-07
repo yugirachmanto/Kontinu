@@ -7,25 +7,25 @@ export default function AdminPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="title">Usaha baru</h1>
+        <h1 className="title">Usaha Baru</h1>
         <p className="small mt-1 text-ink-muted">
           Membuat usaha dengan satu outlet dan langganan Kontinu POS, lalu mengirim undangan ke pemiliknya.
         </p>
       </div>
 
       <section className="card max-w-3xl">
-        <ActionForm action={createBusiness} submit="Buat usaha dan undang pemilik">
+        <ActionForm action={createBusiness} submit="Buat Usaha dan Undang Pemilik">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block sm:col-span-2">
-              Nama usaha
+              Nama Usaha
               <input className="field" name="business_name" autoFocus required />
             </label>
             <label className="block">
-              Nama outlet pertama
+              Nama Outlet Pertama
               <input className="field" name="outlet_name" required />
             </label>
             <label className="block">
-              Kode outlet
+              Kode Outlet
               <input
                 className="field font-mono uppercase"
                 name="outlet_code"
@@ -37,13 +37,13 @@ export default function AdminPage() {
               <span className="hint">2–8 huruf atau angka, muncul di nomor struk.</span>
             </label>
             <Select
-              label="Zona waktu"
+              label="Zona Waktu"
               name="timezone"
               defaultValue="Asia/Jakarta"
               options={timezones.map(tz => ({ value: tz, label: timezoneName[tz] }))}
             />
             <label className="block">
-              Email pemilik
+              Email Pemilik
               <input className="field" type="email" name="owner_email" autoComplete="off" required />
               <span className="hint">Pemilik masuk dengan email ini setelah menerima undangan.</span>
             </label>

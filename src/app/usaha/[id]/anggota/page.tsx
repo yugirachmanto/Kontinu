@@ -44,7 +44,7 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
   const names = new Map(profiles.data?.map(p => [p.user_id, p.full_name]))
   const codes = new Map(outlets.data.map(o => [o.id, o.code]))
   const outletText = (role: string, ids: string[]) =>
-    role === 'owner' ? 'Semua outlet' : ids.map(o => codes.get(o)).filter(Boolean).join(', ') || '—'
+    role === 'owner' ? 'Semua Outlet' : ids.map(o => codes.get(o)).filter(Boolean).join(', ') || '—'
   const memberOutlets = (userId: string) => access.data?.filter(a => a.user_id === userId).map(a => a.outlet_id) ?? []
 
   const sorted = [...members.data].sort(
@@ -71,7 +71,7 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
         {isOwner && (
           <Link href={`${base}?panel=undang`} scroll={false} className="btn btn-primary">
             <Plus className="size-4" />
-            Undang anggota
+            Undang Anggota
           </Link>
         )}
       </div>
@@ -104,7 +104,7 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
             {sorted.map(member => (
               <tr key={member.user_id} className={member.active ? '' : 'text-ink-muted'}>
                 <td className="font-semibold">
-                  {names.get(member.user_id) || 'Tanpa nama'}
+                  {names.get(member.user_id) || 'Tanpa Nama'}
                   {member.user_id === user.id && <span className="small font-normal text-ink-muted"> (Anda)</span>}
                 </td>
                 <td>{roleName[member.role as Role]}</td>
@@ -135,7 +135,7 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
 
       {isOwner && pending.length > 0 && (
         <section className="space-y-3">
-          <h2 className="heading">Undangan menunggu</h2>
+          <h2 className="heading">Undangan Menunggu</h2>
           <div className="overflow-x-auto rounded-lg border border-line bg-surface-200">
             <table className="data-table">
               <thead>
@@ -161,8 +161,8 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
                         href={`${base}?cabut=${invitation.id}`}
                         scroll={false}
                         className="btn btn-ghost btn-icon tip tip-left text-error"
-                        aria-label={`Cabut undangan ${invitation.email}`}
-                        data-tip="Cabut undangan"
+                        aria-label={`Cabut Undangan ${invitation.email}`}
+                        data-tip="Cabut Undangan"
                       >
                         <MailX className="size-4" />
                       </Link>
@@ -176,8 +176,8 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
       )}
 
       {isOwner && search.panel === 'undang' && (
-        <Drawer title="Undang anggota" closeHref={base}>
-          <ActionForm action={inviteMember} submit="Kirim undangan" extra={<CancelLink href={base} />}>
+        <Drawer title="Undang Anggota" closeHref={base}>
+          <ActionForm action={inviteMember} submit="Kirim Undangan" extra={<CancelLink href={base} />}>
             {hidden}
             <label className="block">
               Email
@@ -191,7 +191,7 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
               options={roles.map(role => ({ value: role, label: roleName[role] }))}
             />
             <fieldset>
-              <legend>Outlet yang boleh diakses</legend>
+              <legend>Outlet yang Boleh Diakses</legend>
               <div className="mt-1 divide-y divide-line rounded-md border border-line">
                 {outlets.data
                   .filter(outlet => outlet.active)
@@ -235,7 +235,7 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
       {revoking && (
         <Confirm title={`Cabut undangan untuk ${revoking.email}?`} closeHref={base}>
           <p className="text-ink-muted">Tautan di email undangan tidak bisa dipakai lagi. Anda bisa mengundang ulang kapan saja.</p>
-          <ActionForm action={revokeInvitation} submit="Cabut undangan" variant="danger-solid" extra={<CancelLink href={base} />}>
+          <ActionForm action={revokeInvitation} submit="Cabut Undangan" variant="danger-solid" extra={<CancelLink href={base} />}>
             {hidden}
             <input type="hidden" name="id" value={revoking.id} />
           </ActionForm>

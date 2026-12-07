@@ -23,7 +23,7 @@ export function parsePrice(input: string): number | null | undefined {
 
 /** Aturan grup pilihan tambahan dalam kalimat pendek. */
 export function selectionRule(min: number, max: number): string {
-  if (min === 0) return max === 1 ? 'Opsional, pilih 1' : `Opsional, maks ${max}`
-  if (min === max) return `Wajib pilih ${min}`
-  return `Wajib pilih ${min}–${max}`
+  if (min === 0) return max === 1 ? 'Opsional, Pilih 1' : `Opsional, Maks ${max}`
+  if (min === max) return `Wajib Pilih ${min}`
+  return `Wajib Pilih ${min}–${max}`
 }

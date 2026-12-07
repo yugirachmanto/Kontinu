@@ -103,7 +103,7 @@ export function AppShell({ businessName, email, groups, signOut, children }: Pro
           <button
             type="button"
             className="btn btn-ghost btn-icon ml-auto md:hidden"
-            aria-label="Tutup menu"
+            aria-label="Tutup Menu"
             onClick={() => setMobileOpen(false)}
           >
             <X className="size-5" />
@@ -181,7 +181,7 @@ export function AppShell({ businessName, email, groups, signOut, children }: Pro
           <button
             type="button"
             className="btn btn-ghost btn-icon md:hidden"
-            aria-label="Buka menu"
+            aria-label="Buka Menu"
             onClick={() => setMobileOpen(true)}
           >
             <Menu className="size-5" />
@@ -189,8 +189,8 @@ export function AppShell({ businessName, email, groups, signOut, children }: Pro
           <button
             type="button"
             className="btn btn-ghost btn-icon tip hidden md:inline-flex"
-            aria-label={collapsed ? 'Lebarkan sidebar' : 'Ciutkan sidebar'}
-            data-tip={collapsed ? 'Lebarkan sidebar' : 'Ciutkan sidebar'}
+            aria-label={collapsed ? 'Lebarkan Sidebar' : 'Ciutkan Sidebar'}
+            data-tip={collapsed ? 'Lebarkan Sidebar' : 'Ciutkan Sidebar'}
             aria-expanded={!collapsed}
             onClick={toggle}
           >

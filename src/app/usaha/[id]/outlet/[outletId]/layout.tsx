@@ -32,7 +32,7 @@ export default async function OutletLayout({
       <div className="space-y-2">
         <Link href={`/usaha/${id}/outlet`} className="small inline-flex items-center gap-1 text-ink-muted hover:text-ink">
           <ChevronLeft className="size-4" />
-          Semua outlet
+          Semua Outlet
         </Link>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="title">{outlet.name}</h1>
@@ -41,12 +41,12 @@ export default async function OutletLayout({
         </div>
       </div>
       <Tabs
-        label={`Pengaturan outlet ${outlet.name}`}
+        label={`Pengaturan Outlet ${outlet.name}`}
         tabs={[
           { href: base, label: 'Umum' },
           { href: `${base}/menu`, label: 'Menu' },
           { href: `${base}/meja`, label: 'Meja' },
-          { href: `${base}/pajak`, label: 'Pajak & service' },
+          { href: `${base}/pajak`, label: 'Pajak & Service' },
         ]}
       />
       {children}

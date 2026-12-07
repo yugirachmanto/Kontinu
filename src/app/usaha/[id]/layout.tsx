@@ -23,8 +23,8 @@ export default async function BusinessLayout({ children, params }: { children: R
     {
       label: 'Menu',
       items: [
-        { href: `${base}/menu`, label: 'Daftar menu', icon: 'menu' },
-        { href: `${base}/menu/pilihan`, label: 'Pilihan tambahan', icon: 'modifier' },
+        { href: `${base}/menu`, label: 'Daftar Menu', icon: 'menu' },
+        { href: `${base}/menu/pilihan`, label: 'Pilihan Tambahan', icon: 'modifier' },
       ],
     },
     {

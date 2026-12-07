@@ -60,12 +60,12 @@ export default async function TablesPage({
           <div className="flex gap-2">
             <Link href={`${base}?panel=tambah-area`} scroll={false} className="btn">
               <Plus className="size-4" />
-              Tambah area
+              Tambah Area
             </Link>
             {areas.data.length > 0 && (
               <Link href={`${base}?panel=tambah-meja`} scroll={false} className="btn btn-primary">
                 <Plus className="size-4" />
-                Tambah meja
+                Tambah Meja
               </Link>
             )}
           </div>
@@ -80,7 +80,7 @@ export default async function TablesPage({
 
       {areas.data.length === 0 && (
         <div className="card text-center">
-          <p className="font-semibold">Belum ada area</p>
+          <p className="font-semibold">Belum Ada Area</p>
           <p className="small mt-1 text-ink-muted">Buat area dulu, misalnya Indoor, lalu tambahkan meja ke dalamnya.</p>
         </div>
       )}
@@ -101,7 +101,7 @@ export default async function TablesPage({
                     scroll={false}
                     className="btn btn-ghost btn-icon tip tip-left"
                     aria-label={`Ganti label area ${area.name}`}
-                    data-tip="Ganti label"
+                    data-tip="Ganti Label"
                   >
                     <Pencil className="size-4" />
                   </Link>
@@ -110,8 +110,8 @@ export default async function TablesPage({
                       href={`${base}?hapus-area=${area.id}`}
                       scroll={false}
                       className="btn btn-ghost btn-icon tip tip-left text-error"
-                      aria-label={`Hapus area ${area.name}`}
-                      data-tip="Hapus area"
+                      aria-label={`Hapus Area ${area.name}`}
+                      data-tip="Hapus Area"
                     >
                       <Trash2 className="size-4" />
                     </Link>
@@ -156,8 +156,8 @@ export default async function TablesPage({
                             href={`${base}?meja=${table.id}`}
                             scroll={false}
                             className="btn btn-ghost btn-icon tip tip-left"
-                            aria-label={`Ubah meja ${table.name}`}
-                            data-tip="Ubah meja"
+                            aria-label={`Ubah Meja ${table.name}`}
+                            data-tip="Ubah Meja"
                           >
                             <Pencil className="size-4" />
                           </Link>
@@ -173,11 +173,11 @@ export default async function TablesPage({
       })}
 
       {editable && search.panel === 'tambah-meja' && areas.data.length > 0 && (
-        <Drawer title="Tambah meja" closeHref={base}>
-          <ActionForm action={addTable} submit="Tambah meja" extra={<CancelLink href={base} />}>
+        <Drawer title="Tambah Meja" closeHref={base}>
+          <ActionForm action={addTable} submit="Tambah Meja" extra={<CancelLink href={base} />}>
             {hidden}
             <label className="block">
-              Nama meja
+              Nama Meja
               <input className="field" name="name" maxLength={40} autoFocus required />
               <span className="hint">Contoh: A1, Teras 3. Harus berbeda dari meja lain di outlet ini.</span>
             </label>
@@ -187,11 +187,11 @@ export default async function TablesPage({
       )}
 
       {editable && search.panel === 'tambah-area' && (
-        <Drawer title="Tambah area" closeHref={base}>
-          <ActionForm action={addArea} submit="Tambah area" extra={<CancelLink href={base} />}>
+        <Drawer title="Tambah Area" closeHref={base}>
+          <ActionForm action={addArea} submit="Tambah Area" extra={<CancelLink href={base} />}>
             {hidden}
             <label className="block">
-              Label area
+              Label Area
               <input className="field" name="name" maxLength={40} autoFocus required />
               <span className="hint">Contoh: Lantai 2, Smoking, VIP.</span>
             </label>
@@ -200,20 +200,20 @@ export default async function TablesPage({
       )}
 
       {editingTable && (
-        <Drawer title={`Ubah meja ${editingTable.name}`} closeHref={base}>
+        <Drawer title={`Ubah Meja ${editingTable.name}`} closeHref={base}>
           <div className="space-y-8">
-            <ActionForm action={updateTable} submit="Simpan perubahan" extra={<CancelLink href={base} />}>
+            <ActionForm action={updateTable} submit="Simpan Perubahan" extra={<CancelLink href={base} />}>
               {hidden}
               <input type="hidden" name="table" value={editingTable.id} />
               <label className="block">
-                Nama meja
+                Nama Meja
                 <input className="field" name="name" defaultValue={editingTable.name} maxLength={40} required />
               </label>
               {areaSelect(editingTable.area_id)}
             </ActionForm>
 
             <div className="space-y-3 border-t border-line pt-6">
-              <h3 className="font-semibold">{editingTable.active ? 'Nonaktifkan meja' : 'Aktifkan meja'}</h3>
+              <h3 className="font-semibold">{editingTable.active ? 'Nonaktifkan Meja' : 'Aktifkan Meja'}</h3>
               <p className="small text-ink-muted">
                 {editingTable.active
                   ? 'Meja nonaktif tidak muncul saat membuat pesanan. Bisa diaktifkan lagi kapan saja.'
@@ -234,12 +234,12 @@ export default async function TablesPage({
       )}
 
       {editingArea && (
-        <Drawer title={`Ganti label ${editingArea.name}`} closeHref={base}>
-          <ActionForm action={renameArea} submit="Simpan label" extra={<CancelLink href={base} />}>
+        <Drawer title={`Ganti Label ${editingArea.name}`} closeHref={base}>
+          <ActionForm action={renameArea} submit="Simpan Label" extra={<CancelLink href={base} />}>
             {hidden}
             <input type="hidden" name="area" value={editingArea.id} />
             <label className="block">
-              Label area
+              Label Area
               <input className="field" name="name" defaultValue={editingArea.name} maxLength={40} autoFocus required />
             </label>
           </ActionForm>
@@ -247,7 +247,7 @@ export default async function TablesPage({
       )}
 
       {deletingArea && (
-        <Confirm title={`Hapus area ${deletingArea.name}?`} closeHref={base}>
+        <Confirm title={`Hapus Area ${deletingArea.name}?`} closeHref={base}>
           <p className="text-ink-muted">
             Area kosong ini akan hilang dari outlet ini. Meja tidak terpengaruh karena area ini tidak berisi meja.
           </p>

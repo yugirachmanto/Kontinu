@@ -18,7 +18,7 @@ export default function SignInPage() {
       </div>
       <p className="mt-3">
         <Link className="underline" href="/lupa-sandi">
-          Lupa sandi?
+          Lupa Sandi?
         </Link>
       </p>
       <p className="mt-1 text-ink-muted">Akun dibuat lewat undangan.</p>

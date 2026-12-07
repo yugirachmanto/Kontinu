@@ -8,7 +8,7 @@ export const isCashRoundingStep = (value: number): value is CashRoundingStep =>
   (cashRoundingSteps as readonly number[]).includes(value)
 
 export const cashRoundingName: Record<CashRoundingStep, string> = {
-  1: 'Tanpa pembulatan',
+  1: 'Tanpa Pembulatan',
   100: 'Kelipatan Rp100',
   500: 'Kelipatan Rp500',
   1000: 'Kelipatan Rp1.000',

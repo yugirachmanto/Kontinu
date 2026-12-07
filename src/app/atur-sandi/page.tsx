@@ -10,7 +10,7 @@ export default async function SetPasswordPage() {
   const name = data?.full_name ?? ''
   return (
     <main className="page">
-      <h1 className="mb-4 text-2xl font-bold">{name ? 'Atur sandi baru' : 'Atur nama dan sandi'}</h1>
+      <h1 className="mb-4 text-2xl font-bold">{name ? 'Atur Sandi Baru' : 'Atur Nama dan Sandi'}</h1>
       <p className="mb-3 text-ink-muted">{user.email}</p>
       <div className="card">
         <ActionForm action={setPassword} submit="Simpan" block>
@@ -18,7 +18,7 @@ export default async function SetPasswordPage() {
             Nama
             <input className="field" name="full_name" autoComplete="name" defaultValue={name} required />
           </label>
-          <PasswordField label="Sandi baru (minimal 10 karakter)" name="password" autoComplete="new-password" minLength={10} />
+          <PasswordField label="Sandi Baru (minimal 10 karakter)" name="password" autoComplete="new-password" minLength={10} />
         </ActionForm>
       </div>
     </main>

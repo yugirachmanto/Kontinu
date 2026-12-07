@@ -15,7 +15,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     <AppShell
       businessName="Admin Kontinu"
       email={user.email ?? ''}
-      groups={[{ label: 'Admin', items: [{ href: '/admin', label: 'Usaha baru', icon: 'business' }] }]}
+      groups={[{ label: 'Admin', items: [{ href: '/admin', label: 'Usaha Baru', icon: 'business' }] }]}
       signOut={signOut}
     >
       {children}

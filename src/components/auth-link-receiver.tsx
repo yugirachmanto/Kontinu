@@ -42,7 +42,7 @@ export function AuthLinkReceiver() {
 
   if (view.state === 'none') return null
   const title =
-    view.state !== 'confirm' ? 'Tautan dari email' : view.type === 'recovery' ? 'Atur sandi baru' : 'Tautan undangan'
+    view.state !== 'confirm' ? 'Tautan dari Email' : view.type === 'recovery' ? 'Atur Sandi Baru' : 'Tautan Undangan'
 
   return (
     <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-10 bg-surface-100">

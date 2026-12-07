@@ -43,7 +43,7 @@ export function Drawer({ title, closeHref, children }: Props) {
           <h2 id={titleId} className="heading flex-1 truncate">
             {title}
           </h2>
-          <Link href={closeHref} replace scroll={false} className="btn btn-ghost btn-icon tip tip-left" aria-label="Tutup panel" data-tip="Tutup (Esc)">
+          <Link href={closeHref} replace scroll={false} className="btn btn-ghost btn-icon tip tip-left" aria-label="Tutup Panel" data-tip="Tutup (Esc)">
             <X className="size-5" />
           </Link>
         </div>

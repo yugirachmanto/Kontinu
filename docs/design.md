@@ -96,6 +96,8 @@ Status selalu memakai **kata dan ikon**, tidak warna saja.
 - Bahasa Indonesia, sapaan **Anda**, kalimat pendek dan spesifik.
 - Uang: `Rp 12.480.000`. Tanggal: `15 Desember 2026`. Jam: `00.30`.
 - Pesan gagal menyebut apa yang terjadi dan langkah berikutnya: "Tiket belum tercetak. Periksa printer, lalu coba lagi."
+- **Huruf besar tiap kata** (Title Case) untuk judul halaman, judul bagian, tab, menu sidebar, tombol, tooltip, judul panel, label isian, judul kolom tabel, dan tag: "Pajak & Service", "Contoh Hitungan", "Tambah Menu". Kata depan dan kata sambung tetap kecil kecuali di awal: *di, ke, dari, dan, yang, untuk, atau, per, dengan, pada, sampai* ("Harga di Outlet Ini", "Pengecualian per Orang").
+- Kalimat (petunjuk, penjelasan, pesan, isi tabel) tetap huruf besar hanya di awal kalimat.
 
 ## 7. Logo
 

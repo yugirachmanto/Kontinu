@@ -8,6 +8,8 @@ import { addGroup, addOption, setGroupActive, setOptionActive, updateGroup, upda
 
 type Search = { panel?: string; grup?: string; opsi?: string }
 
+const kindName = { grup: 'Grup', pilihan: 'Pilihan' } as const
+
 interface Group {
   id: string
   name: string
@@ -63,19 +65,19 @@ export default async function ModifiersPage({
   const groupFields = (group?: Group) => (
     <>
       <label className="block">
-        Nama grup
+        Nama Grup
         <input className="field" name="name" defaultValue={group?.name} maxLength={40} autoFocus={!group} required />
         <span className="hint">Contoh: Level pedas, Topping, Ukuran, Gula.</span>
       </label>
       <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-md border border-line px-4 py-2">
         <span>
-          Wajib dipilih
+          Wajib Dipilih
           <span className="small block text-ink-muted">Kasir tidak bisa lanjut sebelum memilih minimal satu.</span>
         </span>
         <input type="checkbox" role="switch" name="required" defaultChecked={(group?.min_select ?? 0) > 0} className="switch" />
       </label>
       <label className="block">
-        Paling banyak dipilih
+        Paling Banyak Dipilih
         <input
           className="field w-32 font-mono"
           name="max"
@@ -93,11 +95,11 @@ export default async function ModifiersPage({
   const optionFields = (option?: Option) => (
     <>
       <label className="block">
-        Nama pilihan
+        Nama Pilihan
         <input className="field" name="name" defaultValue={option?.name} maxLength={40} autoFocus={!option} required />
       </label>
       <label className="block">
-        Tambahan harga
+        Tambahan Harga
         <div className="relative mt-1">
           <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-muted">Rp</span>
           <input
@@ -122,7 +124,7 @@ export default async function ModifiersPage({
     value: string,
   ) => (
     <div className="space-y-3 border-t border-line pt-6">
-      <h3 className="font-semibold">{active ? `Nonaktifkan ${kind}` : `Aktifkan ${kind}`}</h3>
+      <h3 className="font-semibold">{active ? `Nonaktifkan ${kindName[kind]}` : `Aktifkan ${kindName[kind]}`}</h3>
       <p className="small text-ink-muted">
         {active
           ? kind === 'grup'
@@ -142,7 +144,7 @@ export default async function ModifiersPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1">
-          <h1 className="title">Pilihan tambahan</h1>
+          <h1 className="title">Pilihan Tambahan</h1>
           <p className="small mt-1 text-ink-muted">
             Grup pilihan seperti Level pedas atau Topping, lalu dipasang ke menu dari Daftar menu.
           </p>
@@ -150,7 +152,7 @@ export default async function ModifiersPage({
         {editable && (
           <Link href={`${base}?panel=tambah-grup`} scroll={false} className="btn btn-primary">
             <Plus className="size-4" />
-            Tambah grup
+            Tambah Grup
           </Link>
         )}
       </div>
@@ -163,7 +165,7 @@ export default async function ModifiersPage({
 
       {allGroups.length === 0 && (
         <div className="card text-center">
-          <p className="font-semibold">Belum ada grup pilihan</p>
+          <p className="font-semibold">Belum Ada Grup Pilihan</p>
           <p className="small mt-1 text-ink-muted">
             Contoh: grup Level pedas berisi Tidak pedas, Sedang, Pedas; grup Topping berisi Keju (+Rp3.000), Telur (+Rp4.000).
           </p>
@@ -198,7 +200,7 @@ export default async function ModifiersPage({
                       scroll={false}
                       className="btn btn-ghost btn-icon tip tip-left"
                       aria-label={`Tambah pilihan di ${group.name}`}
-                      data-tip="Tambah pilihan"
+                      data-tip="Tambah Pilihan"
                     >
                       <Plus className="size-4" />
                     </Link>
@@ -206,8 +208,8 @@ export default async function ModifiersPage({
                       href={`${base}?grup=${group.id}`}
                       scroll={false}
                       className="btn btn-ghost btn-icon tip tip-left"
-                      aria-label={`Ubah grup ${group.name}`}
-                      data-tip="Ubah grup"
+                      aria-label={`Ubah Grup ${group.name}`}
+                      data-tip="Ubah Grup"
                     >
                       <Pencil className="size-4" />
                     </Link>
@@ -249,8 +251,8 @@ export default async function ModifiersPage({
                               href={`${base}?opsi=${option.id}`}
                               scroll={false}
                               className="btn btn-ghost btn-icon tip tip-left"
-                              aria-label={`Ubah pilihan ${option.name}`}
-                              data-tip="Ubah pilihan"
+                              aria-label={`Ubah Pilihan ${option.name}`}
+                              data-tip="Ubah Pilihan"
                             >
                               <Pencil className="size-4" />
                             </Link>
@@ -267,8 +269,8 @@ export default async function ModifiersPage({
       </div>
 
       {editable && search.panel === 'tambah-grup' && (
-        <Drawer title="Tambah grup pilihan" closeHref={base}>
-          <ActionForm action={addGroup} submit="Tambah grup" extra={<CancelLink href={base} />}>
+        <Drawer title="Tambah Grup Pilihan" closeHref={base}>
+          <ActionForm action={addGroup} submit="Tambah Grup" extra={<CancelLink href={base} />}>
             {hidden}
             {groupFields()}
           </ActionForm>
@@ -276,9 +278,9 @@ export default async function ModifiersPage({
       )}
 
       {editingGroup && (
-        <Drawer title={`Ubah grup ${editingGroup.name}`} closeHref={base}>
+        <Drawer title={`Ubah Grup ${editingGroup.name}`} closeHref={base}>
           <div className="space-y-8">
-            <ActionForm action={updateGroup} submit="Simpan perubahan" extra={<CancelLink href={base} />}>
+            <ActionForm action={updateGroup} submit="Simpan Perubahan" extra={<CancelLink href={base} />}>
               {hidden}
               <input type="hidden" name="group" value={editingGroup.id} />
               {groupFields(editingGroup)}
@@ -289,8 +291,8 @@ export default async function ModifiersPage({
       )}
 
       {addingTo && (
-        <Drawer title={`Tambah pilihan di ${addingTo.name}`} closeHref={base}>
-          <ActionForm action={addOption} submit="Tambah pilihan" extra={<CancelLink href={base} />}>
+        <Drawer title={`Tambah Pilihan di ${addingTo.name}`} closeHref={base}>
+          <ActionForm action={addOption} submit="Tambah Pilihan" extra={<CancelLink href={base} />}>
             {hidden}
             <input type="hidden" name="group" value={addingTo.id} />
             {optionFields()}
@@ -299,9 +301,9 @@ export default async function ModifiersPage({
       )}
 
       {editingOption && (
-        <Drawer title={`Ubah pilihan ${editingOption.name}`} closeHref={base}>
+        <Drawer title={`Ubah Pilihan ${editingOption.name}`} closeHref={base}>
           <div className="space-y-8">
-            <ActionForm action={updateOption} submit="Simpan perubahan" extra={<CancelLink href={base} />}>
+            <ActionForm action={updateOption} submit="Simpan Perubahan" extra={<CancelLink href={base} />}>
               {hidden}
               <input type="hidden" name="option" value={editingOption.id} />
               {optionFields(editingOption)}

@@ -4,9 +4,9 @@ export const permissions = ['manage_menu', 'manage_tables', 'manage_charges'] as
 export type Permission = (typeof permissions)[number]
 
 export const permissionName: Record<Permission, string> = {
-  manage_menu: 'Ubah menu dan harga',
-  manage_tables: 'Atur meja dan area',
-  manage_charges: 'Atur pajak & service',
+  manage_menu: 'Ubah Menu dan Harga',
+  manage_tables: 'Atur Meja dan Area',
+  manage_charges: 'Atur Pajak & Service',
 }
 
 /** Peran yang izinnya bisa diatur. Pemilik selalu boleh semuanya. */
