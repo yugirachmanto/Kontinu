@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState, useTransition, type FormEvent } from 'react'
 import { deviceNumber, pairedDeviceKey, type PairedDevice } from '@/lib/devices'
 import { claimDevice } from './actions'
@@ -55,7 +56,10 @@ export function PairForm() {
         <p className="small text-ink-muted">
           Nama dan kasir utama bisa diubah di back office. Bila perangkat ini dicabut di back office, pasang ulang dengan kode baru.
         </p>
-        <button type="button" className="btn" onClick={() => setReplacing(true)}>
+        <Link href="/kasir" className="btn btn-primary btn-block btn-lg">
+          Buka Kasir
+        </Link>
+        <button type="button" className="btn btn-block" onClick={() => setReplacing(true)}>
           Pasang dengan Kode Lain
         </button>
       </div>
