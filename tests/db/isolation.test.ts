@@ -62,6 +62,16 @@ beforeAll(async () => {
     insert into menu_costs (business_id, menu_item_id, cost) values ('${A.business}', '${A.item}', 3000);
     insert into sale_adjustments (business_id, outlet_id, order_id, kind, mode, value, amount, reason, given_by, approval)
       values ('${A.business}', '${A.outlet}', '${id(81)}', 'discount', 'amount', 1000, 1000, 'Uji', '${users.ownerA}', 'own');
+    insert into voids (id, business_id, outlet_id, order_id, bill_id, business_day_id, kind, reason, source, device_id, shift_id,
+        voided_by, sent_by, approval, voided_at, before_total, after_gross, after_discount, after_net, after_service, after_tax,
+        after_total, refund)
+      values ('${id(84)}', '${A.business}', '${A.outlet}', '${id(81)}', '${id(83)}', '${id(71)}', 'full', 'wrong_input', 'device',
+        '${id(61)}', '${id(72)}', '${users.ownerA}', '${users.ownerA}', 'own', now(), 8000, 0, 0, 0, 0, 0, 0, 8000);
+    insert into void_lines (business_id, outlet_id, void_id, order_item_id, qty, amount)
+      values ('${A.business}', '${A.outlet}', '${id(84)}', '${id(82)}', 1, 8000);
+    insert into refunds (business_id, outlet_id, void_id, bill_id, method_id, kind, method_name, amount, shift_id)
+      select '${A.business}', '${A.outlet}', '${id(84)}', '${id(83)}', id, 'cash', 'Tunai', 8000, '${id(72)}' from payment_methods
+      where business_id = '${A.business}' and kind = 'cash';
     insert into approver_pins (business_id, user_id, salt, hash, iterations)
       values ('${A.business}', '${users.managerA}', '${'a'.repeat(32)}', '${'b'.repeat(64)}', 150000);
     insert into outlet_menu_items (business_id, outlet_id, menu_item_id, price) values
@@ -81,7 +91,7 @@ const tenantTables = [
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
   'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
   'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
-  'compliment_types', 'menu_costs', 'sale_adjustments',
+  'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds',
 ]
 
 describe('pemisahan antar usaha', () => {

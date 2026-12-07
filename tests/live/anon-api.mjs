@@ -28,6 +28,7 @@ const tables = [
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
   'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
   'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins', 'compliment_types', 'menu_costs', 'sale_adjustments',
+  'voids', 'void_lines', 'refunds',
 ]
 
 // Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.
@@ -55,6 +56,8 @@ const functions = {
   set_my_pin: { target_business: dummy, pin_salt: 'x', pin_hash: 'x', pin_iterations: 1 },
   remove_my_pin: { target_business: dummy },
   device_approvers: { device_token: 'x' },
+  void_sale: { device_token: 'x', request: {} },
+  void_sale_office: { request: {} },
 }
 
 const results = []

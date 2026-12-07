@@ -137,6 +137,18 @@ insert into public.menu_costs (business_id, menu_item_id, cost) values
 insert into public.sale_adjustments (business_id, outlet_id, order_id, kind, mode, value, amount, reason, given_by, approval) values
   ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000ab',
    'discount', 'amount', 1000, 1000, 'Uji', '7e570000-0000-4000-8000-000000000c01', 'own');
+insert into public.voids (id, business_id, outlet_id, order_id, bill_id, business_day_id, kind, reason, source, device_id, shift_id,
+    voided_by, sent_by, approval, voided_at, before_total, after_gross, after_discount, after_net, after_service, after_tax, after_total, refund) values
+  ('7e570000-0000-4000-8000-0000000000ae', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000ab',
+   '7e570000-0000-4000-8000-0000000000ad', '7e570000-0000-4000-8000-0000000000a9', 'full', 'wrong_input', 'device', '7e570000-0000-4000-8000-0000000000a7',
+   '7e570000-0000-4000-8000-0000000000aa', '7e570000-0000-4000-8000-000000000c01', '7e570000-0000-4000-8000-000000000c01', 'own', now(),
+   10000, 0, 0, 0, 0, 0, 0, 10000);
+insert into public.void_lines (business_id, outlet_id, void_id, order_item_id, qty, amount) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000ae', '7e570000-0000-4000-8000-0000000000ac', 1, 10000);
+insert into public.refunds (business_id, outlet_id, void_id, bill_id, method_id, kind, method_name, amount, shift_id)
+  select '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000ae',
+    '7e570000-0000-4000-8000-0000000000ad', id, 'cash', 'Tunai', 10000, '7e570000-0000-4000-8000-0000000000aa' from public.payment_methods
+  where business_id = '7e570000-0000-4000-8000-0000000000a1' and kind = 'cash';
 insert into public.approver_pins (business_id, user_id, salt, hash, iterations) values
   ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-000000000c02', repeat('a', 32), repeat('b', 64), 150000);
 
@@ -167,7 +179,7 @@ declare
     'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
     'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
     'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
-    'compliment_types', 'menu_costs', 'sale_adjustments'];
+    'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds'];
   t text;
   col text;
   n bigint;
@@ -259,6 +271,12 @@ begin
   perform pg_temp.check('pemilik B mengambil penyetuju dengan token palsu: ditolak', owner_b, 'select count(*) from (select public.device_approvers(''palsu'') as r) s where r is not null', 'deny:belum terpasang');
   perform pg_temp.check('kasir tidak melihat HPP menu', cashier_a, 'select count(*) from public.menu_costs', 'count=0');
   perform pg_temp.check('pelayan tidak melihat diskon', waiter_a, 'select count(*) from public.sale_adjustments', 'count=0');
+  perform pg_temp.check('pelayan tidak melihat void', waiter_a, 'select count(*) from public.voids', 'count=0');
+  perform pg_temp.check('kasir melihat void outletnya', cashier_a, 'select count(*) from public.refunds', 'count=1');
+  perform pg_temp.check('pemilik B void struk usaha A dari back office: ditolak', owner_b,
+    format('select count(*) from (select public.void_sale_office(jsonb_build_object(%L, %L))) s', 'bill_id', '7e570000-0000-4000-8000-0000000000ad'), 'deny:tidak punya izin');
+  perform pg_temp.check('pemilik B void dengan token palsu: ditolak', owner_b, 'select count(*) from (select public.void_sale(''palsu'', ''{}''::jsonb)) s', 'deny:belum terpasang');
+  perform pg_temp.check('jumlah void tidak bisa diubah langsung', owner_a, 'with x as (update public.order_items set voided_qty = 0 returning 1) select count(*) from x', 'deny:permission denied');
   perform pg_temp.check('kasir hanya melihat outletnya', cashier_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=1');
   perform pg_temp.check('pemilik melihat semua outlet', owner_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=2');
   perform pg_temp.check('kasir tidak bisa mengubah harga', cashier_a,
