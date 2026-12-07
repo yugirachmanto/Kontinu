@@ -73,6 +73,7 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 | `bill_lines` | Item mana dan berapa jumlahnya masuk bill mana |
 | `payments` | Metode (dan salinan jenis serta namanya), jumlah, uang diterima dan kembalian (tunai saja), shift. Non-tunai dibayar persis; sisa tunai dibulatkan ke bawah. Online otomatis Lewat Kanal. Kas seharusnya shift = modal awal + jumlah tunai |
 | (catat) | Semua penjualan lewat fungsi `record_sale` dengan izin Terima Pembayaran (`take_payment`): server memeriksa menu, pilihan tambahan, jenis pesanan, kanal, dan metode, lalu menghitung ulang total dengan rumus `src/domain/bill.ts`; total perangkat yang berbeda ditolak |
+| (lihat) | Tabel penjualan hanya terbaca dengan izin Lihat Penjualan (`view_sales`; bawaan pemilik, manager, kasir) di outlet yang boleh diakses. Kasir mengambil nomor struk dan antrean berikutnya lewat `next_sale_numbers`, jadi berjualan tidak butuh izin lihat. Riwayat ada di kasir (shift berjalan) dan di Outlet, tab Penjualan |
 | `refunds` | Merujuk pembayaran asal, jumlah, alasan, penyetuju |
 | `voids` | Pembatalan item, pesanan, atau bill; alasan, pelaku, penyetuju |
 | `discounts` | Jenis, nilai, alasan, penyetuju |

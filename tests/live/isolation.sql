@@ -211,6 +211,7 @@ begin
   perform pg_temp.check('pemilik B menambah perangkat di outlet usaha A: ditolak', owner_b, format('select count(*) from (select public.add_device(%L, %L)) s', a1, ''), 'deny');
   perform pg_temp.check('pemilik B menutup hari outlet usaha A: ditolak', owner_b, format('select count(*) from (select public.close_business_day(%L)) s', a1), 'deny:tidak punya izin');
   perform pg_temp.check('pemilik B mencatat penjualan dengan token palsu: ditolak', owner_b, 'select count(*) from (select public.record_sale(''palsu'', ''{}''::jsonb)) s', 'deny:belum terpasang');
+  perform pg_temp.check('pemilik B meminta nomor struk dengan token palsu: ditolak', owner_b, 'select count(*) from (select public.next_sale_numbers(''palsu'') as r) s where r is not null', 'deny:belum terpasang');
   perform pg_temp.check('pemilik B memakai kode pasang usaha A: ditolak', owner_b, 'select count(*) from (select public.claim_device(''ZZZZZ9'')) s', 'deny:tidak punya akses');
   perform pg_temp.check('pemilik B mengubah izin usaha A: ditolak', owner_b,
     format('select count(*) from (select public.set_role_permission(%L, %L, %L, true)) s', a, 'cashier', 'manage_menu'), 'deny');
@@ -242,6 +243,8 @@ begin
   end loop;
 
   -- Peran dan outlet di dalam usaha A.
+  perform pg_temp.check('pelayan tidak melihat penjualan', waiter_a, format('select count(*) from public.bills where business_id = %L', a), 'count=0');
+  perform pg_temp.check('kasir melihat penjualan outletnya', cashier_a, format('select count(*) from public.bills where business_id = %L', a), 'count=1');
   perform pg_temp.check('kasir hanya melihat outletnya', cashier_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=1');
   perform pg_temp.check('pemilik melihat semua outlet', owner_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=2');
   perform pg_temp.check('kasir tidak bisa mengubah harga', cashier_a,

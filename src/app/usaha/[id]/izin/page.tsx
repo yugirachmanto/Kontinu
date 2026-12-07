@@ -26,6 +26,8 @@ const permissionHelp: Record<Permission, string> = {
     'Membuka shift dengan modal awal dan menutupnya dengan hitung kas, dari perangkat kasir yang terpasang di outlet yang boleh diakses.',
   take_payment:
     'Mencatat penjualan dan menerima pembayaran (tunai, non-tunai, bayar campur) dari perangkat kasir di outlet yang boleh diakses, selama shift terbuka di perangkat itu.',
+  view_sales:
+    'Melihat struk dan ringkasan penjualan outlet yang boleh diakses: di kasir untuk shift yang sedang buka, dan di back office (Outlet, tab Penjualan) per hari bisnis dan shift.',
   close_day:
     'Menutup hari bisnis outlet yang boleh diakses setelah semua shift ditutup. Shift berikutnya membuka hari bisnis baru.',
 }

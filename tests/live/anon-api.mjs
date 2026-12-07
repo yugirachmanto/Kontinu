@@ -51,6 +51,7 @@ const functions = {
   close_shift: { device_token: 'x', counted_cash: 0 },
   close_business_day: { target_outlet: dummy },
   record_sale: { device_token: 'x', sale: {} },
+  next_sale_numbers: { device_token: 'x' },
 }
 
 const results = []

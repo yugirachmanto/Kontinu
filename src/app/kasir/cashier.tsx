@@ -7,6 +7,7 @@ import { deviceNumber, formatTime, pairedDeviceKey, type PairedDevice } from '@/
 import { formatAmount, formatRupiah, parsePrice } from '@/lib/menu'
 import { formatBusinessDate } from '@/lib/shifts'
 import { browserClient } from '@/lib/supabase/browser'
+import { ShiftHistory } from './history'
 import { SaleScreen } from './sale'
 
 interface OpenShift {
@@ -75,6 +76,7 @@ export function Cashier({ email }: { email: string }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [cash, setCash] = useState('')
   const [closing, setClosing] = useState(false)
+  const [history, setHistory] = useState(false)
   const [closed, setClosed] = useState<ClosedShift | null>(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -349,6 +351,10 @@ export function Cashier({ email }: { email: string }) {
   }
 
   return (
+    <>
+    {history && (
+      <ShiftHistory device={device} shiftId={shift.id} shiftNumber={shift.number} timezone={timezone} onBack={() => setHistory(false)} />
+    )}
     <SaleScreen
       device={device}
       businessDayId={shift.business_day_id}
@@ -363,12 +369,18 @@ export function Cashier({ email }: { email: string }) {
                 · {shift.business_date ? formatBusinessDate(shift.business_date) : '—'} · sejak {formatTime(shift.opened_at, timezone)}
               </span>
             </p>
-            <button type="button" className="btn btn-danger" onClick={startClosing}>
-              Tutup Shift
-            </button>
+            <div className="flex shrink-0 gap-2">
+              <button type="button" className="btn" onClick={() => setHistory(true)}>
+                Riwayat
+              </button>
+              <button type="button" className="btn btn-danger" onClick={startClosing}>
+                Tutup Shift
+              </button>
+            </div>
           </div>
         </>
       }
     />
+    </>
   )
 }

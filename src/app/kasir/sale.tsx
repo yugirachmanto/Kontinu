@@ -76,12 +76,12 @@ async function loadSaleData(device: PairedDevice, businessDayId: string): Promis
     supabase.from('payment_methods').select('id, name, kind').eq('business_id', b),
     supabase.from('outlet_payment_methods').select('method_id').eq('outlet_id', o),
     supabase.from('charge_settings').select('*').eq('outlet_id', o).single(),
-    supabase.from('bills').select('seq').eq('device_id', device.device_id).eq('business_day_id', businessDayId).order('seq', { ascending: false }).limit(1),
-    supabase.from('orders').select('queue_number').eq('business_day_id', businessDayId).not('queue_number', 'is', null).order('queue_number', { ascending: false }).limit(1),
+    // Lewat server, karena tabel penjualan hanya terbaca dengan izin Lihat Penjualan.
+    supabase.rpc('next_sale_numbers', { device_token: device.token }),
   ])
   const failed = r.find(x => x.error)
   if (failed?.error) throw failed.error
-  const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges, lastBill, lastQueue] =
+  const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges, numbers] =
     r.map(x => x.data) as [
       { id: string; name: string }[],
       { id: string; category_id: string; name: string; price: number }[],
@@ -96,9 +96,10 @@ async function loadSaleData(device: PairedDevice, businessDayId: string): Promis
       Method[],
       { method_id: string }[],
       ChargeRow,
-      { seq: number }[],
-      { queue_number: number }[],
+      { business_day_id: string; next_seq: number; next_queue: number },
     ]
+  // Shift bisa berganti di perangkat lain sejak layar dibuka; minta muat ulang.
+  if (numbers.business_day_id !== businessDayId) throw { code: 'P0001', message: 'Hari bisnis sudah berganti. Muat ulang halaman.' }
 
   // Sama dengan aturan server: kategori aktif, menu aktif, tidak dimatikan di outlet.
   const activeCategory = new Set(cats.map(c => c.id))
@@ -135,13 +136,13 @@ async function loadSaleData(device: PairedDevice, businessDayId: string): Promis
       .filter(m => m.kind === 'cash' || (m.kind !== 'channel' && onMethods.has(m.id)))
       .sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || a.name.localeCompare(b.name, 'id')),
     charges,
-    nextSeq: (lastBill[0]?.seq ?? 0) + 1,
-    nextQueue: (lastQueue[0]?.queue_number ?? 0) + 1,
+    nextSeq: numbers.next_seq,
+    nextQueue: numbers.next_queue,
   }
 }
 
 /** Panel bawah layar untuk pilihan tambahan, keranjang, dan bayar. */
-function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
+export function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/40" role="dialog" aria-modal="true" aria-label={title}>
       <div className="mx-auto flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-lg bg-surface-100">

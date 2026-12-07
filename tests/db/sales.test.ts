@@ -278,6 +278,35 @@ describe('penolakan', () => {
   })
 })
 
+describe('lihat penjualan', () => {
+  const tables = ['orders', 'order_items', 'order_item_modifiers', 'bills', 'payments']
+
+  it('pemilik dan kasir melihat penjualan; pelayan tidak', async () => {
+    for (const table of tables) {
+      expect((await rows(users.owner, `select 1 from ${table} where business_id = '${business}'`)).length).toBeGreaterThan(0)
+      expect((await rows(users.cashier, `select 1 from ${table} where business_id = '${business}'`)).length).toBeGreaterThan(0)
+      expect(await rows(users.waiter, `select 1 from ${table} where business_id = '${business}'`)).toEqual([])
+    }
+  })
+
+  it('nomor struk dan antrean berikutnya lewat server, juga tanpa izin lihat', async () => {
+    const last = (await db.query<{ seq: number; queue: number }>(
+      `select (select max(seq) from bills where business_id = '${business}') as seq,
+              (select coalesce(max(queue_number), 0) from orders where business_id = '${business}') as queue`,
+    )).rows[0]!
+    await as(users.owner, `select set_member_permission('${business}', '${users.cashier}', 'view_sales', false)`)
+    expect(await rows(users.cashier, `select 1 from bills where business_id = '${business}'`)).toEqual([])
+    const next = (await one(users.cashier, `select next_sale_numbers('${token}') as r`)).r as Record<string, unknown>
+    expect(next).toMatchObject({ next_seq: last.seq + 1, next_queue: last.queue + 1 })
+    await as(users.owner, `select set_member_permission('${business}', '${users.cashier}', 'view_sales', true)`)
+  })
+
+  it('nomor berikutnya ditolak untuk pelayan dan token palsu', async () => {
+    await expect(as(users.waiter, `select next_sale_numbers('${token}')`)).rejects.toThrow(/tidak punya izin terima pembayaran/)
+    await expect(as(users.cashier, `select next_sale_numbers('palsu')`)).rejects.toThrow(/belum terpasang/)
+  })
+})
+
 describe('tutup shift', () => {
   it('kas seharusnya = modal + tunai diterima; setelah ditutup penjualan ditolak', async () => {
     const cash = (await one(users.cashier, `select coalesce(sum(amount), 0)::bigint as n from payments where kind = 'cash' and business_id = '${business}'`)).n as number
