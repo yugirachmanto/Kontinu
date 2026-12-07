@@ -9,14 +9,8 @@ Settings → API Keys → salin **secret key**, tempel ke `.env.local` pada `SUP
 ## 2. Alamat aplikasi dan email undangan
 
 - Authentication → URL Configuration → **Site URL**: `http://localhost:3000` selama pengembangan.
-- Authentication → Emails → **Invite user**, ganti isinya:
-
-```html
-<p>Anda diundang ke Kontinu.</p>
-<p><a href="{{ .SiteURL }}/auth/konfirmasi?token_hash={{ .TokenHash }}&type=invite">Terima undangan</a></p>
-```
-
-Email bawaan Supabase dibatasi jumlahnya dan hanya untuk uji. Sebelum ada pelanggan, pasang SMTP sendiri.
+- Template email dibiarkan bawaan. Supabase mensyaratkan SMTP sendiri untuk mengubahnya, jadi aplikasi menerima tautan bawaan: menampilkan email tujuan, menunggu **Lanjutkan**, lalu membuka halaman atur sandi.
+- Sementara. Sebelum ada pelanggan: pasang SMTP sendiri dengan domain Kontinu, lalu ubah template **Invite user** menjadi tautan ke `{{ .SiteURL }}/auth/konfirmasi?token_hash={{ .TokenHash }}&type=invite`. Pengirim bawaan juga dibatasi dan hanya untuk uji.
 
 ## 3. Super admin Kontinu pertama
 
