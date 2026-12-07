@@ -1,4 +1,5 @@
 import { ActionForm } from '@/components/action-form'
+import { PasswordField } from '@/components/password-field'
 import { requireUser } from '@/lib/supabase/server'
 import { setPassword } from './actions'
 
@@ -17,10 +18,7 @@ export default async function SetPasswordPage() {
             Nama
             <input className="field" name="full_name" autoComplete="name" defaultValue={name} required />
           </label>
-          <label className="block">
-            Sandi baru (minimal 10 karakter)
-            <input className="field" type="password" name="password" autoComplete="new-password" minLength={10} required />
-          </label>
+          <PasswordField label="Sandi baru (minimal 10 karakter)" name="password" autoComplete="new-password" minLength={10} />
         </ActionForm>
       </div>
     </main>

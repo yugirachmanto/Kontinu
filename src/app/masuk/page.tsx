@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
+import { PasswordField } from '@/components/password-field'
 import { signIn } from './actions'
 
 export default function SignInPage() {
@@ -12,10 +13,7 @@ export default function SignInPage() {
             Email
             <input className="field" type="email" name="email" autoComplete="username" required />
           </label>
-          <label className="block">
-            Sandi
-            <input className="field" type="password" name="password" autoComplete="current-password" required />
-          </label>
+          <PasswordField label="Sandi" name="password" autoComplete="current-password" />
         </ActionForm>
       </div>
       <p className="mt-3">
