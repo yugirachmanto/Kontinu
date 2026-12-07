@@ -48,6 +48,7 @@ export default async function OutletLayout({
           { href: `${base}/meja`, label: 'Meja' },
           { href: `${base}/pajak`, label: 'Pajak & Service' },
           { href: `${base}/jenis-pesanan`, label: 'Jenis Pesanan' },
+          { href: `${base}/perangkat`, label: 'Perangkat' },
         ]}
       />
       {children}

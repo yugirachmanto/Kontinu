@@ -40,6 +40,9 @@ beforeAll(async () => {
       select business_id, '${A.outlet}', id from sales_channels where business_id = '${A.business}' and logo = 'gofood';
     insert into channel_item_prices (business_id, channel_id, menu_item_id, price)
       select business_id, id, '${A.item}', 12000 from sales_channels where business_id = '${A.business}' and logo = 'gofood';
+    insert into devices (id, business_id, outlet_id, number, name) values ('${id(61)}', '${A.business}', '${A.outlet}', 1, 'Kasir 1');
+    insert into device_pair_codes (device_id, business_id, outlet_id, code, expires_at)
+      values ('${id(61)}', '${A.business}', '${A.outlet}', 'ABCDEF', now() + interval '15 minutes');
     insert into outlet_menu_items (business_id, outlet_id, menu_item_id, price) values
       ('${A.business}', '${A.outlet}', '${A.item}', 10000),
       ('${A.business}', '${A.outlet2}', '${A.item}', 11000),
@@ -54,7 +57,7 @@ const tenantTables = [
   'menu_categories', 'menu_items', 'outlet_menu_items', 'dining_tables', 'audit_log',
   'table_areas', 'role_permissions', 'member_permissions',
   'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
-  'sales_channels', 'outlet_sales_channels', 'channel_item_prices',
+  'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
 ]
 
 describe('pemisahan antar usaha', () => {

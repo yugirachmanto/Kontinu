@@ -35,7 +35,8 @@ Inti rancangan: **pesanan** (apa yang diminta) terpisah dari **bill** (apa yang 
 | `role_permissions` | Perubahan izin bawaan per peran, per usaha |
 | `member_permissions` | Pengecualian izin per orang; mengalahkan aturan peran |
 | `manager_pins` | PIN tersimpan teracak (hash), bukan angka aslinya |
-| `devices` | Perangkat terdaftar, jenis, penanda kasir utama, terakhir terhubung |
+| `devices` | Perangkat kasir per outlet (HP pelayan tidak didaftarkan): nomor K1, K2, … yang tidak dipakai ulang, nama, satu kasir utama per outlet, hash token, waktu dipasang dan dicabut. Dicabut, bukan dihapus, setelah pernah dipasang |
+| `device_pair_codes` | Kode pasang 6 karakter per perangkat yang belum dipasang, berlaku 15 menit; hanya terbaca oleh pemegang izin Kelola Perangkat |
 | `subscriptions` | Produk yang aktif per usaha |
 
 Peran **pemilik** diusulkan memiliki semua izin manager.

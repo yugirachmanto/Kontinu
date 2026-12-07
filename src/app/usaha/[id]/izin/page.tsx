@@ -20,6 +20,8 @@ const permissionHelp: Record<Permission, string> = {
   manage_charges:
     'Mengubah tarif pajak dan service charge, apakah sudah termasuk harga, pembulatan tunai, serta jenis pesanan (aktif, nomor antrean, kena service) di outlet yang boleh diakses. Berlaku untuk pesanan baru.',
   manage_tables: 'Menambah, mengubah, dan menonaktifkan meja, serta mengelola area meja di outlet yang boleh diakses.',
+  manage_devices:
+    'Menambah perangkat kasir dan membuat kode pasangnya, memilih kasir utama, mengganti nama, dan mencabut perangkat di outlet yang boleh diakses.',
 }
 
 export default async function PermissionsPage({ params }: { params: Promise<{ id: string }> }) {
