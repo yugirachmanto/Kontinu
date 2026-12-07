@@ -33,6 +33,7 @@ export default async function BusinessLayout({ children, params }: { children: R
       items: [
         // Pengaturan per outlet (meja, dan berikutnya) ada di dalam halaman outlet, bukan menu sendiri.
         { href: `${base}/outlet`, label: 'Outlet', icon: 'outlet', match: { prefix: `${base}/outlet` } },
+        { href: `${base}/metode-bayar`, label: 'Metode Bayar', icon: 'payment' },
         // Database hanya memperlihatkan daftar anggota kepada pemilik dan manager.
         ...(isManager ? [{ href: `${base}/anggota`, label: 'Anggota', icon: 'member' as const }] : []),
         ...(isOwner ? [{ href: `${base}/izin`, label: 'Izin', icon: 'permission' as const }] : []),

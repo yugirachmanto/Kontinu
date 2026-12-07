@@ -58,6 +58,7 @@ const tenantTables = [
   'table_areas', 'role_permissions', 'member_permissions',
   'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
+  'payment_methods', 'outlet_payment_methods',
 ]
 
 describe('pemisahan antar usaha', () => {

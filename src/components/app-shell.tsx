@@ -3,6 +3,7 @@
 import {
   Bike,
   ChevronLeft,
+  CreditCard,
   ListChecks,
   UtensilsCrossed,
   ChevronsUpDown,
@@ -27,6 +28,7 @@ const icons = {
   modifier: ListChecks,
   channel: Bike,
   outlet: Store,
+  payment: CreditCard,
   member: Users,
   permission: ShieldCheck,
   business: Building2,

@@ -56,7 +56,8 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 | `dining_tables` | Meja per outlet, wajib di satu area outlet yang sama |
 | `order_type_settings` | Tiga baris per outlet, dibuat otomatis: makan di tempat, bawa pulang, online; aktif, nomor antrean, kena service. Minimal satu aktif. Diatur dengan izin atur pajak & service |
 | `charge_settings` | Satu baris per outlet, dibuat otomatis: pajak, service, termasuk harga atau belum, service dipajaki atau tidak, pembulatan tunai (selalu ke bawah, hanya untuk bayar tunai; total struk tidak dibulatkan) |
-| `payment_methods` | Metode bayar, termasuk "lewat kanal"; penanda masuk kas laci atau tidak |
+| `payment_methods` | Metode bayar per usaha: nama dan jenis (tunai, QRIS, transfer, kartu, lainnya, lewat kanal). Tunai dan Lewat Kanal dibuat otomatis, satu per usaha, tidak bisa dihapus; hanya tunai yang masuk kas laci. Jenis tidak bisa diubah. Diatur dengan izin Atur Pajak & Service |
+| `outlet_payment_methods` | Metode non-sistem yang aktif di outlet. Outlet baru langsung mengaktifkan semuanya. Metode yang masih aktif di outlet mana pun tidak bisa dihapus |
 
 ## 4. Transaksi
 
