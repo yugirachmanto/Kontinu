@@ -25,11 +25,15 @@ export async function addOutlet(_: FormState, data: FormData): Promise<FormState
   const details = readDetails(data)
   if ('error' in details) return { ok: false, message: details.error! }
 
-  const { error } = await supabase.from('outlets').insert({ business_id: business, code, ...details })
+  const { data: created, error } = await supabase
+    .from('outlets')
+    .insert({ business_id: business, code, ...details })
+    .select('id')
+    .single()
   if (error?.code === '23505') return { ok: false, message: `Kode ${code} sudah dipakai outlet lain.` }
   if (error) return failure(error)
   revalidatePath(`/usaha/${business}`, 'layout')
-  return { ok: true, message: `Outlet ${code} ditambahkan.` }
+  redirect(`/usaha/${business}/outlet/${created.id}`)
 }
 
 export async function updateOutlet(_: FormState, data: FormData): Promise<FormState> {
@@ -47,7 +51,7 @@ export async function updateOutlet(_: FormState, data: FormData): Promise<FormSt
   if (error) return failure(error)
   if (!changed.length) return { ok: false, message: 'Tidak tersimpan. Hanya pemilik dengan langganan aktif yang bisa mengubah outlet.' }
   revalidatePath(`/usaha/${business}`, 'layout')
-  redirect(`/usaha/${business}/outlet`)
+  return { ok: true, message: 'Perubahan tersimpan.' }
 }
 
 export async function setOutletActive(_: FormState, data: FormData): Promise<FormState> {

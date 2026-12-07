@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ActionForm } from '@/components/action-form'
+import { Select } from '@/components/select'
 import { roleName, roles, type Role } from '@/lib/roles'
 import { requireUser } from '@/lib/supabase/server'
 import { inviteMember, revokeInvitation, setMemberActive } from './actions'
@@ -33,11 +34,8 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
   const isOwner = members.data.some(m => m.user_id === user.id && m.role === 'owner' && m.active)
 
   return (
-    <main className="page space-y-4">
-      <Link href="/" className="btn">
-        Kembali
-      </Link>
-      <h1 className="text-2xl font-bold">{business.data.name}</h1>
+    <div className="max-w-2xl space-y-4">
+      <h1 className="title">{business.data.name}</h1>
 
       <section className="card">
         <div className="mb-2 flex items-center justify-between gap-3">
@@ -55,7 +53,14 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
       </section>
 
       <section className="card space-y-3">
-        <h2 className="text-lg font-semibold">Anggota</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Anggota</h2>
+          {isOwner && (
+            <Link href={`/usaha/${id}/izin`} className="btn">
+              Atur izin
+            </Link>
+          )}
+        </div>
         {members.data.map(member => (
           <div key={member.user_id} className="border-t border-line pt-3">
             <p>
@@ -93,16 +98,12 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
               Email
               <input className="field" type="email" name="email" required />
             </label>
-            <label className="block">
-              Peran
-              <select className="field" name="role" defaultValue="cashier">
-                {roles.map(role => (
-                  <option key={role} value={role}>
-                    {roleName[role]}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label="Peran"
+              name="role"
+              defaultValue="cashier"
+              options={roles.map(role => ({ value: role, label: roleName[role] }))}
+            />
             <fieldset>
               <legend>Outlet (pemilik otomatis semua)</legend>
               {outlets.data.filter(outlet => outlet.active).map(outlet => (
@@ -115,6 +116,6 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
           </ActionForm>
         </section>
       )}
-    </main>
+    </div>
   )
 }

@@ -32,7 +32,8 @@ Tema gelap tersedia di sumber. **Versi pertama hanya tema terang.**
 
 ### Huruf
 
-- **Plus Jakarta Sans** untuk teks; **JetBrains Mono** untuk angka. Keduanya berlisensi SIL OFL dan disimpan bersama aplikasi agar jalan offline.
+- **Inter** untuk teks (diputuskan 7 Desember 2026, disamakan dengan ByteSuite; menggantikan Plus Jakarta Sans), ukuran dasar 14 px; **JetBrains Mono** untuk angka. Keduanya berlisensi SIL OFL dan disimpan bersama aplikasi agar jalan offline.
+- Back office: sidebar bergrup yang bisa diciutkan (pola ByteSuite), ikon Lucide. Aksi baris dan bagian berupa tombol ikon dengan tooltip saat diarahkan mouse atau difokus; aksi utama halaman tetap ikon + teks.
 
 | Gaya | Ukuran / tinggi baris | Pakai |
 |---|---|---|

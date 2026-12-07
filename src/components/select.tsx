@@ -1,0 +1,170 @@
+'use client'
+
+import { Check, ChevronDown } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+
+export interface SelectOption {
+  value: string
+  label: string
+  /** Keterangan kecil di bawah label, misalnya "boleh" atau "tidak boleh". */
+  hint?: string
+}
+
+interface Props {
+  label: string
+  /** Nama isian form; nilai dikirim lewat input tersembunyi. */
+  name: string
+  options: SelectOption[]
+  defaultValue?: string
+  /** Keterangan di bawah kolom. */
+  help?: string
+}
+
+/**
+ * Pengganti <select> bawaan agar tampil sama di semua browser.
+ * Pola listbox WAI-ARIA: Enter/Spasi/↓ membuka, ↑↓ Home End memilih, huruf melompat, Esc menutup.
+ */
+export function Select({ label, name, options, defaultValue, help }: Props) {
+  const id = useId()
+  const listId = `${id}-list`
+  const labelId = `${id}-label`
+  const [value, setValue] = useState(defaultValue ?? options[0]?.value ?? '')
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLUListElement>(null)
+  const typed = useRef({ text: '', at: 0 })
+
+  const selectedIndex = Math.max(0, options.findIndex(o => o.value === value))
+  const selected = options[selectedIndex]
+
+  useEffect(() => {
+    if (!open) return
+    const close = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [open])
+
+  useEffect(() => {
+    if (open) list.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [open, active])
+
+  function show() {
+    setActive(selectedIndex)
+    setOpen(true)
+    requestAnimationFrame(() => list.current?.focus())
+  }
+
+  function choose(index: number) {
+    const option = options[index]
+    if (option) setValue(option.value)
+    setOpen(false)
+    button.current?.focus()
+  }
+
+  function jumpTo(key: string) {
+    const now = Date.now()
+    typed.current = { text: (now - typed.current.at < 600 ? typed.current.text : '') + key.toLowerCase(), at: now }
+    const found = options.findIndex(o => o.label.toLowerCase().startsWith(typed.current.text))
+    if (found >= 0) setActive(found)
+  }
+
+  function onButtonKey(event: KeyboardEvent) {
+    if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
+      event.preventDefault()
+      show()
+    }
+  }
+
+  function onListKey(event: KeyboardEvent) {
+    const last = options.length - 1
+    const moves: Record<string, () => void> = {
+      ArrowDown: () => setActive(i => Math.min(last, i + 1)),
+      ArrowUp: () => setActive(i => Math.max(0, i - 1)),
+      Home: () => setActive(0),
+      End: () => setActive(last),
+      Enter: () => choose(active),
+      ' ': () => choose(active),
+      Escape: () => {
+        setOpen(false)
+        button.current?.focus()
+      },
+    }
+    if (moves[event.key]) {
+      event.preventDefault()
+      // Esc di dalam panel samping hanya menutup daftar ini, bukan panelnya.
+      event.stopPropagation()
+      moves[event.key]!()
+    } else if (event.key === 'Tab') {
+      setOpen(false)
+    } else if (event.key.length === 1) {
+      jumpTo(event.key)
+    }
+  }
+
+  return (
+    <div ref={root} className="relative">
+      <span id={labelId} className="block">
+        {label}
+      </span>
+      <input type="hidden" name={name} value={value} />
+      <button
+        ref={button}
+        type="button"
+        className="field flex items-center gap-2 text-left hover:border-ink-muted"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-labelledby={`${labelId} ${id}-value`}
+        onClick={() => (open ? setOpen(false) : show())}
+        onKeyDown={onButtonKey}
+      >
+        <span id={`${id}-value`} className="flex-1 truncate">
+          {selected?.label}
+        </span>
+        <ChevronDown className={`size-4 shrink-0 text-ink-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {help && <span className="hint">{help}</span>}
+
+      {open && (
+        <ul
+          ref={list}
+          id={listId}
+          role="listbox"
+          tabIndex={-1}
+          aria-labelledby={labelId}
+          aria-activedescendant={`${id}-opt-${active}`}
+          onKeyDown={onListKey}
+          className="absolute right-0 left-0 z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface-200 p-1 shadow-[0_8px_24px_rgb(16_26_20/0.12)] outline-none"
+        >
+          {options.map((option, index) => {
+            const isSelected = option.value === value
+            return (
+              <li
+                key={option.value}
+                id={`${id}-opt-${index}`}
+                data-index={index}
+                role="option"
+                aria-selected={isSelected}
+                onPointerMove={() => setActive(index)}
+                onClick={() => choose(index)}
+                className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 ${
+                  index === active ? 'bg-surface-100' : ''
+                } ${isSelected ? 'font-semibold text-brand-strong' : ''}`}
+              >
+                <span className="flex-1">
+                  {option.label}
+                  {option.hint && <span className="block text-xs font-normal text-ink-muted">{option.hint}</span>}
+                </span>
+                {isSelected && <Check className="size-4 shrink-0" />}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}

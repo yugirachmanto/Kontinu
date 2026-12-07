@@ -1,5 +1,6 @@
 'use client'
 
+import { Eye, EyeOff } from 'lucide-react'
 import { useId, useState } from 'react'
 
 interface Props {
@@ -36,35 +37,15 @@ export function PasswordField({ label, name, autoComplete, minLength }: Props) {
         />
         <button
           type="button"
-          className="absolute top-0 right-0 flex h-12 w-12 items-center justify-center text-ink-muted hover:text-ink"
+          className="absolute top-1 right-0 bottom-0 flex w-12 items-center justify-center text-ink-muted hover:text-ink"
           aria-label={visible ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
           aria-pressed={visible}
           aria-controls={id}
           onClick={() => setVisible(v => !v)}
         >
-          <EyeIcon crossed={visible} />
+          {visible ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
         </button>
       </div>
     </div>
-  )
-}
-
-function EyeIcon({ crossed }: { crossed: boolean }) {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-      <circle cx="12" cy="12" r="3" />
-      {crossed && <path d="M3 3l18 18" />}
-    </svg>
   )
 }

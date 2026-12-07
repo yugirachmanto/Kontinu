@@ -13,7 +13,7 @@ export default async function SetPasswordPage() {
       <h1 className="mb-4 text-2xl font-bold">{name ? 'Atur sandi baru' : 'Atur nama dan sandi'}</h1>
       <p className="mb-3 text-ink-muted">{user.email}</p>
       <div className="card">
-        <ActionForm action={setPassword} submit="Simpan">
+        <ActionForm action={setPassword} submit="Simpan" block>
           <label className="block">
             Nama
             <input className="field" name="full_name" autoComplete="name" defaultValue={name} required />

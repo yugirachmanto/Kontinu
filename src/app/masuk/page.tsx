@@ -8,7 +8,7 @@ export default function SignInPage() {
     <main className="page">
       <h1 className="mb-4 text-2xl font-bold">Masuk ke Kontinu</h1>
       <div className="card">
-        <ActionForm action={signIn} submit="Masuk">
+        <ActionForm action={signIn} submit="Masuk" block>
           <label className="block">
             Email
             <input className="field" type="email" name="email" autoComplete="username" required />

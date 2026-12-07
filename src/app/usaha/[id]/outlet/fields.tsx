@@ -1,3 +1,4 @@
+import { Select } from '@/components/select'
 import { formatCutoff, timezoneName, timezones, type Timezone } from '@/lib/outlet'
 
 interface Props {
@@ -14,20 +15,16 @@ export function OutletFields({ name = '', timezone = 'Asia/Jakarta', cutoffMinut
         Nama outlet
         <input className="field" name="name" defaultValue={name} required />
       </label>
-      <label className="block">
-        Zona waktu
-        <select className="field" name="timezone" defaultValue={timezone}>
-          {timezones.map(tz => (
-            <option key={tz} value={tz}>
-              {timezoneName[tz]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label="Zona waktu"
+        name="timezone"
+        defaultValue={timezone}
+        options={timezones.map(tz => ({ value: tz, label: timezoneName[tz] }))}
+      />
       <label className="block">
         Jam ganti hari bisnis
-        <input className="field" type="time" name="cutoff" defaultValue={formatCutoff(cutoffMinutes)} required />
-        <span className="text-ink-muted">Penjualan sebelum jam ini masuk ke hari sebelumnya. Biasanya 00:00.</span>
+        <input className="field font-mono" type="time" name="cutoff" defaultValue={formatCutoff(cutoffMinutes)} required />
+        <span className="hint">Penjualan sebelum jam ini masuk ke hari sebelumnya. Biasanya 00:00.</span>
       </label>
     </>
   )

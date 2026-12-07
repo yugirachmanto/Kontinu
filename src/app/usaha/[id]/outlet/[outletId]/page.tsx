@@ -1,60 +1,88 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ActionForm } from '@/components/action-form'
-import type { Timezone } from '@/lib/outlet'
+import { formatCutoff, timezoneName, type Timezone } from '@/lib/outlet'
 import { requireUser } from '@/lib/supabase/server'
 import { setOutletActive, updateOutlet } from '../actions'
 import { OutletFields } from '../fields'
 
-export default async function OutletPage({ params }: { params: Promise<{ id: string; outletId: string }> }) {
+/** Tab Umum: identitas outlet dan statusnya. */
+export default async function OutletGeneralPage({ params }: { params: Promise<{ id: string; outletId: string }> }) {
   const { id, outletId } = await params
-  const { supabase } = await requireUser()
-  const { data: outlet } = await supabase
-    .from('outlets')
-    .select('id, code, name, timezone, day_cutoff_minutes, active')
-    .eq('business_id', id)
-    .eq('id', outletId)
-    .maybeSingle()
+  const { supabase, user } = await requireUser()
+  const [{ data: outlet }, { data: me }] = await Promise.all([
+    supabase
+      .from('outlets')
+      .select('id, code, name, timezone, day_cutoff_minutes, active')
+      .eq('business_id', id)
+      .eq('id', outletId)
+      .maybeSingle(),
+    supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
+  ])
   if (!outlet) notFound()
+  // Hanya untuk tampilan; database yang menolak bila bukan pemilik.
+  const isOwner = me?.role === 'owner' && me.active
+  const hidden = (
+    <>
+      <input type="hidden" name="business" value={id} />
+      <input type="hidden" name="outlet" value={outlet.id} />
+    </>
+  )
+
+  if (!isOwner) {
+    return (
+      <section className="card max-w-3xl">
+        <h2 className="heading mb-4">Informasi outlet</h2>
+        <dl className="grid gap-4 sm:grid-cols-2">
+          {[
+            ['Kode', <span key="c" className="font-mono">{outlet.code}</span>],
+            ['Nama', outlet.name],
+            ['Zona waktu', timezoneName[outlet.timezone as Timezone]],
+            ['Jam ganti hari', <span key="t" className="font-mono">{formatCutoff(outlet.day_cutoff_minutes)}</span>],
+          ].map(([term, value]) => (
+            <div key={String(term)}>
+              <dt className="caps">{term}</dt>
+              <dd className="mt-1">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="small mt-6 text-ink-muted">Outlet diatur pemilik usaha.</p>
+      </section>
+    )
+  }
 
   return (
-    <main className="page space-y-4">
-      <Link href={`/usaha/${id}/outlet`} className="btn">
-        Kembali
-      </Link>
-      <h1 className="text-2xl font-bold">
-        Ubah outlet <span className="font-mono">{outlet.code}</span>
-      </h1>
-
+    <div className="grid max-w-5xl gap-6 lg:grid-cols-[1fr_320px] lg:items-start">
       <section className="card">
+        <h2 className="heading mb-4">Informasi outlet</h2>
         <ActionForm action={updateOutlet} submit="Simpan perubahan">
-          <input type="hidden" name="business" value={id} />
-          <input type="hidden" name="outlet" value={outlet.id} />
-          <OutletFields
-            name={outlet.name}
-            timezone={outlet.timezone as Timezone}
-            cutoffMinutes={outlet.day_cutoff_minutes}
-          />
+          {hidden}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <span className="block">Kode outlet</span>
+              <p className="field flex items-center bg-surface-100 font-mono text-ink-muted">{outlet.code}</p>
+              <span className="hint">Tidak bisa diubah karena dipakai di nomor struk.</span>
+            </div>
+            <OutletFields name={outlet.name} timezone={outlet.timezone as Timezone} cutoffMinutes={outlet.day_cutoff_minutes} />
+          </div>
         </ActionForm>
       </section>
 
-      <section className="card space-y-2">
-        <h2 className="text-lg font-semibold">{outlet.active ? 'Nonaktifkan outlet' : 'Aktifkan outlet'}</h2>
-        <p className="text-ink-muted">
+      <section className="card space-y-3">
+        <h2 className="heading">Status outlet</h2>
+        <p className="small text-ink-muted">
           {outlet.active
-            ? 'Outlet nonaktif tidak bisa dipakai berjualan. Data penjualannya tetap tersimpan.'
-            : 'Outlet akan bisa dipakai berjualan lagi.'}
+            ? 'Outlet nonaktif tidak bisa dipakai berjualan. Data penjualannya tetap tersimpan, dan bisa diaktifkan lagi.'
+            : 'Outlet ini nonaktif. Aktifkan agar bisa dipakai berjualan lagi.'}
         </p>
         <ActionForm
           action={setOutletActive}
           submit={outlet.active ? `Nonaktifkan ${outlet.code}` : `Aktifkan ${outlet.code}`}
-          primary={false}
+          variant={outlet.active ? 'danger' : 'secondary'}
         >
-          <input type="hidden" name="business" value={id} />
-          <input type="hidden" name="outlet" value={outlet.id} />
+          {hidden}
           <input type="hidden" name="active" value={String(!outlet.active)} />
         </ActionForm>
       </section>
-    </main>
+    </div>
   )
 }

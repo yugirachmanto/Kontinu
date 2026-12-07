@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ActionForm } from '@/components/action-form'
+import { Select } from '@/components/select'
+import { timezoneName, timezones } from '@/lib/outlet'
 import { requireUser } from '@/lib/supabase/server'
 import { createBusiness } from './actions'
 
@@ -29,14 +31,12 @@ export default async function AdminPage() {
             Kode outlet (2–8 huruf atau angka)
             <input className="field font-mono" name="outlet_code" pattern="[A-Za-z0-9]{2,8}" required />
           </label>
-          <label className="block">
-            Zona waktu
-            <select className="field" name="timezone" defaultValue="Asia/Jakarta">
-              <option value="Asia/Jakarta">WIB</option>
-              <option value="Asia/Makassar">WITA</option>
-              <option value="Asia/Jayapura">WIT</option>
-            </select>
-          </label>
+          <Select
+            label="Zona waktu"
+            name="timezone"
+            defaultValue="Asia/Jakarta"
+            options={timezones.map(tz => ({ value: tz, label: timezoneName[tz] }))}
+          />
           <label className="block">
             Email pemilik
             <input className="field" type="email" name="owner_email" required />
