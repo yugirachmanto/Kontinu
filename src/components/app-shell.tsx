@@ -5,6 +5,8 @@ import {
   ChevronsUpDown,
   LayoutDashboard,
   LogOut,
+  Building2,
+  Users,
   Menu,
   ShieldCheck,
   Store,
@@ -16,7 +18,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useState, type ReactNode } from 'react'
 
 /** Nama ikon, bukan komponennya: data dari server tidak boleh berisi fungsi. */
-const icons = { dashboard: LayoutDashboard, outlet: Store, permission: ShieldCheck } satisfies Record<
+const icons = { dashboard: LayoutDashboard, outlet: Store, member: Users, permission: ShieldCheck, business: Building2 } satisfies Record<
   string,
   LucideIcon
 >
@@ -45,6 +47,7 @@ function isActive(path: string, item: NavItem) {
 }
 
 interface Props {
+  /** Nama usaha, atau "Admin Kontinu" di halaman admin. */
   businessName: string
   email: string
   groups: NavGroup[]

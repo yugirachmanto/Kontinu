@@ -1,121 +1,129 @@
+import { ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ActionForm } from '@/components/action-form'
-import { Select } from '@/components/select'
-import { roleName, roles, type Role } from '@/lib/roles'
+import type { ReactNode } from 'react'
+import { roleName, type Role } from '@/lib/roles'
 import { requireUser } from '@/lib/supabase/server'
-import { inviteMember, revokeInvitation, setMemberActive } from './actions'
 
-export default async function BusinessPage({ params }: { params: Promise<{ id: string }> }) {
+const productName: Record<string, string> = {
+  pos: 'Kontinu POS',
+  purchasing_inventory: 'Pembelian & Stok',
+  accounting: 'Akuntansi',
+  hris: 'HRIS',
+  crm: 'CRM',
+}
+
+const dateFormat = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+function Stat({ label, value, detail, href }: { label: string; value: ReactNode; detail?: string; href?: string }) {
+  const body = (
+    <>
+      <p className="caps">{label}</p>
+      <p className="mt-2 font-mono text-[28px] leading-9 font-medium">{value}</p>
+      {detail && <p className="small mt-1 text-ink-muted">{detail}</p>}
+    </>
+  )
+  return href ? (
+    <Link href={href} className="stat">
+      {body}
+    </Link>
+  ) : (
+    <div className="stat">{body}</div>
+  )
+}
+
+export default async function OverviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const { supabase, user } = await requireUser()
-  const business = await supabase.from('businesses').select('id, name').eq('id', id).maybeSingle()
-  if (!business.data) notFound()
-
-  const [outlets, members, invitations] = await Promise.all([
-    supabase.from('outlets').select('id, code, name, active').eq('business_id', id).order('code'),
+  const [business, outlets, tables, members, subscriptions] = await Promise.all([
+    supabase.from('businesses').select('name').eq('id', id).maybeSingle(),
+    supabase.from('outlets').select('id, code, name, active').eq('business_id', id).order('active', { ascending: false }).order('code'),
+    supabase.from('dining_tables').select('outlet_id').eq('business_id', id).eq('active', true),
     supabase.from('memberships').select('user_id, role, active').eq('business_id', id),
-    supabase
-      .from('invitations')
-      .select('id, email, role')
-      .eq('business_id', id)
-      .is('accepted_at', null)
-      .is('revoked_at', null)
-      .gt('expires_at', new Date().toISOString()),
+    supabase.from('subscriptions').select('product, active_until').eq('business_id', id),
   ])
-  if (outlets.error || members.error || invitations.error) throw new Error('Data tidak bisa dimuat')
+  if (!business.data) notFound()
+  if (outlets.error || members.error) throw new Error('Data tidak bisa dimuat')
 
-  const profiles = await supabase
-    .from('profiles')
-    .select('user_id, full_name')
-    .in('user_id', members.data.map(m => m.user_id))
-  const names = new Map(profiles.data?.map(p => [p.user_id, p.full_name]))
-  // Hanya untuk tampilan; database yang menolak bila bukan pemilik.
-  const isOwner = members.data.some(m => m.user_id === user.id && m.role === 'owner' && m.active)
+  const me = members.data.find(m => m.user_id === user.id)
+  // Daftar anggota hanya terlihat oleh pemilik dan manager (aturan database).
+  const seesMembers = me?.role === 'owner' || me?.role === 'manager'
+  const activeOutlets = outlets.data.filter(o => o.active)
+  const tableCount = (outletId: string) => tables.data?.filter(t => t.outlet_id === outletId).length ?? 0
+  const today = new Date().toISOString().slice(0, 10)
 
   return (
-    <div className="max-w-2xl space-y-4">
-      <h1 className="title">{business.data.name}</h1>
+    <div className="space-y-8">
+      <div>
+        <h1 className="title">{business.data.name}</h1>
+        {me && <p className="small mt-1 text-ink-muted">Anda masuk sebagai {roleName[me.role as Role]}.</p>}
+      </div>
 
-      <section className="card">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Outlet</h2>
-          <Link href={`/usaha/${id}/outlet`} className="btn">
-            {isOwner ? 'Kelola outlet' : 'Lihat outlet'}
-          </Link>
-        </div>
-        {outlets.data.map(outlet => (
-          <p key={outlet.id}>
-            <span className="font-mono">{outlet.code}</span> · {outlet.name}
-            {!outlet.active && <span className="text-ink-muted"> · nonaktif</span>}
-          </p>
-        ))}
-      </section>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat
+          label="Outlet aktif"
+          value={activeOutlets.length}
+          detail={`dari ${outlets.data.length} outlet`}
+          href={`/usaha/${id}/outlet`}
+        />
+        <Stat label="Meja aktif" value={tables.data?.length ?? 0} detail="di semua outlet" />
+        {seesMembers && (
+          <Stat
+            label="Anggota aktif"
+            value={members.data.filter(m => m.active).length}
+            detail={`dari ${members.data.length} anggota`}
+            href={`/usaha/${id}/anggota`}
+          />
+        )}
+        <Stat
+          label="Langganan"
+          value={subscriptions.data?.filter(s => !s.active_until || s.active_until >= today).length ?? 0}
+          detail="produk aktif"
+        />
+      </div>
 
-      <section className="card space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Anggota</h2>
-          {isOwner && (
-            <Link href={`/usaha/${id}/izin`} className="btn">
-              Atur izin
-            </Link>
-          )}
-        </div>
-        {members.data.map(member => (
-          <div key={member.user_id} className="border-t border-line pt-3">
-            <p>
-              {names.get(member.user_id) || 'Tanpa nama'} · {roleName[member.role as Role]}
-              {!member.active && ' · nonaktif'}
-            </p>
-            {isOwner && member.user_id !== user.id && (
-              <ActionForm action={setMemberActive} submit={member.active ? 'Nonaktifkan' : 'Aktifkan'} primary={false}>
-                <input type="hidden" name="business" value={id} />
-                <input type="hidden" name="user" value={member.user_id} />
-                <input type="hidden" name="active" value={String(!member.active)} />
-              </ActionForm>
-            )}
-          </div>
-        ))}
-      </section>
-
-      {isOwner && (
-        <section className="card space-y-3">
-          <h2 className="text-lg font-semibold">Undang anggota</h2>
-          {invitations.data.map(invitation => (
-            <div key={invitation.id} className="border-t border-line pt-3">
-              <p>
-                {invitation.email} · {roleName[invitation.role as Role]} · menunggu
-              </p>
-              <ActionForm action={revokeInvitation} submit="Cabut undangan" primary={false}>
-                <input type="hidden" name="business" value={id} />
-                <input type="hidden" name="id" value={invitation.id} />
-              </ActionForm>
-            </div>
-          ))}
-          <ActionForm action={inviteMember} submit="Kirim undangan">
-            <input type="hidden" name="business" value={id} />
-            <label className="block">
-              Email
-              <input className="field" type="email" name="email" required />
-            </label>
-            <Select
-              label="Peran"
-              name="role"
-              defaultValue="cashier"
-              options={roles.map(role => ({ value: role, label: roleName[role] }))}
-            />
-            <fieldset>
-              <legend>Outlet (pemilik otomatis semua)</legend>
-              {outlets.data.filter(outlet => outlet.active).map(outlet => (
-                <label key={outlet.id} className="flex min-h-12 items-center gap-2">
-                  <input type="checkbox" name="outlet" value={outlet.id} className="size-5" />
-                  {outlet.name}
-                </label>
-              ))}
-            </fieldset>
-          </ActionForm>
+      <div className="grid gap-6 lg:grid-cols-[1fr_360px] lg:items-start">
+        <section className="space-y-3">
+          <h2 className="heading">Outlet</h2>
+          <ul className="divide-y divide-line rounded-lg border border-line bg-surface-200">
+            {outlets.data.map(outlet => (
+              <li key={outlet.id}>
+                <Link
+                  href={`/usaha/${id}/outlet/${outlet.id}`}
+                  className={`flex h-14 items-center gap-3 px-4 hover:bg-surface-100 ${outlet.active ? '' : 'text-ink-muted'}`}
+                >
+                  <span className="w-16 font-mono">{outlet.code}</span>
+                  <span className="flex-1 truncate font-semibold">{outlet.name}</span>
+                  <span className="small text-ink-muted">{tableCount(outlet.id)} meja</span>
+                  <span className={outlet.active ? 'tag tag-ok' : 'tag'}>{outlet.active ? 'Aktif' : 'Nonaktif'}</span>
+                  <ChevronRight className="size-4 text-ink-muted" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
-      )}
+
+        <section className="space-y-3">
+          <h2 className="heading">Langganan</h2>
+          <ul className="divide-y divide-line rounded-lg border border-line bg-surface-200">
+            {(subscriptions.data ?? []).map(sub => {
+              const active = !sub.active_until || sub.active_until >= today
+              return (
+                <li key={sub.product} className="flex items-center gap-3 px-4 py-3">
+                  <div className="flex-1">
+                    <p className="font-semibold">{productName[sub.product] ?? sub.product}</p>
+                    <p className="small text-ink-muted">
+                      {sub.active_until ? `Berlaku sampai ${dateFormat.format(new Date(sub.active_until))}` : 'Tanpa batas waktu'}
+                    </p>
+                  </div>
+                  <span className={active ? 'tag tag-ok' : 'tag text-error'}>{active ? 'Aktif' : 'Berakhir'}</span>
+                </li>
+              )
+            })}
+            {!subscriptions.data?.length && <li className="small px-4 py-3 text-ink-muted">Belum ada langganan.</li>}
+          </ul>
+        </section>
+      </div>
     </div>
   )
 }

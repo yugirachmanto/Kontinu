@@ -77,6 +77,20 @@ body {
   .tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; font-size: 12px; font-weight: 600; border-radius: var(--radius-sm); border: 1px solid var(--color-line); color: var(--color-ink-muted); background: var(--color-surface-200); }
   .tag-ok { border-color: transparent; background: var(--color-surface-300); color: var(--color-brand-strong); }
 
+  /* Sakelar: kotak centang bergaya sakelar, tetap bisa dipakai keyboard (Spasi). */
+  .switch { appearance: none; position: relative; flex-shrink: 0; width: 36px; height: 20px; border-radius: 999px; background: var(--color-line); cursor: pointer; transition: background-color 120ms; }
+  .switch::before { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgb(16 26 20 / 0.2); transition: transform 120ms; }
+  .switch:checked { background: var(--color-brand); }
+  .switch:checked::before { transform: translateX(16px); }
+  .switch:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+
+  /* Kotak centang biasa. */
+  .check { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--color-brand); }
+
+  /* Kartu angka di Ringkasan. */
+  .stat { display: block; background: var(--color-surface-200); border: 1px solid var(--color-line); border-radius: var(--radius-lg); padding: 16px; }
+  a.stat:hover { border-color: var(--color-ink-muted); }
+
   /* Tabel back office: garis tipis, judul kolom kapital kecil. */
   .data-table { width: 100%; border-collapse: collapse; }
   .data-table th { text-align: left; padding: 8px 16px; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-ink-muted); border-bottom: 1px solid var(--color-line); }

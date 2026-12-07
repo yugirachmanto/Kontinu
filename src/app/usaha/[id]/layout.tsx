@@ -15,6 +15,7 @@ export default async function BusinessLayout({ children, params }: { children: R
   if (!business.data) notFound()
   // Hanya untuk menyusun menu; izin tetap diperiksa database.
   const isOwner = me.data?.role === 'owner' && me.data.active
+  const isManager = isOwner || (me.data?.role === 'manager' && me.data.active)
 
   const base = `/usaha/${id}`
   const groups: NavGroup[] = [
@@ -24,6 +25,8 @@ export default async function BusinessLayout({ children, params }: { children: R
       items: [
         // Pengaturan per outlet (meja, dan berikutnya) ada di dalam halaman outlet, bukan menu sendiri.
         { href: `${base}/outlet`, label: 'Outlet', icon: 'outlet', match: { prefix: `${base}/outlet` } },
+        // Database hanya memperlihatkan daftar anggota kepada pemilik dan manager.
+        ...(isManager ? [{ href: `${base}/anggota`, label: 'Anggota', icon: 'member' as const }] : []),
         ...(isOwner ? [{ href: `${base}/izin`, label: 'Izin', icon: 'permission' as const }] : []),
       ],
     },

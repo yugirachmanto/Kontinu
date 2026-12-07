@@ -14,16 +14,18 @@ import { roleName, type Role } from '@/lib/roles'
 import { requireUser } from '@/lib/supabase/server'
 import { saveMemberPermissions, saveRolePermissions } from './actions'
 
+const permissionHelp: Record<Permission, string> = {
+  manage_tables: 'Menambah, mengubah, dan menonaktifkan meja, serta mengelola area meja di outlet yang boleh diakses.',
+}
+
 export default async function PermissionsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const { supabase, user } = await requireUser()
-  const [business, members, rolePermissions, memberPermissions] = await Promise.all([
-    supabase.from('businesses').select('id, name').eq('id', id).maybeSingle(),
+  const [members, rolePermissions, memberPermissions] = await Promise.all([
     supabase.from('memberships').select('user_id, role, active').eq('business_id', id),
     supabase.from('role_permissions').select('role, permission, allowed').eq('business_id', id),
     supabase.from('member_permissions').select('user_id, permission, allowed').eq('business_id', id),
   ])
-  if (!business.data) notFound()
   if (members.error || rolePermissions.error || memberPermissions.error) throw new Error('Data tidak bisa dimuat')
   // Hanya untuk tampilan; fungsi database yang menolak bila bukan pemilik.
   const isOwner = members.data.some(m => m.user_id === user.id && m.role === 'owner' && m.active)
@@ -45,66 +47,90 @@ export default async function PermissionsPage({ params }: { params: Promise<{ id
   }
 
   return (
-    <div className="max-w-2xl space-y-4">
-      <h1 className="title">Izin · {business.data.name}</h1>
-      <p className="text-ink-muted">Pemilik selalu boleh semuanya. Pengecualian per orang mengalahkan aturan peran.</p>
+    <div className="space-y-6">
+      <div>
+        <h1 className="title">Izin</h1>
+        <p className="small mt-1 text-ink-muted">
+          Pemilik selalu boleh semuanya. Atur per peran, lalu buat pengecualian untuk orang tertentu bila perlu.
+        </p>
+      </div>
 
       {permissions.map(permission => (
-        <div key={permission} className="space-y-4">
-          <h2 className="text-lg font-semibold">{permissionName[permission]}</h2>
+        <section key={permission} aria-labelledby={`izin-${permission}`} className="rounded-lg border border-line bg-surface-200">
+          <div className="border-b border-line px-6 py-4">
+            <h2 id={`izin-${permission}`} className="heading">
+              {permissionName[permission]}
+            </h2>
+            <p className="small mt-1 text-ink-muted">{permissionHelp[permission]}</p>
+          </div>
 
-          <section className="card">
-            <h3 className="mb-2 font-semibold">Per peran</h3>
-            <ActionForm action={saveRolePermissions} submit="Simpan izin peran">
-              <input type="hidden" name="business" value={id} />
-              <input type="hidden" name="permission" value={permission} />
-              {configurableRoles.map(role => (
-                <label key={role} className="flex min-h-12 items-center gap-2">
-                  <input
-                    type="checkbox"
-                    name="role"
-                    value={role}
-                    defaultChecked={roleAllows(role, permission)}
-                    className="size-5"
-                  />
-                  {roleName[role]}
-                </label>
-              ))}
-            </ActionForm>
-          </section>
-
-          <section className="card">
-            <h3 className="mb-2 font-semibold">Pengecualian per orang</h3>
-            {others.length === 0 ? (
-              <p className="text-ink-muted">Belum ada anggota selain pemilik.</p>
-            ) : (
-              <ActionForm action={saveMemberPermissions} submit="Simpan pengecualian">
+          <div className="grid divide-line lg:grid-cols-2 lg:divide-x">
+            <div className="p-6">
+              <h3 className="caps mb-3">Per peran</h3>
+              <ActionForm action={saveRolePermissions} submit="Simpan izin peran">
                 <input type="hidden" name="business" value={id} />
                 <input type="hidden" name="permission" value={permission} />
-                {others.map(member => {
-                  const role = member.role as ConfigurableRole
-                  return (
-                    <Select
-                      key={member.user_id}
-                      label={`${names.get(member.user_id) || 'Tanpa nama'} · ${roleName[member.role as Role]}`}
-                      name={`member:${member.user_id}`}
-                      defaultValue={memberOverride(member.user_id, permission)}
-                      options={[
-                        {
-                          value: 'role',
-                          label: 'Ikut peran',
-                          hint: `${roleName[role]} saat ini ${roleAllows(role, permission) ? 'boleh' : 'tidak boleh'}`,
-                        },
-                        { value: 'allow', label: 'Selalu boleh' },
-                        { value: 'deny', label: 'Tidak boleh' },
-                      ]}
-                    />
-                  )
-                })}
+                <ul className="divide-y divide-line rounded-md border border-line">
+                  <li className="flex h-12 items-center justify-between px-4 text-ink-muted">
+                    {roleName.owner}
+                    <span className="small">Selalu boleh</span>
+                  </li>
+                  {configurableRoles.map(role => (
+                    <li key={role}>
+                      <label className="flex h-12 cursor-pointer items-center justify-between px-4 hover:bg-surface-100">
+                        {roleName[role]}
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          name="role"
+                          value={role}
+                          defaultChecked={roleAllows(role, permission)}
+                          className="switch"
+                        />
+                      </label>
+                    </li>
+                  ))}
+                </ul>
               </ActionForm>
-            )}
-          </section>
-        </div>
+            </div>
+
+            <div className="border-t border-line p-6 lg:border-t-0">
+              <h3 className="caps mb-3">Pengecualian per orang</h3>
+              {others.length === 0 ? (
+                <p className="small rounded-md border border-dashed border-line px-4 py-6 text-center text-ink-muted">
+                  Belum ada anggota selain pemilik. Undang anggota dari menu Anggota.
+                </p>
+              ) : (
+                <ActionForm action={saveMemberPermissions} submit="Simpan pengecualian">
+                  <input type="hidden" name="business" value={id} />
+                  <input type="hidden" name="permission" value={permission} />
+                  <div className="space-y-3">
+                    {others.map(member => {
+                      const role = member.role as ConfigurableRole
+                      return (
+                        <Select
+                          key={member.user_id}
+                          label={`${names.get(member.user_id) || 'Tanpa nama'} · ${roleName[member.role as Role]}`}
+                          name={`member:${member.user_id}`}
+                          defaultValue={memberOverride(member.user_id, permission)}
+                          options={[
+                            {
+                              value: 'role',
+                              label: 'Ikut peran',
+                              hint: `${roleName[role]} saat ini ${roleAllows(role, permission) ? 'boleh' : 'tidak boleh'}`,
+                            },
+                            { value: 'allow', label: 'Selalu boleh' },
+                            { value: 'deny', label: 'Tidak boleh' },
+                          ]}
+                        />
+                      )
+                    })}
+                  </div>
+                </ActionForm>
+              )}
+            </div>
+          </div>
+        </section>
       ))}
     </div>
   )
