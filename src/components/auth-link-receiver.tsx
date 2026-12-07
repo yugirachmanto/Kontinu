@@ -6,10 +6,10 @@ import { parseAuthLink } from '@/lib/auth-link'
 
 type View =
   | { state: 'none' | 'checking' | 'failed' }
-  | { state: 'confirm'; email: string; accessToken: string; refreshToken: string }
+  | { state: 'confirm'; type: 'invite' | 'recovery'; email: string; accessToken: string; refreshToken: string }
 
 /**
- * Dipasang di semua halaman: tautan undangan bisa mendarat di mana saja.
+ * Dipasang di semua halaman: tautan undangan dan lupa sandi bisa mendarat di mana saja.
  * Sesi baru dibuat hanya setelah orangnya melihat email tujuan dan menekan Lanjutkan,
  * supaya tautan kiriman orang lain tidak diam-diam memasukkannya ke akun orang itu.
  */
@@ -29,7 +29,7 @@ export function AuthLinkReceiver() {
         .then(email =>
           setView(
             email
-              ? { state: 'confirm', email, accessToken: link.accessToken, refreshToken: link.refreshToken }
+              ? { state: 'confirm', type: link.type, email, accessToken: link.accessToken, refreshToken: link.refreshToken }
               : { state: 'failed' },
           ),
         )
@@ -41,14 +41,16 @@ export function AuthLinkReceiver() {
   }, [])
 
   if (view.state === 'none') return null
+  const title =
+    view.state !== 'confirm' ? 'Tautan dari email' : view.type === 'recovery' ? 'Atur sandi baru' : 'Tautan undangan'
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Tautan undangan" className="fixed inset-0 z-10 bg-surface-100">
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-10 bg-surface-100">
       <div className="page space-y-3">
-        <h1 className="text-2xl font-bold">Tautan undangan</h1>
+        <h1 className="text-2xl font-bold">{title}</h1>
         {view.state === 'checking' && <p>Memeriksa tautan…</p>}
         {view.state === 'failed' && (
-          <p className="text-error">Tautan sudah dipakai, kedaluwarsa, atau tidak dikenali. Minta undangan baru.</p>
+          <p className="text-error">Tautan sudah dipakai, kedaluwarsa, atau tidak dikenali. Minta tautan baru.</p>
         )}
         {view.state === 'confirm' && (
           <>

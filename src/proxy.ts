@@ -18,7 +18,8 @@ export async function proxy(request: NextRequest) {
   })
   const { data } = await supabase.auth.getUser()
   const path = request.nextUrl.pathname
-  if (!data.user && path !== '/masuk' && !path.startsWith('/auth/')) {
+  const open = path === '/masuk' || path === '/lupa-sandi' || path.startsWith('/auth/')
+  if (!data.user && !open) {
     return NextResponse.redirect(new URL('/masuk', request.url))
   }
   return response

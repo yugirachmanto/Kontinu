@@ -4,7 +4,7 @@ import { parseAuthLink } from '../../src/lib/auth-link'
 describe('parseAuthLink', () => {
   it.each(['invite', 'recovery'])('menerima tautan %s', type => {
     expect(parseAuthLink(`#access_token=a&refresh_token=r&type=${type}`)).toEqual({
-      kind: 'tokens', accessToken: 'a', refreshToken: 'r',
+      kind: 'tokens', type, accessToken: 'a', refreshToken: 'r',
     })
   })
 

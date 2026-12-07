@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { signIn } from './actions'
 
@@ -17,7 +18,12 @@ export default function SignInPage() {
           </label>
         </ActionForm>
       </div>
-      <p className="mt-3 text-ink-muted">Akun dibuat lewat undangan.</p>
+      <p className="mt-3">
+        <Link className="underline" href="/lupa-sandi">
+          Lupa sandi?
+        </Link>
+      </p>
+      <p className="mt-1 text-ink-muted">Akun dibuat lewat undangan.</p>
     </main>
   )
 }

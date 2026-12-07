@@ -1,5 +1,5 @@
 export type AuthLink =
-  | { kind: 'tokens'; accessToken: string; refreshToken: string }
+  | { kind: 'tokens'; type: 'invite' | 'recovery'; accessToken: string; refreshToken: string }
   | { kind: 'failed' }
 
 /**
@@ -14,5 +14,5 @@ export function parseAuthLink(hash: string): AuthLink | null {
   if (!accessToken || !refreshToken) return null
   const type = params.get('type')
   if (type !== 'invite' && type !== 'recovery') return { kind: 'failed' }
-  return { kind: 'tokens', accessToken, refreshToken }
+  return { kind: 'tokens', type, accessToken, refreshToken }
 }
