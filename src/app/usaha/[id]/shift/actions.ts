@@ -10,7 +10,7 @@ export async function closeBusinessDay(_: FormState, data: FormData): Promise<Fo
   const { supabase } = await requireUser()
   const { error } = await supabase.rpc('close_business_day', { target_outlet: text(data, 'outlet') })
   if (error) return failure(error)
-  const path = `/usaha/${text(data, 'business')}/outlet/${text(data, 'outlet')}/shift`
+  const path = `/usaha/${text(data, 'business')}/shift`
   revalidatePath(path)
-  redirect(path)
+  redirect(`${path}?outlet=${text(data, 'outlet')}`)
 }

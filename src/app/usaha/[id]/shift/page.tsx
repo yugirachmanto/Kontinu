@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
+import { OutletPicker, pickOutlet, type PickerOutlet } from '@/components/outlet-picker'
 import { CancelLink, Confirm } from '@/components/overlay'
 import { deviceNumber, formatDateTime, formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
@@ -7,19 +8,41 @@ import { cashDifference, formatBusinessDate, type ShiftRow } from '@/lib/shifts'
 import { requireUser } from '@/lib/supabase/server'
 import { closeBusinessDay } from './actions'
 
-/** Tab Shift: hari bisnis yang sedang terbuka dan riwayat shift. Shift dibuka dan ditutup dari perangkat kasir. */
-export default async function OutletShiftPage({
+/** Shift: hari bisnis yang sedang terbuka dan riwayat shift per outlet. Shift dibuka dan ditutup dari perangkat kasir. */
+export default async function ShiftPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ id: string; outletId: string }>
-  searchParams: Promise<{ tutup?: string }>
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ outlet?: string; tutup?: string }>
 }) {
-  const { id, outletId } = await params
+  const { id } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
-  const [outlet, days, shifts, devices, canClose] = await Promise.all([
-    supabase.from('outlets').select('timezone').eq('id', outletId).maybeSingle(),
+  const outlets = await supabase
+    .from('outlets')
+    .select('id, code, name, active, timezone')
+    .eq('business_id', id)
+    .order('active', { ascending: false })
+    .order('code')
+  if (outlets.error) throw new Error('Data tidak bisa dimuat')
+  const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], search.outlet)
+  const heading = (
+    <div>
+      <h1 className="title">Shift</h1>
+      <p className="small mt-1 text-ink-muted">Hari bisnis, shift kasir, dan hitung kas per outlet. Shift dibuka dan ditutup dari perangkat kasir.</p>
+    </div>
+  )
+  if (!outlet) {
+    return (
+      <div className="space-y-6">
+        {heading}
+        <p className="small text-ink-muted">Anda belum punya akses ke outlet mana pun.</p>
+      </div>
+    )
+  }
+  const outletId = outlet.id
+  const [days, shifts, devices, canClose] = await Promise.all([
     supabase
       .from('business_days')
       .select('id, business_date, opened_at, closed_at')
@@ -35,9 +58,9 @@ export default async function OutletShiftPage({
     supabase.from('devices').select('id, number').eq('outlet_id', outletId),
     supabase.rpc('can_i', { target_business: id, target_permission: 'close_day' }),
   ])
-  if (outlet.error || !outlet.data || days.error || shifts.error || devices.error) throw new Error('Data tidak bisa dimuat')
+  if (days.error || shifts.error || devices.error) throw new Error('Data tidak bisa dimuat')
 
-  const tz = outlet.data.timezone
+  const tz = outlet.timezone
   const all = shifts.data as ShiftRow[]
   const people = [...new Set(all.flatMap(s => [s.opened_by, s.closed_by]).filter((u): u is string => !!u))]
   const profiles = people.length ? await supabase.from('profiles').select('user_id, full_name').in('user_id', people) : { data: [] }
@@ -48,10 +71,12 @@ export default async function OutletShiftPage({
   const openDay = days.data.find(d => !d.closed_at)
   const openShift = all.find(s => !s.closed_at)
   const editable = canClose.data === true
-  const base = `/usaha/${id}/outlet/${outletId}/shift`
+  const base = `/usaha/${id}/shift?outlet=${outletId}`
 
   return (
     <div className="space-y-6">
+      {heading}
+      <OutletPicker outlets={outlets.data as PickerOutlet[]} current={outletId} base={`/usaha/${id}/shift`} />
       <section className="card max-w-3xl space-y-3">
         <h2 className="heading">Hari Bisnis</h2>
         {openDay ? (
@@ -66,7 +91,7 @@ export default async function OutletShiftPage({
                 : 'Tidak ada shift terbuka. Penjualan berikutnya tetap masuk tanggal ini sampai hari ditutup.'}
             </p>
             {editable && !openShift && (
-              <Link href={`${base}?tutup=1`} scroll={false} className="btn">
+              <Link href={`${base}&tutup=1`} scroll={false} className="btn">
                 Tutup Hari
               </Link>
             )}

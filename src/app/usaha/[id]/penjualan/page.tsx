@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { BillDetail, SalesSummaryCard } from '@/components/bill-detail'
+import { OutletPicker, pickOutlet, type PickerOutlet } from '@/components/outlet-picker'
 import { Drawer } from '@/components/overlay'
 import { Select } from '@/components/select'
 import { deviceNumber, formatTime } from '@/lib/devices'
@@ -10,44 +11,60 @@ import { requireUser } from '@/lib/supabase/server'
 
 const isUuid = (v: string | undefined): v is string => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
 
-/** Tab Penjualan: struk per hari bisnis, bisa disaring per shift. Hanya untuk yang punya izin Lihat Penjualan. */
-export default async function OutletSalesPage({
+/** Penjualan: struk per outlet dan hari bisnis, bisa disaring per shift. Hanya untuk yang punya izin Lihat Penjualan. */
+export default async function SalesPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ id: string; outletId: string }>
-  searchParams: Promise<{ hari?: string; shift?: string; struk?: string }>
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ outlet?: string; hari?: string; shift?: string; struk?: string }>
 }) {
-  const { id, outletId } = await params
+  const { id } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  const base = `/usaha/${id}/penjualan`
+  const heading = (
+    <div>
+      <h1 className="title">Penjualan</h1>
+      <p className="small mt-1 text-ink-muted">Struk yang sudah dibayar per outlet dan hari bisnis, dengan ringkasan per metode bayar.</p>
+    </div>
+  )
+  const note = (text: string) => (
+    <div className="space-y-6">
+      {heading}
+      <p className="small max-w-3xl rounded-md border border-line bg-surface-200 px-4 py-3 text-ink-muted">{text}</p>
+    </div>
+  )
 
-  const [canView, outlet, days] = await Promise.all([
+  const [canView, outlets] = await Promise.all([
     supabase.rpc('can_i', { target_business: id, target_permission: 'view_sales' }),
-    supabase.from('outlets').select('timezone').eq('id', outletId).maybeSingle(),
-    supabase
-      .from('business_days')
-      .select('id, business_date, closed_at')
-      .eq('outlet_id', outletId)
-      .order('business_date', { ascending: false })
-      .limit(60),
+    supabase.from('outlets').select('id, code, name, active, timezone').eq('business_id', id).order('active', { ascending: false }).order('code'),
   ])
-  if (outlet.error || !outlet.data || days.error) throw new Error('Data tidak bisa dimuat')
+  if (outlets.error) throw new Error('Data tidak bisa dimuat')
+  if (canView.data !== true) return note('Anda tidak punya izin Lihat Penjualan. Izin ini diberikan pemilik usaha di halaman Izin.')
+  const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], search.outlet)
+  if (!outlet) return note('Anda belum punya akses ke outlet mana pun.')
+  const outletId = outlet.id
+  const picker = <OutletPicker outlets={outlets.data as PickerOutlet[]} current={outletId} base={base} />
 
-  if (canView.data !== true) {
-    return (
-      <p className="small max-w-3xl rounded-md border border-line bg-surface-200 px-4 py-3 text-ink-muted">
-        Anda tidak punya izin Lihat Penjualan. Izin ini diberikan pemilik usaha di halaman Izin.
-      </p>
-    )
-  }
+  const days = await supabase
+    .from('business_days')
+    .select('id, business_date, closed_at')
+    .eq('outlet_id', outletId)
+    .order('business_date', { ascending: false })
+    .limit(60)
+  if (days.error) throw new Error('Data tidak bisa dimuat')
 
   const day = days.data.find(d => d.id === search.hari) ?? days.data[0]
   if (!day) {
     return (
-      <p className="small max-w-3xl rounded-md border border-line bg-surface-200 px-4 py-3 text-ink-muted">
-        Belum ada penjualan. Penjualan dicatat dari perangkat kasir setelah shift dibuka.
-      </p>
+      <div className="space-y-6">
+        {heading}
+        {picker}
+        <p className="small max-w-3xl rounded-md border border-line bg-surface-200 px-4 py-3 text-ink-muted">
+          Belum ada penjualan di outlet ini. Penjualan dicatat dari perangkat kasir setelah shift dibuka.
+        </p>
+      </div>
     )
   }
 
@@ -60,13 +77,12 @@ export default async function OutletSalesPage({
   ])
   if (shifts.error || bills.error) throw new Error('Data tidak bisa dimuat')
 
-  const tz = outlet.data.timezone as string
+  const tz = outlet.timezone
   const all = bills.data.map(toSaleBill)
   const summary = summarize(all)
   const shiftNumber = new Map(shifts.data.map(s => [s.id as string, s.number as number]))
-  const base = `/usaha/${id}/outlet/${outletId}/penjualan`
   const query = (extra: Record<string, string | null>) => {
-    const p = new URLSearchParams({ hari: day.id })
+    const p = new URLSearchParams({ outlet: outletId, hari: day.id })
     if (shiftId) p.set('shift', shiftId)
     for (const [k, v] of Object.entries(extra)) {
       if (v) p.set(k, v)
@@ -79,7 +95,10 @@ export default async function OutletSalesPage({
 
   return (
     <div className="space-y-6">
+      {heading}
+      {picker}
       <form method="get" action={base} className="flex max-w-md items-end gap-2">
+        <input type="hidden" name="outlet" value={outletId} />
         <div className="flex-1">
           <Select
             label="Hari Bisnis"
@@ -99,7 +118,7 @@ export default async function OutletSalesPage({
         <nav aria-label="Saring per shift" className="flex flex-wrap items-center gap-2">
           <span className="small text-ink-muted">Shift:</span>
           <Link
-            href={`${base}?hari=${day.id}`}
+            href={`${base}?outlet=${outletId}&hari=${day.id}`}
             scroll={false}
             aria-current={!shiftId ? 'true' : undefined}
             className={`tag ${!shiftId ? 'tag-ok' : 'hover:border-ink-muted'}`}
@@ -111,7 +130,7 @@ export default async function OutletSalesPage({
             return (
               <Link
                 key={s.id}
-                href={`${base}?hari=${day.id}&shift=${s.id}`}
+                href={`${base}?outlet=${outletId}&hari=${day.id}&shift=${s.id}`}
                 scroll={false}
                 aria-current={shiftId === s.id ? 'true' : undefined}
                 className={`tag ${shiftId === s.id ? 'tag-ok' : 'hover:border-ink-muted'}`}

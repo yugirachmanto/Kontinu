@@ -21,6 +21,13 @@ export default async function BusinessLayout({ children, params }: { children: R
   const groups: NavGroup[] = [
     { label: 'Utama', items: [{ href: base, label: 'Ringkasan', icon: 'dashboard' }] },
     {
+      label: 'Operasional',
+      items: [
+        { href: `${base}/penjualan`, label: 'Penjualan', icon: 'sales' },
+        { href: `${base}/shift`, label: 'Shift', icon: 'shift' },
+      ],
+    },
+    {
       label: 'Menu',
       items: [
         { href: `${base}/menu`, label: 'Daftar Menu', icon: 'menu' },
