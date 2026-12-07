@@ -3,7 +3,7 @@
 import { formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
 import { failedEntries, pendingEntries, type Entry, type SaleMeta } from '@/lib/outbox'
-import { Sheet } from './sale'
+import { Sheet } from './sheet'
 
 const kindName: Record<Entry['kind'], string> = { open_shift: 'Buka Shift', sale: 'Penjualan', close_shift: 'Tutup Shift' }
 

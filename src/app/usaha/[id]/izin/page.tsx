@@ -28,6 +28,12 @@ const permissionHelp: Record<Permission, string> = {
     'Mencatat penjualan dan menerima pembayaran (tunai, non-tunai, bayar campur) dari perangkat kasir di outlet yang boleh diakses, selama shift terbuka di perangkat itu.',
   view_sales:
     'Melihat struk dan ringkasan penjualan outlet yang boleh diakses: di kasir untuk shift yang sedang buka, dan di back office (menu Penjualan) per outlet, hari bisnis, dan shift.',
+  give_discount:
+    'Memberi diskon di kasir tanpa PIN, dan menyetujui diskon kasir lain dengan PIN. Atur PIN di menu PIN Persetujuan.',
+  give_compliment:
+    'Memberi compliment (item atau pesanan gratis) di kasir tanpa PIN, dan menyetujui compliment kasir lain dengan PIN.',
+  void_sale:
+    'Membatalkan struk sebelum Settlement tanpa PIN, dan menyetujui void kasir lain dengan PIN.',
   close_day:
     'Menutup hari bisnis outlet yang boleh diakses setelah semua shift ditutup. Shift berikutnya membuka hari bisnis baru.',
 }

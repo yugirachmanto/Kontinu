@@ -59,6 +59,8 @@ beforeAll(async () => {
     insert into payments (business_id, bill_id, shift_id, method_id, kind, method_name, amount, tendered, change)
       select '${A.business}', '${id(83)}', '${id(72)}', id, 'cash', 'Tunai', 8000, 8000, 0 from payment_methods
       where business_id = '${A.business}' and kind = 'cash';
+    insert into approver_pins (business_id, user_id, salt, hash, iterations)
+      values ('${A.business}', '${users.managerA}', '${'a'.repeat(32)}', '${'b'.repeat(64)}', 150000);
     insert into outlet_menu_items (business_id, outlet_id, menu_item_id, price) values
       ('${A.business}', '${A.outlet}', '${A.item}', 10000),
       ('${A.business}', '${A.outlet2}', '${A.item}', 11000),
@@ -75,7 +77,7 @@ const tenantTables = [
   'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
   'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
-  'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments',
+  'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
 ]
 
 describe('pemisahan antar usaha', () => {

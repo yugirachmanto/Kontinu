@@ -132,6 +132,9 @@ insert into public.payments (business_id, bill_id, shift_id, method_id, kind, me
   select '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000ad', '7e570000-0000-4000-8000-0000000000aa', id, 'cash', 'Tunai', 10000, 10000, 0 from public.payment_methods
   where business_id = '7e570000-0000-4000-8000-0000000000a1' and kind = 'cash';
 
+insert into public.approver_pins (business_id, user_id, salt, hash, iterations) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-000000000c02', repeat('a', 32), repeat('b', 64), 150000);
+
 -- ---------------------------------------------------------------------------
 -- Pemeriksaan
 -- ---------------------------------------------------------------------------
@@ -158,7 +161,7 @@ declare
     'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
     'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
     'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
-    'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments'];
+    'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins'];
   t text;
   col text;
   n bigint;
@@ -245,6 +248,9 @@ begin
   -- Peran dan outlet di dalam usaha A.
   perform pg_temp.check('pelayan tidak melihat penjualan', waiter_a, format('select count(*) from public.bills where business_id = %L', a), 'count=0');
   perform pg_temp.check('kasir melihat penjualan outletnya', cashier_a, format('select count(*) from public.bills where business_id = %L', a), 'count=1');
+  perform pg_temp.check('hash PIN tidak terbaca pemiliknya', manager_a, 'select count(hash) from public.approver_pins', 'deny:permission denied');
+  perform pg_temp.check('kasir tidak melihat PIN manager', cashier_a, 'select count(*) from public.approver_pins', 'count=0');
+  perform pg_temp.check('pemilik B mengambil penyetuju dengan token palsu: ditolak', owner_b, 'select count(*) from (select public.device_approvers(''palsu'') as r) s where r is not null', 'deny:belum terpasang');
   perform pg_temp.check('kasir hanya melihat outletnya', cashier_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=1');
   perform pg_temp.check('pemilik melihat semua outlet', owner_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=2');
   perform pg_temp.check('kasir tidak bisa mengubah harga', cashier_a,

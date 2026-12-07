@@ -1,6 +1,6 @@
 'use client'
 
-import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react'
+import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cashierError } from '@/lib/cashier'
 import type { ChargeRow } from '@/lib/charges'
@@ -27,6 +27,7 @@ import {
 import { getValue, setValue } from '@/lib/offline-db'
 import { nextQueue, nextSeq, pendingEntries, type LocalShift, type SaleMeta } from '@/lib/outbox'
 import { browserClient } from '@/lib/supabase/browser'
+import { Sheet } from './sheet'
 import { sendCommand, type Outbox } from './use-outbox'
 
 interface TypeSetting {
@@ -193,23 +194,6 @@ function buildSaleData(raw: Raw): SaleData {
 }
 
 /** Panel bawah layar untuk pilihan tambahan, keranjang, dan bayar. */
-export function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/40" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="mx-auto flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-lg bg-surface-100">
-        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-          <h2 className="heading">{title}</h2>
-          <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Tutup">
-            <X className="size-5" />
-          </button>
-        </div>
-        <div className="flex-1 space-y-4 overflow-y-auto p-4">{children}</div>
-        <div className="border-t border-line p-4">{footer}</div>
-      </div>
-    </div>
-  )
-}
-
 function Qty({ value, onChange, min = 1 }: { value: number; onChange: (n: number) => void; min?: number }) {
   return (
     <div className="flex items-center gap-2">

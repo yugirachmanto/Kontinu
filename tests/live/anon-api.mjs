@@ -27,7 +27,7 @@ const tables = [
   'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
   'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
-  'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments',
+  'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
 ]
 
 // Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.
@@ -52,6 +52,9 @@ const functions = {
   close_business_day: { target_outlet: dummy },
   record_sale: { device_token: 'x', sale: {} },
   next_sale_numbers: { device_token: 'x' },
+  set_my_pin: { target_business: dummy, pin_salt: 'x', pin_hash: 'x', pin_iterations: 1 },
+  remove_my_pin: { target_business: dummy },
+  device_approvers: { device_token: 'x' },
 }
 
 const results = []

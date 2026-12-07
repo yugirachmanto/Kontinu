@@ -34,7 +34,7 @@ Inti rancangan: **pesanan** (apa yang diminta) terpisah dari **bill** (apa yang 
 | `membership_outlets` | Outlet yang boleh diakses |
 | `role_permissions` | Perubahan izin bawaan per peran, per usaha |
 | `member_permissions` | Pengecualian izin per orang; mengalahkan aturan peran |
-| `manager_pins` | PIN tersimpan teracak (hash), bukan angka aslinya |
+| `approver_pins` | PIN persetujuan 6 angka per orang per usaha, diatur sendiri di back office (PIN Persetujuan). Hanya hash PBKDF2-SHA256 dengan garam; hash tidak terbaca lewat tabel. Tablet kasir mengambilnya lewat `device_approvers` (hanya penyetuju yang berizin Beri Diskon, Beri Compliment, atau Void Penjualan dan boleh mengakses outlet itu) untuk memeriksa PIN tanpa internet. Salah 5 kali mengunci 5 menit di tablet. Server memeriksa ulang izin penyetuju saat transaksi terkirim |
 | `devices` | Perangkat kasir per outlet (HP pelayan tidak didaftarkan): nomor K1, K2, … yang tidak dipakai ulang, nama, satu kasir utama per outlet, hash token, waktu dipasang dan dicabut. Dicabut, bukan dihapus, setelah pernah dipasang |
 | `device_pair_codes` | Kode pasang 6 karakter per perangkat yang belum dipasang, berlaku 15 menit; hanya terbaca oleh pemegang izin Kelola Perangkat |
 | `subscriptions` | Produk yang aktif per usaha |

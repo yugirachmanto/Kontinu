@@ -11,6 +11,7 @@ import {
   LogOut,
   Building2,
   Clock,
+  KeyRound,
   Receipt,
   Users,
   Menu,
@@ -35,6 +36,7 @@ const icons = {
   shift: Clock,
   member: Users,
   permission: ShieldCheck,
+  pin: KeyRound,
   business: Building2,
 } satisfies Record<string, LucideIcon>
 export type IconName = keyof typeof icons

@@ -18,6 +18,7 @@ import {
 import { formatBusinessDate } from '@/lib/shifts'
 import { browserClient } from '@/lib/supabase/browser'
 import { ShiftHistory } from './history'
+import { refreshApprovers } from './approval'
 import { OutboxSheet, StatusChip } from './outbox-view'
 import { SaleScreen } from './sale'
 import { sendCommand, useOutbox } from './use-outbox'
@@ -170,6 +171,8 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
           : null,
       }
       await setValue(infoKey(d), info).catch(() => undefined)
+      // Salinan penyetuju dan PIN-nya untuk persetujuan tanpa internet.
+      await refreshApprovers(d)
 
       // Cocokkan antrean dengan server, hanya bila tidak ada yang menunggu terkirim.
       const list = await outbox.reload().catch(() => [])

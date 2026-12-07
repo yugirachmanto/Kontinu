@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { AppShell, type NavGroup } from '@/components/app-shell'
+import { approvalPermissions } from '@/lib/pin'
 import { requireUser } from '@/lib/supabase/server'
 import { signOut } from '../../masuk/actions'
 
@@ -8,10 +9,12 @@ import { signOut } from '../../masuk/actions'
 export default async function BusinessLayout({ children, params }: { children: ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params
   const { supabase, user } = await requireUser()
-  const [business, me] = await Promise.all([
+  const [business, me, ...approve] = await Promise.all([
     supabase.from('businesses').select('id, name').eq('id', id).maybeSingle(),
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
+    ...approvalPermissions.map(p => supabase.rpc('can_i', { target_business: id, target_permission: p })),
   ])
+  const canApprove = approve.some(r => r.data === true)
   if (!business.data) notFound()
   // Hanya untuk menyusun menu; izin tetap diperiksa database.
   const isOwner = me.data?.role === 'owner' && me.data.active
@@ -44,6 +47,7 @@ export default async function BusinessLayout({ children, params }: { children: R
         // Database hanya memperlihatkan daftar anggota kepada pemilik dan manager.
         ...(isManager ? [{ href: `${base}/anggota`, label: 'Anggota', icon: 'member' as const }] : []),
         ...(isOwner ? [{ href: `${base}/izin`, label: 'Izin', icon: 'permission' as const }] : []),
+        ...(canApprove ? [{ href: `${base}/pin`, label: 'PIN Persetujuan', icon: 'pin' as const }] : []),
       ],
     },
   ]

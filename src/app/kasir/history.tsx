@@ -9,7 +9,7 @@ import { formatRupiah } from '@/lib/menu'
 import type { Entry, LocalShift, SaleMeta } from '@/lib/outbox'
 import { billSelect, orderLabel, paymentLabel, received, summarize, toSaleBill, type SaleBill } from '@/lib/sales-history'
 import { browserClient } from '@/lib/supabase/browser'
-import { Sheet } from './sale'
+import { Sheet } from './sheet'
 
 type Loaded =
   | { kind: 'loading' }
