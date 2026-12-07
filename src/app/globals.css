@@ -48,6 +48,9 @@ body {
   /* Kolom isian. Tinggi 40 px dengan mouse, 48 px dengan sentuhan. */
   .field { display: block; width: 100%; height: 40px; margin-top: 4px; padding: 0 12px; background: var(--color-surface-200); border: 1px solid var(--color-line); border-radius: var(--radius-sm); }
   .field:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 0; border-color: var(--color-brand); }
+  /* Isian boleh, tetapi perlu dilihat lagi (misalnya harga di bawah harga dasar). */
+  .field-warn { border-color: var(--color-amber); box-shadow: 0 0 0 1px var(--color-amber); }
+  .field-warn:focus-visible { outline-color: var(--color-amber); border-color: var(--color-amber); }
   .hint { display: block; margin-top: 4px; font-size: 13px; line-height: 20px; color: var(--color-ink-muted); }
 
   /* Tombol: satu tombol utama (hijau) per layar; sisanya bergaris atau teks. */
@@ -75,6 +78,8 @@ body {
 
   /* Tag status: selalu dengan kata, tidak warna saja. */
   .tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; font-size: 12px; font-weight: 600; border-radius: var(--radius-sm); border: 1px solid var(--color-line); color: var(--color-ink-muted); background: var(--color-surface-200); }
+  /* Peringatan ringan: bukan salah, tapi perlu dilihat lagi. */
+  .tag-warn { border-color: transparent; background: color-mix(in srgb, var(--color-amber) 16%, white); color: color-mix(in srgb, var(--color-amber) 45%, black); }
   .tag-ok { border-color: transparent; background: var(--color-surface-300); color: var(--color-brand-strong); }
 
   /* Sakelar: kotak centang bergaya sakelar, tetap bisa dipakai keyboard (Spasi). */
@@ -120,6 +125,8 @@ body {
   }
   .tip-right[data-tip]::after { left: calc(100% + 8px); top: 50%; transform: translateY(-50%); }
   .tip-left[data-tip]::after { left: auto; right: calc(100% + 8px); top: 50%; transform: translateY(-50%); }
+  /* Di atas, rata kanan dengan pemicunya; untuk ikon di dalam kolom isian agar isinya tidak tertutup. */
+  .tip-top[data-tip]::after { left: auto; right: 0; top: auto; bottom: calc(100% + 6px); transform: none; }
   .tip[data-tip]:hover::after, .tip[data-tip]:focus-visible::after { opacity: 1; visibility: visible; transition: opacity 120ms ease-out 300ms; }
   @media (prefers-reduced-motion: reduce) { .tip[data-tip]:hover::after, .tip[data-tip]:focus-visible::after { transition: none; } }
 }

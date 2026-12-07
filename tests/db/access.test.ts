@@ -156,10 +156,12 @@ describe('langganan', () => {
     as(users.owner, `insert into dining_tables (business_id, outlet_id, area_id, name)
       select '${business}', '${outlet}', id, '${name}' from table_areas where outlet_id = '${outlet}' and name = 'Indoor'`)
   const addItem = (name: string) =>
-    as(users.owner, `insert into menu_items (business_id, name) values ('${business}', '${name}')`)
+    as(users.owner, `insert into menu_items (business_id, category_id, name, price)
+      select '${business}', id, '${name}', 5000 from menu_categories where business_id = '${business}'`)
 
   it('berakhir: data tetap terbaca, perubahan ditolak', async () => {
     await addTable('1')
+    await as(users.owner, `insert into menu_categories (business_id, name) values ('${business}', 'Minuman')`)
     await addItem('Teh')
     await db.exec(`update subscriptions set active_until = current_date - 2 where business_id = '${business}'`)
 

@@ -7,7 +7,7 @@ import { requireUser } from '@/lib/supabase/server'
 
 /**
  * Pusat pengaturan satu outlet. Semua pengaturan yang berlaku per outlet
- * (meja, lalu perangkat, pajak dan service, dan seterusnya) menjadi tab di sini.
+ * (menu, meja, lalu perangkat, pajak dan service, dan seterusnya) menjadi tab di sini.
  */
 export default async function OutletLayout({
   children,
@@ -44,6 +44,7 @@ export default async function OutletLayout({
         label={`Pengaturan outlet ${outlet.name}`}
         tabs={[
           { href: base, label: 'Umum' },
+          { href: `${base}/menu`, label: 'Menu' },
           { href: `${base}/meja`, label: 'Meja' },
         ]}
       />

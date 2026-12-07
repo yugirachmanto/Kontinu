@@ -21,6 +21,13 @@ export default async function BusinessLayout({ children, params }: { children: R
   const groups: NavGroup[] = [
     { label: 'Utama', items: [{ href: base, label: 'Ringkasan', icon: 'dashboard' }] },
     {
+      label: 'Menu',
+      items: [
+        { href: `${base}/menu`, label: 'Daftar menu', icon: 'menu' },
+        { href: `${base}/menu/pilihan`, label: 'Pilihan tambahan', icon: 'modifier' },
+      ],
+    },
+    {
       label: 'Pengaturan',
       items: [
         // Pengaturan per outlet (meja, dan berikutnya) ada di dalam halaman outlet, bukan menu sendiri.

@@ -44,10 +44,10 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 
 | Tabel | Isi |
 |---|---|
-| `menu_categories`, `menu_items` | Menu per usaha |
+| `menu_categories`, `menu_items` | Menu per usaha; tiap menu wajib berkategori dan punya harga dasar. Kategori hanya bisa dihapus selama kosong; menu hanya dinonaktifkan |
 | `modifier_groups`, `modifiers` | Pilihan tambahan: wajib atau tidak, minimal dan maksimal pilih, tambahan harga |
 | `item_modifier_groups` | Menu mana memakai pilihan mana |
-| `outlet_menu_items` | Harga dan ketersediaan per outlet |
+| `outlet_menu_items` | Harga khusus (kosong = ikut harga dasar) dan dijual atau tidak, per outlet |
 | `sales_channels` | Kanal online, persentase kenaikan, kelipatan pembulatan |
 | `channel_item_prices` | Harga khusus per menu per kanal (opsional) |
 | `table_areas` | Area meja per outlet; bawaan Indoor dan Outdoor; tidak bisa dihapus selama berisi meja |

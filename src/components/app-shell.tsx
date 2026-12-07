@@ -2,6 +2,8 @@
 
 import {
   ChevronLeft,
+  ListChecks,
+  UtensilsCrossed,
   ChevronsUpDown,
   LayoutDashboard,
   LogOut,
@@ -18,10 +20,15 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useState, type ReactNode } from 'react'
 
 /** Nama ikon, bukan komponennya: data dari server tidak boleh berisi fungsi. */
-const icons = { dashboard: LayoutDashboard, outlet: Store, member: Users, permission: ShieldCheck, business: Building2 } satisfies Record<
-  string,
-  LucideIcon
->
+const icons = {
+  dashboard: LayoutDashboard,
+  menu: UtensilsCrossed,
+  modifier: ListChecks,
+  outlet: Store,
+  member: Users,
+  permission: ShieldCheck,
+  business: Building2,
+} satisfies Record<string, LucideIcon>
 export type IconName = keyof typeof icons
 
 export interface NavItem {

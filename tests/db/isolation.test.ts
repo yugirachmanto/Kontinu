@@ -4,8 +4,8 @@ import { createDatabase, id } from './harness'
 let db: Awaited<ReturnType<typeof createDatabase>>['db']
 let as: Awaited<ReturnType<typeof createDatabase>>['as']
 
-const A = { business: id(1), outlet: id(11), outlet2: id(12), item: id(21) }
-const B = { business: id(2), outlet: id(13), item: id(22) }
+const A = { business: id(1), outlet: id(11), outlet2: id(12), item: id(21), category: id(31) }
+const B = { business: id(2), outlet: id(13), item: id(22), category: id(32) }
 const users = { ownerA: id(101), managerA: id(102), cashierA: id(103), waiterA: id(104), ownerB: id(201), stranger: id(301) }
 
 beforeAll(async () => {
@@ -28,8 +28,14 @@ beforeAll(async () => {
       ('${A.business}', '${users.cashierA}', '${A.outlet}'),
       ('${A.business}', '${users.waiterA}', '${A.outlet}');
     insert into subscriptions (business_id, product) values ('${A.business}', 'pos'), ('${B.business}', 'pos');
-    insert into menu_items (id, business_id, name) values
-      ('${A.item}', '${A.business}', 'Es teh'), ('${B.item}', '${B.business}', 'Kopi');
+    insert into menu_categories (id, business_id, name) values
+      ('${A.category}', '${A.business}', 'Minuman'), ('${B.category}', '${B.business}', 'Minuman');
+    insert into menu_items (id, business_id, category_id, name, price) values
+      ('${A.item}', '${A.business}', '${A.category}', 'Es teh', 8000), ('${B.item}', '${B.business}', '${B.category}', 'Kopi', 15000);
+    insert into modifier_groups (id, business_id, name) values
+      ('${id(41)}', '${A.business}', 'Gula'), ('${id(42)}', '${B.business}', 'Gula');
+    insert into modifiers (business_id, group_id, name) values ('${A.business}', '${id(41)}', 'Normal');
+    insert into item_modifier_groups (business_id, menu_item_id, group_id) values ('${A.business}', '${A.item}', '${id(41)}');
     insert into outlet_menu_items (business_id, outlet_id, menu_item_id, price) values
       ('${A.business}', '${A.outlet}', '${A.item}', 10000),
       ('${A.business}', '${A.outlet2}', '${A.item}', 11000),
@@ -43,6 +49,7 @@ const tenantTables = [
   'businesses', 'outlets', 'memberships', 'membership_outlets', 'subscriptions',
   'menu_categories', 'menu_items', 'outlet_menu_items', 'dining_tables', 'audit_log',
   'table_areas', 'role_permissions', 'member_permissions',
+  'modifier_groups', 'modifiers', 'item_modifier_groups',
 ]
 
 describe('pemisahan antar usaha', () => {
@@ -85,7 +92,7 @@ describe('pemisahan antar usaha', () => {
     const updated = await as(users.ownerB, `update outlet_menu_items set price = 1 where business_id = '${A.business}'`)
     expect(updated.affectedRows).toBe(0)
     await expect(
-      as(users.ownerB, `insert into menu_items (business_id, name) values ('${A.business}', 'sisipan')`),
+      as(users.ownerB, `insert into menu_items (business_id, category_id, name, price) values ('${A.business}', '${A.category}', 'sisipan', 1000)`),
     ).rejects.toThrow(/row-level security/)
   })
 

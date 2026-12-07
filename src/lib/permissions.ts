@@ -1,9 +1,10 @@
 import type { Role } from './roles'
 
-export const permissions = ['manage_tables'] as const
+export const permissions = ['manage_menu', 'manage_tables'] as const
 export type Permission = (typeof permissions)[number]
 
 export const permissionName: Record<Permission, string> = {
+  manage_menu: 'Ubah menu dan harga',
   manage_tables: 'Atur meja dan area',
 }
 
@@ -13,6 +14,7 @@ export type ConfigurableRole = (typeof configurableRoles)[number]
 
 /** Cermin app.default_permission di database; hanya untuk tampilan. */
 export const defaultPermission: Record<Permission, Record<ConfigurableRole, boolean>> = {
+  manage_menu: { manager: true, cashier: false, waiter: false },
   manage_tables: { manager: true, cashier: false, waiter: false },
 }
 
