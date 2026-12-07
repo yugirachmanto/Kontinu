@@ -26,7 +26,7 @@ const tables = [
   'table_areas', 'role_permissions', 'member_permissions',
   'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
-  'payment_methods', 'outlet_payment_methods',
+  'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
 ]
 
 // Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.
@@ -46,6 +46,9 @@ const functions = {
   set_primary_device: { target_device: dummy },
   revoke_device: { target_device: dummy },
   claim_device: { pair_code: 'ABCDEF' },
+  open_shift: { device_token: 'x', opening_cash: 0 },
+  close_shift: { device_token: 'x', counted_cash: 0 },
+  close_business_day: { target_outlet: dummy },
 }
 
 const results = []

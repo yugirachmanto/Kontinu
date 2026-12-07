@@ -115,6 +115,10 @@ insert into public.devices (id, business_id, outlet_id, number, name) values
   ('7e570000-0000-4000-8000-0000000000a7', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 1, 'Kasir 1');
 insert into public.device_pair_codes (device_id, business_id, outlet_id, code, expires_at) values
   ('7e570000-0000-4000-8000-0000000000a7', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'ZZZZZ9', now() + interval '15 minutes');
+insert into public.business_days (id, business_id, outlet_id, business_date, opened_by) values
+  ('7e570000-0000-4000-8000-0000000000a9', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', current_date, '7e570000-0000-4000-8000-000000000c01');
+insert into public.shifts (business_id, outlet_id, business_day_id, device_id, number, opened_by, opening_cash) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000a9', '7e570000-0000-4000-8000-0000000000a7', 1, '7e570000-0000-4000-8000-000000000c01', 0);
 
 -- ---------------------------------------------------------------------------
 -- Pemeriksaan
@@ -141,7 +145,7 @@ declare
     'table_areas', 'role_permissions', 'member_permissions',
     'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
     'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
-    'payment_methods', 'outlet_payment_methods'];
+    'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts'];
   t text;
   col text;
   n bigint;
@@ -192,6 +196,7 @@ begin
 
   -- Fungsi juga memeriksa usaha.
   perform pg_temp.check('pemilik B menambah perangkat di outlet usaha A: ditolak', owner_b, format('select count(*) from (select public.add_device(%L, %L)) s', a1, ''), 'deny');
+  perform pg_temp.check('pemilik B menutup hari outlet usaha A: ditolak', owner_b, format('select count(*) from (select public.close_business_day(%L)) s', a1), 'deny:tidak punya izin');
   perform pg_temp.check('pemilik B memakai kode pasang usaha A: ditolak', owner_b, 'select count(*) from (select public.claim_device(''ZZZZZ9'')) s', 'deny:tidak punya akses');
   perform pg_temp.check('pemilik B mengubah izin usaha A: ditolak', owner_b,
     format('select count(*) from (select public.set_role_permission(%L, %L, %L, true)) s', a, 'cashier', 'manage_menu'), 'deny');

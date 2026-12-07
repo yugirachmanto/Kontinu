@@ -1,6 +1,6 @@
 import type { Role } from './roles'
 
-export const permissions = ['manage_menu', 'manage_tables', 'manage_charges', 'manage_devices'] as const
+export const permissions = ['manage_menu', 'manage_tables', 'manage_charges', 'manage_devices', 'run_shift', 'close_day'] as const
 export type Permission = (typeof permissions)[number]
 
 export const permissionName: Record<Permission, string> = {
@@ -8,6 +8,8 @@ export const permissionName: Record<Permission, string> = {
   manage_tables: 'Atur Meja dan Area',
   manage_charges: 'Atur Pajak & Service',
   manage_devices: 'Kelola Perangkat',
+  run_shift: 'Buka dan Tutup Shift',
+  close_day: 'Tutup Hari',
 }
 
 /** Peran yang izinnya bisa diatur. Pemilik selalu boleh semuanya. */
@@ -20,6 +22,8 @@ export const defaultPermission: Record<Permission, Record<ConfigurableRole, bool
   manage_tables: { manager: true, cashier: false, waiter: false },
   manage_charges: { manager: false, cashier: false, waiter: false },
   manage_devices: { manager: true, cashier: false, waiter: false },
+  run_shift: { manager: true, cashier: true, waiter: false },
+  close_day: { manager: true, cashier: false, waiter: false },
 }
 
 export const isPermission = (value: string): value is Permission => (permissions as readonly string[]).includes(value)

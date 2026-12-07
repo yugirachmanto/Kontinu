@@ -63,8 +63,8 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 
 | Tabel | Isi penting |
 |---|---|
-| `business_days` | Tanggal bisnis per outlet; status terbuka atau sudah Settlement |
-| `shifts` | Kasir, perangkat, modal awal, kas dihitung, kas seharusnya, selisih |
+| `business_days` | Hari bisnis per outlet. Tanggalnya ditetapkan saat shift pertama dibuka (tanggal di zona waktu outlet dikurangi jam ganti hari) dan berlaku sampai hari ditutup, jadi penjualan lewat tengah malam tetap masuk hari itu. Satu hari terbuka per outlet. Tutup Hari (izin `close_day`) hanya bila tidak ada shift terbuka; laporan Settlement menyusul |
+| `shifts` | Satu shift terbuka per outlet. Dibuka dan ditutup dari perangkat kasir terpasang (token perangkat) oleh yang berizin `run_shift`. Modal awal (bawaan dari `charge_settings.opening_cash`), kas dihitung, kas seharusnya. Hitung kas buta: kas seharusnya baru disimpan dan ditampilkan setelah hasil hitung dikirim. Ditutup dari perangkat yang membukanya, kecuali perangkat itu sudah dicabut |
 | `orders` | Jenis, meja, kanal, nomor pesanan kanal, nomor antrean, status, salinan pengaturan pajak dan service |
 | `order_items` | Menu, **salinan nama dan harga**, jumlah (harus positif), catatan, siapa dan kapan |
 | `order_item_modifiers` | Salinan pilihan tambahan dan harganya |

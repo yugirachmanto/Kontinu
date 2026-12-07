@@ -18,10 +18,14 @@ const permissionHelp: Record<Permission, string> = {
   manage_menu:
     'Menambah dan mengubah kategori, menu, harga dasar, pilihan tambahan, dan kanal online beserta harganya, serta harga, ketersediaan, dan kanal aktif di outlet yang boleh diakses.',
   manage_charges:
-    'Mengubah tarif pajak dan service charge, apakah sudah termasuk harga, pembulatan tunai, jenis pesanan (aktif, nomor antrean, kena service), serta metode bayar dan outlet tempat metode itu aktif, di outlet yang boleh diakses. Berlaku untuk pesanan baru.',
+    'Mengubah tarif pajak dan service charge, apakah sudah termasuk harga, pembulatan tunai, jenis pesanan (aktif, nomor antrean, kena service), metode bayar dan outlet tempat metode itu aktif, serta modal awal bawaan laci kas, di outlet yang boleh diakses. Berlaku untuk pesanan baru.',
   manage_tables: 'Menambah, mengubah, dan menonaktifkan meja, serta mengelola area meja di outlet yang boleh diakses.',
   manage_devices:
     'Menambah perangkat kasir dan membuat kode pasangnya, memilih kasir utama, mengganti nama, dan mencabut perangkat di outlet yang boleh diakses.',
+  run_shift:
+    'Membuka shift dengan modal awal dan menutupnya dengan hitung kas, dari perangkat kasir yang terpasang di outlet yang boleh diakses.',
+  close_day:
+    'Menutup hari bisnis outlet yang boleh diakses setelah semua shift ditutup. Shift berikutnya membuka hari bisnis baru.',
 }
 
 export default async function PermissionsPage({ params }: { params: Promise<{ id: string }> }) {

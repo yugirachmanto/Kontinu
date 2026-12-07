@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { calculateTotals } from '@/domain/bill'
 import { roundToStep } from '@/domain/money'
 import { cashRoundingName, cashRoundingSteps, formatRate, parseRate, toChargeSettings, type ChargeRow } from '@/lib/charges'
-import { formatRupiah } from '@/lib/menu'
+import { formatAmount, formatRupiah } from '@/lib/menu'
 
 /** Contoh pesanan di pratinjau; cukup satu angka yang mudah dibayangkan. */
 const sample = 100_000
@@ -72,7 +72,7 @@ function Row({ label, value, strong, muted }: { label: string; value: string; st
 }
 
 /** Isian pajak, service, dan pembulatan tunai, dengan contoh hitungan yang ikut berubah. */
-export function ChargeFields({ initial }: { initial: ChargeRow }) {
+export function ChargeFields({ initial, openingCash }: { initial: ChargeRow; openingCash: number }) {
   const [taxOn, setTaxOn] = useState(initial.tax_enabled)
   const [taxRate, setTaxRate] = useState(initial.tax_bps ? formatRate(initial.tax_bps) : '')
   const [taxIncluded, setTaxIncluded] = useState(initial.tax_included)
@@ -168,6 +168,23 @@ export function ChargeFields({ initial }: { initial: ChargeRow }) {
               ))}
             </div>
           </fieldset>
+        </Section>
+
+        <Section title="Laci Kas">
+          <label className="block py-3">
+            Modal Awal Bawaan
+            <div className="relative mt-1 w-48">
+              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-muted">Rp</span>
+              <input
+                className="field mt-0 pl-10 font-mono"
+                name="opening_cash"
+                inputMode="numeric"
+                defaultValue={formatAmount(openingCash)}
+                placeholder="0"
+              />
+            </div>
+            <span className="hint">Terisi otomatis saat kasir membuka shift; kasir boleh mengubah sesuai uang di laci.</span>
+          </label>
         </Section>
       </div>
 

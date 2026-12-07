@@ -43,6 +43,10 @@ beforeAll(async () => {
     insert into devices (id, business_id, outlet_id, number, name) values ('${id(61)}', '${A.business}', '${A.outlet}', 1, 'Kasir 1');
     insert into device_pair_codes (device_id, business_id, outlet_id, code, expires_at)
       values ('${id(61)}', '${A.business}', '${A.outlet}', 'ABCDEF', now() + interval '15 minutes');
+    insert into business_days (id, business_id, outlet_id, business_date, opened_by)
+      values ('${id(71)}', '${A.business}', '${A.outlet}', current_date, '${users.ownerA}');
+    insert into shifts (business_id, outlet_id, business_day_id, device_id, number, opened_by, opening_cash)
+      values ('${A.business}', '${A.outlet}', '${id(71)}', '${id(61)}', 1, '${users.ownerA}', 0);
     insert into outlet_menu_items (business_id, outlet_id, menu_item_id, price) values
       ('${A.business}', '${A.outlet}', '${A.item}', 10000),
       ('${A.business}', '${A.outlet2}', '${A.item}', 11000),
@@ -58,7 +62,7 @@ const tenantTables = [
   'table_areas', 'role_permissions', 'member_permissions',
   'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
-  'payment_methods', 'outlet_payment_methods',
+  'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
 ]
 
 describe('pemisahan antar usaha', () => {

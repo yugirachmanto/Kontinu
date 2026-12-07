@@ -1,6 +1,7 @@
 import { ActionForm } from '@/components/action-form'
 import { ChargeFields } from '@/components/charge-fields'
 import { cashRoundingName, formatRate, isCashRoundingStep, type ChargeRow } from '@/lib/charges'
+import { formatRupiah } from '@/lib/menu'
 import { requireUser } from '@/lib/supabase/server'
 import { saveCharges } from './actions'
 
@@ -12,7 +13,7 @@ export default async function ChargesPage({ params }: { params: Promise<{ id: st
   const [settings, canEdit] = await Promise.all([
     supabase
       .from('charge_settings')
-      .select('tax_enabled, tax_bps, tax_included, service_enabled, service_bps, service_included, service_taxable, cash_rounding_step')
+      .select('tax_enabled, tax_bps, tax_included, service_enabled, service_bps, service_included, service_taxable, cash_rounding_step, opening_cash')
       .eq('outlet_id', outletId)
       .maybeSingle(),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_charges' }),
@@ -20,6 +21,7 @@ export default async function ChargesPage({ params }: { params: Promise<{ id: st
   // Outlet sudah diperiksa di layout tab; setiap outlet selalu punya satu baris pengaturan.
   if (settings.error || !settings.data) throw new Error('Data tidak bisa dimuat')
   const row = settings.data as ChargeRow
+  const openingCash = (settings.data as { opening_cash: number }).opening_cash
 
   if (canEdit.data !== true) {
     const items: [string, string][] = [
@@ -30,6 +32,7 @@ export default async function ChargesPage({ params }: { params: Promise<{ id: st
       ],
       ['Service Ikut Dikenai Pajak', yesNo(row.service_taxable)],
       ['Pembulatan Tunai', isCashRoundingStep(row.cash_rounding_step) ? cashRoundingName[row.cash_rounding_step] : '—'],
+      ['Modal Awal Bawaan', formatRupiah(openingCash)],
     ]
     return (
       <div className="space-y-4">
@@ -54,7 +57,7 @@ export default async function ChargesPage({ params }: { params: Promise<{ id: st
       <ActionForm action={saveCharges} submit="Simpan Pengaturan">
         <input type="hidden" name="business" value={id} />
         <input type="hidden" name="outlet" value={outletId} />
-        <ChargeFields initial={row} />
+        <ChargeFields initial={row} openingCash={openingCash} />
       </ActionForm>
     </div>
   )

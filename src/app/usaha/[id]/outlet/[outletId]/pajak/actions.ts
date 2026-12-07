@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { failure, text, type FormState } from '@/lib/form'
 import { isCashRoundingStep, parseRate } from '@/lib/charges'
+import { parsePrice } from '@/lib/menu'
 import { requireUser } from '@/lib/supabase/server'
 
 const noAccess: FormState = {
@@ -33,6 +34,10 @@ export async function saveCharges(_: FormState, data: FormData): Promise<FormSta
   if (typeof service !== 'number') return service
   const step = Number(text(data, 'cash_rounding_step'))
   if (!isCashRoundingStep(step)) return { ok: false, message: 'Pilih pembulatan tunai.' }
+  const openingCash = parsePrice(text(data, 'opening_cash')) ?? 0
+  if (openingCash === undefined || openingCash > 100_000_000) {
+    return { ok: false, message: 'Modal awal bawaan harus angka rupiah, paling banyak Rp100.000.000.' }
+  }
 
   const { data: changed, error } = await supabase
     .from('charge_settings')
@@ -45,6 +50,7 @@ export async function saveCharges(_: FormState, data: FormData): Promise<FormSta
       service_included: on(data, 'service_included'),
       service_taxable: on(data, 'service_taxable'),
       cash_rounding_step: step,
+      opening_cash: openingCash,
     })
     .eq('business_id', business)
     .eq('outlet_id', outlet)

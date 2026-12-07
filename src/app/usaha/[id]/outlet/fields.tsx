@@ -24,7 +24,7 @@ export function OutletFields({ name = '', timezone = 'Asia/Jakarta', cutoffMinut
       <label className="block">
         Jam Ganti Hari Bisnis
         <input className="field font-mono" type="time" name="cutoff" defaultValue={formatCutoff(cutoffMinutes)} required />
-        <span className="hint">Penjualan sebelum jam ini masuk ke hari sebelumnya. Biasanya 00:00.</span>
+        <span className="hint">Tanggal hari bisnis ditetapkan saat shift pertama dibuka, lalu berlaku sampai hari ditutup. Shift yang dibuka sebelum jam ini masuk tanggal sebelumnya. Biasanya 00:00.</span>
       </label>
     </>
   )
