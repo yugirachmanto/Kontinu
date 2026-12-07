@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  Bike,
   ChevronLeft,
   ListChecks,
   UtensilsCrossed,
@@ -24,6 +25,7 @@ const icons = {
   dashboard: LayoutDashboard,
   menu: UtensilsCrossed,
   modifier: ListChecks,
+  channel: Bike,
   outlet: Store,
   member: Users,
   permission: ShieldCheck,

@@ -25,6 +25,7 @@ export default async function BusinessLayout({ children, params }: { children: R
       items: [
         { href: `${base}/menu`, label: 'Daftar Menu', icon: 'menu' },
         { href: `${base}/menu/pilihan`, label: 'Pilihan Tambahan', icon: 'modifier' },
+        { href: `${base}/menu/kanal`, label: 'Kanal Online', icon: 'channel', match: { prefix: `${base}/menu/kanal` } },
       ],
     },
     {

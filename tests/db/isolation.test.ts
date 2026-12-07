@@ -36,6 +36,10 @@ beforeAll(async () => {
       ('${id(41)}', '${A.business}', 'Gula'), ('${id(42)}', '${B.business}', 'Gula');
     insert into modifiers (business_id, group_id, name) values ('${A.business}', '${id(41)}', 'Normal');
     insert into item_modifier_groups (business_id, menu_item_id, group_id) values ('${A.business}', '${A.item}', '${id(41)}');
+    insert into outlet_sales_channels (business_id, outlet_id, channel_id)
+      select business_id, '${A.outlet}', id from sales_channels where business_id = '${A.business}' and logo = 'gofood';
+    insert into channel_item_prices (business_id, channel_id, menu_item_id, price)
+      select business_id, id, '${A.item}', 12000 from sales_channels where business_id = '${A.business}' and logo = 'gofood';
     insert into outlet_menu_items (business_id, outlet_id, menu_item_id, price) values
       ('${A.business}', '${A.outlet}', '${A.item}', 10000),
       ('${A.business}', '${A.outlet2}', '${A.item}', 11000),
@@ -50,6 +54,7 @@ const tenantTables = [
   'menu_categories', 'menu_items', 'outlet_menu_items', 'dining_tables', 'audit_log',
   'table_areas', 'role_permissions', 'member_permissions',
   'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
+  'sales_channels', 'outlet_sales_channels', 'channel_item_prices',
 ]
 
 describe('pemisahan antar usaha', () => {

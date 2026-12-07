@@ -48,7 +48,8 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 | `modifier_groups`, `modifiers` | Pilihan tambahan: wajib atau tidak, minimal dan maksimal pilih, tambahan harga |
 | `item_modifier_groups` | Menu mana memakai pilihan mana |
 | `outlet_menu_items` | Harga khusus (kosong = ikut harga dasar) dan dijual atau tidak, per outlet |
-| `sales_channels` | Kanal online, persentase kenaikan, kelipatan pembulatan |
+| `sales_channels` | Kanal online per usaha (GoFood, GrabFood, ShopeeFood disiapkan), persentase kenaikan dari harga outlet, kelipatan pembulatan ke atas. Tidak bisa dihapus selama aktif di outlet |
+| `outlet_sales_channels` | Kanal mana yang aktif di outlet mana |
 | `channel_item_prices` | Harga khusus per menu per kanal (opsional) |
 | `table_areas` | Area meja per outlet; bawaan Indoor dan Outdoor; tidak bisa dihapus selama berisi meja |
 | `dining_tables` | Meja per outlet, wajib di satu area outlet yang sama |

@@ -10,13 +10,15 @@ interface Props {
   /** Harga dasar menu. */
   base: number
   defaultValue: number | null
+  /** Teks saat kosong; bawaan menyebut harga dasar yang diikuti. */
+  placeholder?: string
 }
 
 /**
- * Kolom harga khusus outlet. Harga di bawah harga dasar boleh, tetapi kolomnya
+ * Kolom harga khusus (outlet atau kanal). Harga di bawah harga dasar boleh, tetapi kolomnya
  * langsung disorot saat diketik agar salah ketik (misalnya 1.800 untuk 18.000) terlihat.
  */
-export function OutletPriceInput({ name, label, base, defaultValue }: Props) {
+export function OutletPriceInput({ name, label, base, defaultValue, placeholder }: Props) {
   const [value, setValue] = useState(defaultValue != null ? formatAmount(defaultValue) : '')
   const price = parsePrice(value)
   const below = typeof price === 'number' && price > 0 && price < base
@@ -34,7 +36,7 @@ export function OutletPriceInput({ name, label, base, defaultValue }: Props) {
         aria-describedby={below ? hintId : undefined}
         value={value}
         onChange={event => setValue(event.target.value)}
-        placeholder={`${formatAmount(base)} (ikut dasar)`}
+        placeholder={placeholder ?? `${formatAmount(base)} (ikut dasar)`}
       />
       {below && (
         <span

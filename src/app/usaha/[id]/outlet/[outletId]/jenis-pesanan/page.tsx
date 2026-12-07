@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
+import { ChannelLogo } from '@/components/channel-logo'
 import { orderTypeHint, orderTypeName, orderTypes, type OrderTypeRow } from '@/lib/order-types'
 import { requireUser } from '@/lib/supabase/server'
 import { saveOrderTypes } from './actions'
@@ -7,9 +8,10 @@ import { saveOrderTypes } from './actions'
 export default async function OrderTypesPage({ params }: { params: Promise<{ id: string; outletId: string }> }) {
   const { id, outletId } = await params
   const { supabase } = await requireUser()
-  const [settings, charges, canEdit] = await Promise.all([
+  const [settings, charges, channels, canEdit] = await Promise.all([
     supabase.from('order_type_settings').select('order_type, enabled, queue_number, service_charge').eq('outlet_id', outletId),
     supabase.from('charge_settings').select('service_enabled').eq('outlet_id', outletId).maybeSingle(),
+    supabase.from('outlet_sales_channels').select('sales_channels (id, name, logo)').eq('outlet_id', outletId),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_charges' }),
   ])
   // Outlet sudah diperiksa di layout tab; setiap outlet selalu punya tiga baris.
@@ -18,6 +20,38 @@ export default async function OrderTypesPage({ params }: { params: Promise<{ id:
   const rows = orderTypes.map(type => byType.get(type)).filter(row => row !== undefined)
   const editable = canEdit.data === true
   const serviceOn = charges.data?.service_enabled === true
+  const activeChannels = (channels.data ?? [])
+    .flatMap(row => (row.sales_channels ? [row.sales_channels as unknown as { id: string; name: string; logo: string | null }] : []))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  const onlineOn = byType.get('online')?.enabled === true
+
+  const channelSection = (
+    <section aria-labelledby="kanal-outlet" className="rounded-md border border-line bg-surface-200 p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id="kanal-outlet" className="heading flex-1">
+          Kanal Online di Outlet Ini
+        </h2>
+        <Link href={`/usaha/${id}/menu/kanal`} className="small font-semibold text-brand-strong underline">
+          Atur di Kanal Online
+        </Link>
+      </div>
+      {activeChannels.length ? (
+        <ul className="mt-3 flex flex-wrap gap-3">
+          {activeChannels.map(c => (
+            <li key={c.id} className="flex items-center gap-2 rounded-md border border-line px-3 py-2">
+              <ChannelLogo logo={c.logo} name={c.name} size={24} />
+              <span className="font-semibold">{c.name}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="small mt-2 text-ink-muted">Belum ada kanal yang aktif di outlet ini.</p>
+      )}
+      {!onlineOn && activeChannels.length > 0 && (
+        <p className="small mt-3 text-ink-muted">Jenis pesanan Online sedang nonaktif, jadi kanal ini belum bisa dipilih kasir.</p>
+      )}
+    </section>
+  )
 
   const cell = (row: OrderTypeRow, field: 'enabled' | 'queue' | 'service', value: boolean, label: string) =>
     editable ? (
@@ -98,6 +132,8 @@ export default async function OrderTypesPage({ params }: { params: Promise<{ id:
           {table}
         </>
       )}
+
+      {channelSection}
     </div>
   )
 }
