@@ -63,9 +63,9 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 
 | Tabel | Isi penting |
 |---|---|
-| `business_days` | Hari bisnis per outlet. Tanggalnya ditetapkan saat shift pertama dibuka (tanggal di zona waktu outlet dikurangi jam ganti hari) dan berlaku sampai hari ditutup, jadi penjualan lewat tengah malam tetap masuk hari itu. Satu hari terbuka per outlet. Tutup Hari (izin `close_day`) hanya bila tidak ada shift terbuka; laporan Settlement menyusul |
-| `shifts` | Satu shift terbuka per outlet. Dibuka dan ditutup dari perangkat kasir terpasang (token perangkat) oleh yang berizin `run_shift`. Modal awal (bawaan dari `charge_settings.opening_cash`), kas dihitung, kas seharusnya. Hitung kas buta: kas seharusnya baru disimpan dan ditampilkan setelah hasil hitung dikirim. Ditutup dari perangkat yang membukanya, kecuali perangkat itu sudah dicabut |
-| `orders` | ID dibuat perangkat (kiriman ulang diterima sekali). Jenis, kanal dan nomor pesanan kanal, nomor antrean (dari perangkat, unik per hari bisnis), shift, perangkat, waktu di perangkat, salinan pajak, service, dan pembulatan tunai. Meja dan status menyusul di tahap meja |
+| `business_days` | Hari bisnis per outlet. Tanggalnya ditetapkan saat shift pertama dibuka (tanggal di zona waktu outlet dikurangi jam ganti hari) dan berlaku sampai hari ditutup, jadi penjualan lewat tengah malam tetap masuk hari itu. Satu hari terbuka per outlet. Tutup Hari (izin `close_day`) hanya bila tidak ada shift terbuka; laporan Settlement menyusul. Tanda **Ada Data Susulan** (`late_data`) bila shift atau penjualan offline masuk setelah hari ditutup |
+| `shifts` | Satu shift terbuka per outlet. Dibuka dan ditutup dari perangkat kasir terpasang (token perangkat) oleh yang berizin `run_shift`. Modal awal (bawaan dari `charge_settings.opening_cash`), kas dihitung, kas seharusnya. Hitung kas buta: kas seharusnya baru disimpan dan ditampilkan setelah hasil hitung dikirim. Ditutup dari perangkat yang membukanya, kecuali perangkat itu sudah dicabut. ID dibuat perangkat; buka dan tutup bisa dikirim susulan (`offline`). Shift offline yang bertabrakan dengan shift lain tetap diterima dan ditandai **Bentrok** (`conflict`); satu shift terbuka per perangkat |
+| `orders` | ID dibuat perangkat (kiriman ulang diterima sekali). Jenis, kanal dan nomor pesanan kanal, nomor antrean (dari perangkat, unik per hari bisnis), shift, perangkat, waktu di perangkat, salinan pajak, service, dan pembulatan tunai. Tanda `offline` dan **Selisih Harga** (`price_mismatch`); `created_by` kasir yang melayani, `sent_by` pengirim. Meja dan status menyusul di tahap meja |
 | `order_items` | Menu, **salinan nama, kategori, dan harga** (harga kanal untuk online), harga pilihan tambahan per porsi, jumlah 1–999, catatan |
 | `order_item_modifiers` | Salinan nama grup, nama pilihan, dan harganya |
 | `kitchen_tickets` | Tiket tercetak dan item di dalamnya; status cetak |
@@ -110,11 +110,17 @@ Total dihitung sekali di tingkat pesanan, lalu dibagikan ke bill, sehingga jumla
 **Offline**
 - Nomor identitas (UUID) dibuat di perangkat, sehingga kiriman ulang tidak menggandakan.
 - Tiap data menyimpan waktu kejadian di perangkat dan waktu diterima server.
-- Nomor struk berurutan per perangkat, misalnya `OUT1-K1-000123`, supaya unik tanpa internet.
+- Nomor struk berurutan per perangkat per hari bisnis (`KODE-K1-YYMMDD-0001`), supaya unik tanpa internet. Tablet memakai nomor terbesar dari antreannya dan dari server.
 - Nomor antrean diberikan perangkat kasir.
 - Pelayan hanya menambah item, tidak mengubah yang sudah diterima; ini mencegah tabrakan dengan kasir.
 - Kiriman yang ditolak server tetap tersimpan dan terlihat sampai ditangani. Tidak pernah dihapus otomatis.
 - Settlement ditolak selama kasir masih punya antrean belum terkirim atau ada pesanan terbuka.
+- Antrean kasir di IndexedDB tablet, dikirim berurutan (FIFO). Kiriman langsung bila antrean kosong; gagal jaringan masuk antrean. Pesan fungsi database (P0001) berarti ditolak: masuk **Perlu Tindakan**, antrean lanjut. Selain itu dicoba lagi (5 detik berlipat, paling lama 1 menit).
+- Buka shift offline hanya dari Perangkat Utama. Tanggal bisnis offline dihitung tablet; server menerima bila dalam −2 s.d. +1 hari dari tanggal alami.
+- Waktu kejadian offline paling lambat 5 menit ke depan dan paling lama 7 hari ke belakang.
+- Penjualan offline memakai harga, pajak, dan service yang tersimpan di tablet. Server tetap memeriksa bahwa menu, pilihan, metode, dan kanal milik usaha itu dan totalnya cocok; bila berbeda dengan pengaturan server, ditandai Selisih Harga.
+- Kas seharusnya saat tutup offline dihitung tablet; server menghitung ulang saat terkirim dan nilainya yang dipakai.
+- Service worker `/sw.js` (cakupan `/kasir`) menyimpan halaman kasir; data menu disimpan di tablet dan disegarkan saat online.
 
 **Keamanan**
 - Semua tabel usaha memuat `business_id`; database menolak akses lintas usaha (RLS).

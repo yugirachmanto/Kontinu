@@ -1,32 +1,47 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { cashierError, differenceKind, differenceName } from '@/lib/cashier'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { differenceKind, differenceName } from '@/lib/cashier'
 import { deviceNumber, formatTime, pairedDeviceKey, type PairedDevice } from '@/lib/devices'
 import { formatAmount, formatRupiah, parsePrice } from '@/lib/menu'
+import { getValue, setValue } from '@/lib/offline-db'
+import {
+  businessDateAt,
+  currentShift,
+  failedEntries,
+  localExpectedCash,
+  pendingEntries,
+  type Entry,
+  type ShiftMeta,
+} from '@/lib/outbox'
 import { formatBusinessDate } from '@/lib/shifts'
 import { browserClient } from '@/lib/supabase/browser'
 import { ShiftHistory } from './history'
+import { OutboxSheet, StatusChip } from './outbox-view'
 import { SaleScreen } from './sale'
+import { sendCommand, useOutbox } from './use-outbox'
 
-interface OpenShift {
-  id: string
-  number: number
-  device_id: string
-  business_day_id: string
-  opened_at: string
-  opening_cash: number
-  business_date: string
-  device_number: number
+/** Salinan data outlet di tablet, supaya kasir tetap bisa dibuka tanpa internet. */
+interface CashierInfo {
+  timezone: string
+  cutoff: number
+  defaultCash: number
+  isPrimary: boolean
+  /** Hari bisnis yang terbuka di server saat terakhir tersambung. */
+  openDayDate: string | null
+  /** Shift terbuka di perangkat lain outlet ini (dari server). */
+  otherShift: { id: string; number: number; device_number: number; opened_at: string; revoked: boolean } | null
 }
 
-interface ClosedShift {
-  number: number
+interface ClosedSummary {
+  number: number | null
   opening_cash: number
   expected_cash: number
   counted_cash: number
   difference: number
+  /** Belum terkirim: kas seharusnya hitungan tablet. */
+  local: boolean
 }
 
 type State =
@@ -34,7 +49,9 @@ type State =
   | { kind: 'unpaired' }
   | { kind: 'revoked' }
   | { kind: 'failed'; message: string }
-  | { kind: 'ready'; shift: OpenShift | null; defaultCash: number; timezone: string }
+  | { kind: 'ready'; info: CashierInfo; online: boolean }
+
+const infoKey = (device: PairedDevice) => `info:${device.device_id}`
 
 function readDevice(): PairedDevice | null {
   try {
@@ -43,6 +60,42 @@ function readDevice(): PairedDevice | null {
   } catch {
     return null
   }
+}
+
+function withTimeout<T>(promise: PromiseLike<T>, ms = 8_000): Promise<T> {
+  return Promise.race([Promise.resolve(promise), new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))])
+}
+
+/** Ambil keadaan outlet dan perangkat dari server; gagal bila tidak tersambung. */
+async function fetchInfo(device: PairedDevice) {
+  const supabase = browserClient()
+  const [me, outlet, settings, day, shifts] = await withTimeout(
+    Promise.all([
+      supabase.from('devices').select('revoked_at, is_primary').eq('id', device.device_id).maybeSingle(),
+      supabase.from('outlets').select('timezone, day_cutoff_minutes').eq('id', device.outlet_id).maybeSingle(),
+      supabase.from('charge_settings').select('opening_cash').eq('outlet_id', device.outlet_id).maybeSingle(),
+      supabase.from('business_days').select('business_date').eq('outlet_id', device.outlet_id).is('closed_at', null).maybeSingle(),
+      supabase
+        .from('shifts')
+        .select('id, number, device_id, opened_at, opening_cash, conflict, business_days(business_date), devices(number, revoked_at)')
+        .eq('outlet_id', device.outlet_id)
+        .is('closed_at', null),
+    ]),
+  )
+  const failed = [me, outlet, settings, day, shifts].find(r => r.error)
+  if (failed?.error) throw failed.error
+  return { me: me.data, outlet: outlet.data, settings: settings.data, day: day.data, shifts: shifts.data ?? [] }
+}
+
+type ServerShift = {
+  id: string
+  number: number
+  device_id: string
+  opened_at: string
+  opening_cash: number
+  conflict: boolean
+  business_days: { business_date: string } | null
+  devices: { number: number; revoked_at: string | null } | null
 }
 
 /** Kolom rupiah besar untuk layar sentuh. */
@@ -71,64 +124,85 @@ function MoneyField({ label, value, onChange, hint }: { label: string; value: st
   )
 }
 
-export function Cashier({ email }: { email: string }) {
+export function Cashier({ email, userId }: { email: string; userId: string }) {
   const [device, setDevice] = useState<PairedDevice | null | undefined>(undefined)
   const [state, setState] = useState<State>({ kind: 'loading' })
+  const outbox = useOutbox(device ?? null)
   const [cash, setCash] = useState('')
   const [closing, setClosing] = useState(false)
+  const [closed, setClosed] = useState<ClosedSummary | null>(null)
   const [history, setHistory] = useState(false)
-  const [closed, setClosed] = useState<ClosedShift | null>(null)
+  const [queueOpen, setQueueOpen] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async (d: PairedDevice) => {
-    const supabase = browserClient()
-    const [me, shift, settings, outlet] = await Promise.all([
-      supabase.from('devices').select('revoked_at').eq('id', d.device_id).maybeSingle(),
-      supabase
-        .from('shifts')
-        .select('id, number, device_id, business_day_id, opened_at, opening_cash, business_days(business_date), devices(number)')
-        .eq('outlet_id', d.outlet_id)
-        .is('closed_at', null)
-        .maybeSingle(),
-      supabase.from('charge_settings').select('opening_cash').eq('outlet_id', d.outlet_id).maybeSingle(),
-      supabase.from('outlets').select('timezone').eq('id', d.outlet_id).maybeSingle(),
-    ])
-    if (me.error || shift.error || settings.error || outlet.error) {
-      setState({ kind: 'failed', message: cashierError(me.error ?? shift.error ?? settings.error ?? outlet.error) })
-      return
-    }
-    // Tidak terlihat berarti dicabut, dihapus, atau akun ini tidak punya akses ke outletnya.
-    if (!me.data || me.data.revoked_at || !outlet.data) {
-      setState({ kind: 'revoked' })
-      return
-    }
-    const row = shift.data as
-      | (Omit<OpenShift, 'business_date' | 'device_number'> & {
-          business_days: { business_date: string } | null
-          devices: { number: number } | null
-        })
-      | null
-    const defaultCash = (settings.data?.opening_cash as number | undefined) ?? 0
-    setState({
-      kind: 'ready',
-      timezone: outlet.data.timezone as string,
-      defaultCash,
-      shift: row
-        ? {
-            id: row.id,
-            number: row.number,
-            device_id: row.device_id,
-            business_day_id: row.business_day_id,
-            opened_at: row.opened_at,
-            opening_cash: row.opening_cash,
-            business_date: row.business_days?.business_date ?? '',
-            device_number: row.devices?.number ?? 0,
+  const load = useCallback(
+    async (d: PairedDevice) => {
+      const cached = await getValue<CashierInfo>(infoKey(d)).catch(() => undefined)
+      let server: Awaited<ReturnType<typeof fetchInfo>>
+      try {
+        server = await fetchInfo(d)
+      } catch {
+        // Tidak tersambung: pakai salinan terakhir.
+        if (cached) {
+          setState({ kind: 'ready', info: cached, online: false })
+          outbox.setReachable(false)
+        } else {
+          setState({ kind: 'failed', message: 'Tidak tersambung ke server, dan kasir ini belum pernah dibuka di tablet ini. Sambungkan internet sekali dulu.' })
+        }
+        return
+      }
+      // Tidak terlihat berarti dicabut, dihapus, atau akun ini tidak punya akses ke outletnya.
+      if (!server.me || server.me.revoked_at || !server.outlet) {
+        setState({ kind: 'revoked' })
+        return
+      }
+      const shifts = server.shifts as unknown as ServerShift[]
+      const other = shifts.find(s => s.device_id !== d.device_id && !s.conflict)
+      const info: CashierInfo = {
+        timezone: server.outlet.timezone as string,
+        cutoff: server.outlet.day_cutoff_minutes as number,
+        defaultCash: (server.settings?.opening_cash as number | undefined) ?? 0,
+        isPrimary: server.me.is_primary as boolean,
+        openDayDate: (server.day?.business_date as string | undefined) ?? null,
+        otherShift: other
+          ? { id: other.id, number: other.number, device_number: other.devices?.number ?? 0, opened_at: other.opened_at, revoked: !!other.devices?.revoked_at }
+          : null,
+      }
+      await setValue(infoKey(d), info).catch(() => undefined)
+
+      // Cocokkan antrean dengan server, hanya bila tidak ada yang menunggu terkirim.
+      const list = (await outbox.reload()) ?? []
+      if (pendingEntries(list).length === 0) {
+        const mine = shifts.find(s => s.device_id === d.device_id)
+        const local = currentShift(list)
+        if (local && (!mine || mine.id !== local.id)) {
+          // Shift di tablet sudah ditutup di server (misalnya dari perangkat lain setelah dicabut).
+          await outbox.enqueue({ kind: 'close_shift', shift_id: local.id, payload: {}, status: 'sent', result: { closed_elsewhere: true } })
+        }
+        if (mine && (!local || mine.id !== local.id)) {
+          // Shift terbuka di server tapi tidak ada di tablet (misalnya dibuka sebelum versi offline).
+          const meta: ShiftMeta = {
+            business_date: mine.business_days?.business_date ?? '',
+            opening_cash: mine.opening_cash,
+            opened_at: mine.opened_at,
           }
-        : null,
-    })
-    setCash(formatAmount(defaultCash))
-  }, [])
+          await outbox.enqueue({
+            kind: 'open_shift',
+            shift_id: mine.id,
+            payload: {},
+            meta,
+            status: 'sent',
+            result: { shift_id: mine.id, number: mine.number, business_date: meta.business_date, opened_at: mine.opened_at, conflict: mine.conflict },
+          })
+        }
+      }
+      setState({ kind: 'ready', info, online: true })
+      outbox.setReachable(true)
+    },
+    // outbox berubah setiap render; fungsi di dalamnya stabil.
+    [],
+  )
 
   useEffect(() => {
     const d = readDevice()
@@ -137,44 +211,131 @@ export function Cashier({ email }: { email: string }) {
     else setState({ kind: 'unpaired' })
   }, [load])
 
+  // Simpan halaman kasir di tablet agar bisa dibuka tanpa internet.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    void navigator.serviceWorker
+      .register('/sw.js', { scope: '/kasir' })
+      .then(() => navigator.serviceWorker.ready)
+      .then(registration => {
+        const urls = performance
+          .getEntriesByType('resource')
+          .map(e => e.name)
+          .filter(u => u.startsWith(location.origin) && !u.includes('webpack-hmr'))
+        registration.active?.postMessage({ type: 'cache', urls: [location.pathname, ...urls] })
+      })
+      .catch(() => undefined)
+  }, [])
+
+  const entries = useMemo(() => outbox.entries ?? [], [outbox.entries])
+  const shift = currentShift(entries)
+  const pending = pendingEntries(entries).length
+  const failed = failedEntries(entries).length
+
+  useEffect(() => {
+    if (state.kind === 'ready' && !shift) setCash(formatAmount(state.info.defaultCash))
+  }, [state, shift])
+
   async function openShift(event: FormEvent) {
     event.preventDefault()
-    if (!device) return
+    if (!device || state.kind !== 'ready') return
     const amount = parsePrice(cash)
     if (typeof amount !== 'number') {
       setMessage('Isi modal awal dalam rupiah, misalnya 200.000.')
       return
     }
+    const { info } = state
+    const now = new Date()
+    const shiftId = crypto.randomUUID()
+    const meta: ShiftMeta = {
+      business_date: info.openDayDate ?? businessDateAt(now, info.timezone, info.cutoff),
+      opening_cash: amount,
+      opened_at: now.toISOString(),
+    }
+    const payload = { id: shiftId, opening_cash: amount, opened_at: meta.opened_at, business_date: meta.business_date, opened_by: userId }
     setBusy(true)
     setMessage('')
-    const { error } = await browserClient().rpc('open_shift', { device_token: device.token, opening_cash: amount })
-    setBusy(false)
-    if (error) {
-      setMessage(cashierError(error))
-      return
+    try {
+      if (pending === 0) {
+        const result = await sendCommand(device, 'open_shift', payload)
+        if (result.ok) {
+          outbox.setReachable(true)
+          await outbox.enqueue({ kind: 'open_shift', shift_id: shiftId, payload, meta, status: 'sent', result: result.data })
+          return
+        }
+        if (result.kind === 'rejected') {
+          setMessage(result.message)
+          void load(device)
+          return
+        }
+        outbox.setReachable(false)
+      }
+      // Tidak tersambung, atau antrean masih menunggu.
+      if (!info.isPrimary) {
+        setMessage('Tidak tersambung ke server. Buka shift tanpa internet hanya bisa dari Perangkat Utama outlet ini.')
+        return
+      }
+      await outbox.enqueue({ kind: 'open_shift', shift_id: shiftId, payload: { ...payload, offline: true }, meta })
+    } finally {
+      setBusy(false)
     }
-    await load(device)
   }
 
   async function closeShift(event: FormEvent) {
     event.preventDefault()
-    if (!device) return
+    if (!device || state.kind !== 'ready') return
     const amount = parsePrice(cash)
     if (typeof amount !== 'number') {
       setMessage('Isi hasil hitung kas dalam rupiah. Isi 0 bila laci kosong.')
       return
     }
-    setBusy(true)
-    setMessage('')
-    const { data, error } = await browserClient().rpc('close_shift', { device_token: device.token, counted_cash: amount })
-    setBusy(false)
-    if (error) {
-      setMessage(cashierError(error))
+    // Shift dari perangkat lain yang sudah dicabut: hanya bisa ditutup saat tersambung.
+    const other = !shift && state.info.otherShift?.revoked ? state.info.otherShift : null
+    if (!shift && !other) return
+    const payload = { id: shift?.id ?? other!.id, counted_cash: amount, closed_at: new Date().toISOString(), closed_by: userId }
+    if (other) {
+      setBusy(true)
+      setMessage('')
+      const result = await sendCommand(device, 'close_shift', payload)
+      setBusy(false)
+      if (!result.ok) {
+        setMessage(result.kind === 'rejected' ? result.message : 'Tidak tersambung. Shift dari perangkat yang dicabut hanya bisa ditutup saat tersambung.')
+        return
+      }
+      const r = result.data as Record<string, number>
+      setClosed({ number: r.number ?? other.number, opening_cash: r.opening_cash!, expected_cash: r.expected_cash!, counted_cash: amount, difference: r.difference!, local: false })
+      setClosing(false)
+      void load(device)
       return
     }
-    setClosed(data as ClosedShift)
-    setClosing(false)
-    await load(device)
+    if (!shift) return
+    setBusy(true)
+    setMessage('')
+    try {
+      if (pending === 0) {
+        const result = await sendCommand(device, 'close_shift', payload)
+        if (result.ok) {
+          outbox.setReachable(true)
+          await outbox.enqueue({ kind: 'close_shift', shift_id: shift.id, payload, status: 'sent', result: result.data })
+          const r = result.data as Record<string, number>
+          setClosed({ number: r.number ?? shift.number, opening_cash: r.opening_cash!, expected_cash: r.expected_cash!, counted_cash: amount, difference: r.difference!, local: false })
+          setClosing(false)
+          return
+        }
+        if (result.kind === 'rejected') {
+          setMessage(result.message)
+          return
+        }
+        outbox.setReachable(false)
+      }
+      // Hitung kas tetap buta: kas seharusnya hitungan tablet baru ditampilkan setelah disimpan.
+      const expected = localExpectedCash(entries, shift)
+      await outbox.enqueue({ kind: 'close_shift', shift_id: shift.id, payload })
+      setClosed({ number: shift.number, opening_cash: shift.opening_cash, expected_cash: expected, counted_cash: amount, difference: amount - expected, local: true })
+      setClosing(false)
+    } finally {
+      setBusy(false)
+    }
   }
 
   function startClosing() {
@@ -183,10 +344,7 @@ export function Cashier({ email }: { email: string }) {
     setClosing(true)
   }
 
-  function cancelClosing() {
-    setClosing(false)
-    setMessage('')
-  }
+  const online = outbox.reachable && state.kind === 'ready' && state.online
 
   const header = device && (
     <header className="mb-4 flex items-start justify-between gap-3">
@@ -196,8 +354,15 @@ export function Cashier({ email }: { email: string }) {
           {deviceNumber(device.number)} {device.name} · {email}
         </p>
       </div>
-      <span className="tag font-mono">{device.outlet_code}</span>
+      <div className="flex shrink-0 items-center gap-2">
+        <StatusChip online={outbox.reachable} pending={pending} failed={failed} sending={outbox.sending} onClick={() => setQueueOpen(true)} />
+        <span className="tag font-mono">{device.outlet_code}</span>
+      </div>
     </header>
+  )
+
+  const queueSheet = queueOpen && device && (
+    <OutboxSheet entries={entries} sending={outbox.sending} onSend={() => void outbox.flush()} onRetry={e => void outbox.retry(e)} onClose={() => setQueueOpen(false)} timezone={state.kind === 'ready' ? state.info.timezone : 'Asia/Jakarta'} />
   )
 
   const error = message && (
@@ -206,7 +371,7 @@ export function Cashier({ email }: { email: string }) {
     </p>
   )
 
-  if (device === undefined || state.kind === 'loading') {
+  if (device === undefined || state.kind === 'loading' || outbox.entries === null) {
     return (
       <main className="page">
         <p className="small text-ink-muted">Memuat…</p>
@@ -215,6 +380,7 @@ export function Cashier({ email }: { email: string }) {
   }
 
   if (state.kind === 'unpaired' || state.kind === 'revoked' || !device) {
+    const stuck = pending + failed
     return (
       <main className="page space-y-4">
         <h1 className="text-2xl font-bold">Kasir</h1>
@@ -224,6 +390,11 @@ export function Cashier({ email }: { email: string }) {
               ? 'Perangkat ini sudah dicabut di back office, atau akun Anda tidak punya akses ke outletnya.'
               : 'Perangkat ini belum dipasang ke outlet.'}
           </p>
+          {stuck > 0 && (
+            <p className="small text-error">
+              Masih ada {stuck} catatan kasir di tablet ini yang belum terkirim. Catatan itu tidak dihapus; hubungi pemilik usaha sebelum memasang ulang.
+            </p>
+          )}
           <p className="small text-ink-muted">Minta kode pasang di back office: Outlet, tab Perangkat, Tambah Perangkat.</p>
           <Link href="/pasang" className="btn btn-primary btn-block btn-lg">
             Pasang Perangkat
@@ -243,11 +414,12 @@ export function Cashier({ email }: { email: string }) {
             Coba Lagi
           </button>
         </div>
+        {queueSheet}
       </main>
     )
   }
 
-  const { shift, timezone } = state
+  const { info } = state
 
   if (closed) {
     const kind = differenceKind(closed.difference)
@@ -255,7 +427,12 @@ export function Cashier({ email }: { email: string }) {
       <main className="page space-y-4">
         {header}
         <section className="card space-y-4">
-          <h2 className="heading">Shift {closed.number} Ditutup</h2>
+          <h2 className="heading">{closed.number ? `Shift ${closed.number} Ditutup` : 'Shift Ditutup'}</h2>
+          {closed.local && (
+            <p className="small rounded-md border border-line bg-surface-200 px-3 py-2 text-ink-muted">
+              Belum terkirim. Kas seharusnya ini hitungan tablet; server menghitung ulang saat tersambung, dan hasilnya tampil di back office.
+            </p>
+          )}
           <dl className="divide-y divide-line">
             {(
               [
@@ -281,16 +458,78 @@ export function Cashier({ email }: { email: string }) {
             Selesai
           </button>
         </section>
+        {queueSheet}
+      </main>
+    )
+  }
+
+  if (closing) {
+    return (
+      <main className="page space-y-4">
+        {header}
+        <form onSubmit={closeShift} className="card space-y-4">
+          <h2 className="heading">{shift?.number ? `Tutup Shift ${shift.number}` : info.otherShift && !shift ? `Tutup Shift ${info.otherShift.number}` : 'Tutup Shift'}</h2>
+          <MoneyField
+            label="Kas Dihitung"
+            value={cash}
+            onChange={setCash}
+            hint="Hitung semua uang tunai di laci, termasuk modal awal. Kas seharusnya ditampilkan setelah disimpan."
+          />
+          {error}
+          <div className="flex gap-2">
+            <button type="button" className="btn btn-lg flex-1" onClick={() => setClosing(false)} disabled={busy}>
+              Batal
+            </button>
+            <button className="btn btn-primary btn-lg flex-1" disabled={busy}>
+              {busy ? 'Menutup…' : 'Tutup Shift'}
+            </button>
+          </div>
+        </form>
+        {queueSheet}
       </main>
     )
   }
 
   if (!shift) {
+    if (online && info.otherShift) {
+      return (
+        <main className="page space-y-4">
+          {header}
+          <div className="card space-y-3">
+            <p>
+              Shift {info.otherShift.number} sedang terbuka di perangkat {deviceNumber(info.otherShift.device_number)} sejak{' '}
+              {formatTime(info.otherShift.opened_at, info.timezone)}.
+            </p>
+            <p className="small text-ink-muted">
+              {info.otherShift.revoked
+                ? 'Perangkat itu sudah dicabut, jadi shift ini boleh ditutup dari perangkat ini.'
+                : 'Satu outlet hanya punya satu shift terbuka. Tutup dari perangkat itu dulu.'}
+            </p>
+            {info.otherShift.revoked && (
+              <button type="button" className="btn btn-danger btn-block btn-lg" onClick={startClosing}>
+                Tutup Shift Ini
+              </button>
+            )}
+            <button type="button" className="btn btn-block btn-lg" onClick={() => void load(device)}>
+              Muat Ulang
+            </button>
+          </div>
+          {queueSheet}
+        </main>
+      )
+    }
     return (
       <main className="page space-y-4">
         {header}
         <form onSubmit={openShift} className="card space-y-4">
           <h2 className="heading">Buka Shift</h2>
+          {!online && (
+            <p className="small rounded-md border border-line bg-surface-200 px-3 py-2 text-ink-muted">
+              {info.isPrimary
+                ? 'Tidak tersambung. Shift dibuka di tablet dan dikirim saat internet kembali.'
+                : 'Tidak tersambung. Buka shift tanpa internet hanya bisa dari Perangkat Utama outlet ini.'}
+            </p>
+          )}
           <MoneyField
             label="Modal Awal"
             value={cash}
@@ -302,85 +541,49 @@ export function Cashier({ email }: { email: string }) {
             {busy ? 'Membuka…' : 'Buka Shift'}
           </button>
         </form>
-      </main>
-    )
-  }
-
-  if (shift.device_id !== device.device_id) {
-    return (
-      <main className="page space-y-4">
-        {header}
-        <div className="card space-y-3">
-          <p>
-            Shift {shift.number} sedang terbuka di perangkat {deviceNumber(shift.device_number)} sejak{' '}
-            {formatTime(shift.opened_at, timezone)}.
-          </p>
-          <p className="small text-ink-muted">Satu outlet hanya punya satu shift terbuka. Tutup dari perangkat itu dulu.</p>
-          <button type="button" className="btn btn-block btn-lg" onClick={() => void load(device)}>
-            Muat Ulang
-          </button>
-        </div>
-      </main>
-    )
-  }
-
-  if (closing) {
-    return (
-      <main className="page space-y-4">
-        {header}
-        <form onSubmit={closeShift} className="card space-y-4">
-          <h2 className="heading">Tutup Shift {shift.number}</h2>
-          <MoneyField
-            label="Kas Dihitung"
-            value={cash}
-            onChange={setCash}
-            hint="Hitung semua uang tunai di laci, termasuk modal awal. Kas seharusnya ditampilkan setelah disimpan."
-          />
-          {error}
-          <div className="flex gap-2">
-            <button type="button" className="btn btn-lg flex-1" onClick={cancelClosing} disabled={busy}>
-              Batal
-            </button>
-            <button className="btn btn-primary btn-lg flex-1" disabled={busy}>
-              {busy ? 'Menutup…' : 'Tutup Shift'}
-            </button>
-          </div>
-        </form>
+        {queueSheet}
       </main>
     )
   }
 
   return (
     <>
-    {history && (
-      <ShiftHistory device={device} shiftId={shift.id} shiftNumber={shift.number} timezone={timezone} onBack={() => setHistory(false)} />
-    )}
-    <SaleScreen
-      device={device}
-      businessDayId={shift.business_day_id}
-      header={
-        <>
-          {header}
-          <div className="-mt-2 flex items-center justify-between gap-3 rounded-md border border-line bg-surface-200 px-3 py-2">
-            <p className="small">
-              <span className="font-semibold">Shift {shift.number}</span>
-              <span className="text-ink-muted">
-                {' '}
-                · {shift.business_date ? formatBusinessDate(shift.business_date) : '—'} · sejak {formatTime(shift.opened_at, timezone)}
-              </span>
-            </p>
-            <div className="flex shrink-0 gap-2">
-              <button type="button" className="btn" onClick={() => setHistory(true)}>
-                Riwayat
-              </button>
-              <button type="button" className="btn btn-danger" onClick={startClosing}>
-                Tutup Shift
-              </button>
+      {history && (
+        <ShiftHistory device={device} shift={shift} entries={entries} online={online} timezone={info.timezone} onBack={() => setHistory(false)} />
+      )}
+      <SaleScreen
+        device={device}
+        shift={shift}
+        userId={userId}
+        outbox={outbox}
+        header={
+          <>
+            {header}
+            <div className="-mt-2 flex items-center justify-between gap-3 rounded-md border border-line bg-surface-200 px-3 py-2">
+              <p className="small">
+                <span className="font-semibold">{shift.number ? `Shift ${shift.number}` : 'Shift Baru'}</span>
+                <span className="text-ink-muted">
+                  {' '}
+                  · {formatBusinessDate(shift.business_date)} · sejak {formatTime(shift.opened_at, info.timezone)}
+                </span>
+                {!shift.synced && <span className="tag ml-2">Belum Terkirim</span>}
+                {shift.conflict && <span className="tag ml-2 text-error">Bentrok</span>}
+              </p>
+              <div className="flex shrink-0 gap-2">
+                <button type="button" className="btn" onClick={() => setHistory(true)}>
+                  Riwayat
+                </button>
+                <button type="button" className="btn btn-danger" onClick={startClosing}>
+                  Tutup Shift
+                </button>
+              </div>
             </div>
-          </div>
-        </>
-      }
-    />
+          </>
+        }
+      />
+      {queueSheet}
     </>
   )
 }
+
+export type { Entry }

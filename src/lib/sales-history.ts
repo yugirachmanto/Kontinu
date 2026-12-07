@@ -8,7 +8,7 @@ import { orderTypeName, type OrderType } from './sale'
 /** Kolom untuk supabase.from('bills').select(...). orders!inner supaya bisa disaring per shift. */
 export const billSelect =
   'id, number, paid_at, gross, net, service, tax, total, cash_rounding, ' +
-  'orders!inner(order_type, queue_number, channel_order_ref, shift_id, tax_bps, tax_included, service_bps, service_included, ' +
+  'orders!inner(order_type, queue_number, channel_order_ref, shift_id, offline, price_mismatch, tax_bps, tax_included, service_bps, service_included, ' +
   'sales_channels(name), ' +
   'order_items(line_no, name, qty, unit_price, modifiers_price, line_total, note, order_item_modifiers(group_name, name, extra_price))), ' +
   'payments(kind, method_name, amount, tendered, change)'
@@ -53,6 +53,10 @@ export interface SaleBill {
   channel_order_ref: string | null
   queue_number: number | null
   shift_id: string
+  /** Terkirim susulan dari antrean offline. */
+  offline: boolean
+  /** Harga atau pengaturan di tablet berbeda dengan server saat terkirim. */
+  price_mismatch: boolean
   tax_bps: number
   tax_included: boolean
   service_bps: number
@@ -61,12 +65,14 @@ export interface SaleBill {
   payments: SalePayment[]
 }
 
-interface RawBill extends Omit<SaleBill, 'order_type' | 'channel_name' | 'channel_order_ref' | 'queue_number' | 'shift_id' | 'tax_bps' | 'tax_included' | 'service_bps' | 'service_included' | 'items'> {
+interface RawBill extends Omit<SaleBill, 'order_type' | 'channel_name' | 'channel_order_ref' | 'queue_number' | 'shift_id' | 'offline' | 'price_mismatch' | 'tax_bps' | 'tax_included' | 'service_bps' | 'service_included' | 'items'> {
   orders: {
     order_type: OrderType
     queue_number: number | null
     channel_order_ref: string | null
     shift_id: string
+    offline?: boolean
+    price_mismatch?: boolean
     tax_bps: number
     tax_included: boolean
     service_bps: number
@@ -95,6 +101,8 @@ export function toSaleBill(row: unknown): SaleBill {
     channel_order_ref: o.channel_order_ref,
     queue_number: o.queue_number,
     shift_id: o.shift_id,
+    offline: o.offline === true,
+    price_mismatch: o.price_mismatch === true,
     tax_bps: o.tax_bps,
     tax_included: o.tax_included,
     service_bps: o.service_bps,

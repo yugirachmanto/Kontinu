@@ -45,13 +45,13 @@ export default async function ShiftPage({
   const [days, shifts, devices, canClose] = await Promise.all([
     supabase
       .from('business_days')
-      .select('id, business_date, opened_at, closed_at')
+      .select('id, business_date, opened_at, closed_at, late_data')
       .eq('outlet_id', outletId)
       .order('business_date', { ascending: false })
       .limit(14),
     supabase
       .from('shifts')
-      .select('id, business_day_id, device_id, number, opened_at, opened_by, opening_cash, closed_at, closed_by, counted_cash, expected_cash')
+      .select('id, business_day_id, device_id, number, opened_at, opened_by, opening_cash, closed_at, closed_by, counted_cash, expected_cash, offline, conflict')
       .eq('outlet_id', outletId)
       .order('opened_at', { ascending: false })
       .limit(50),
@@ -67,6 +67,7 @@ export default async function ShiftPage({
   const nameOf = new Map((profiles.data ?? []).map(p => [p.user_id as string, (p.full_name as string | null) ?? '—']))
   const deviceOf = new Map(devices.data.map(d => [d.id as string, d.number as number]))
   const dateOf = new Map(days.data.map(d => [d.id as string, d.business_date as string]))
+  const lateDays = new Set(days.data.filter(d => d.late_data).map(d => d.id as string))
 
   const openDay = days.data.find(d => !d.closed_at)
   const openShift = all.find(s => !s.closed_at)
@@ -123,10 +124,27 @@ export default async function ShiftPage({
               const date = dateOf.get(shift.business_day_id)
               return (
                 <tr key={shift.id}>
-                  <td className="whitespace-nowrap">{date ? formatBusinessDate(date) : '—'}</td>
+                  <td className="whitespace-nowrap">
+                    {date ? formatBusinessDate(date) : '—'}
+                    {lateDays.has(shift.business_day_id) && (
+                      <span className="tag mt-1 block w-fit" title="Ada shift atau penjualan yang masuk setelah hari ini ditutup.">
+                        Ada Data Susulan
+                      </span>
+                    )}
+                  </td>
                   <td className="whitespace-nowrap">
                     <span className="font-semibold">Shift {shift.number}</span>
                     <span className="small block font-mono text-ink-muted">{deviceNumber(deviceOf.get(shift.device_id) ?? 0)}</span>
+                    {(shift.offline || shift.conflict) && (
+                      <span className="mt-1 flex gap-1">
+                        {shift.offline && <span className="tag">Offline</span>}
+                        {shift.conflict && (
+                          <span className="tag border-error text-error" title="Dibuka offline saat shift lain sudah terbuka di outlet ini.">
+                            Bentrok
+                          </span>
+                        )}
+                      </span>
+                    )}
                   </td>
                   <td>
                     <span className="font-mono">{formatTime(shift.opened_at, tz)}</span>

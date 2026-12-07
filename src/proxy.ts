@@ -26,6 +26,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Logo kanal di /public/kanal adalah gambar statis; tidak perlu pemeriksaan sesi.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|kanal/).*)'],
+  // Logo kanal di /public/kanal dan service worker kasir adalah berkas statis; tidak perlu pemeriksaan sesi.
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|kanal/|sw\\.js).*)'],
 }

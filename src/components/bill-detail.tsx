@@ -18,6 +18,17 @@ function Row({ label, value, strong, hint }: { label: string; value: string; str
 export function BillDetail({ bill, timezone }: { bill: SaleBill; timezone: string }) {
   return (
     <div className="space-y-5">
+      {(bill.offline || bill.price_mismatch) && (
+        <div className="small space-y-1 rounded-md border border-line bg-surface-200 px-3 py-2">
+          {bill.offline && <p>Dicatat saat kasir offline dan terkirim susulan.</p>}
+          {bill.price_mismatch && (
+            <p className="text-error">
+              Selisih Harga: harga atau pajak/service di tablet saat transaksi berbeda dengan pengaturan server ketika terkirim. Yang tercatat
+              adalah yang dibayar pelanggan.
+            </p>
+          )}
+        </div>
+      )}
       <dl className="small">
         <Row label="Waktu" value={formatTime(bill.paid_at, timezone)} />
         <Row label="Jenis Pesanan" value={orderLabel(bill)} />

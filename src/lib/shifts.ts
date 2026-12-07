@@ -12,6 +12,10 @@ export interface ShiftRow {
   closed_by: string | null
   counted_cash: number | null
   expected_cash: number | null
+  /** Dibuka saat kasir offline, terkirim susulan. */
+  offline: boolean
+  /** Dibuka offline saat shift lain sudah terbuka di outlet; perlu diperiksa. */
+  conflict: boolean
 }
 
 /** Selisih hitung kas: positif berarti lebih, negatif kurang. Kosong selama shift terbuka. */

@@ -40,6 +40,8 @@ describe('riwayat penjualan', () => {
     expect(bill.items.map(i => i.name)).toEqual(['Es Teh', 'Kopi'])
     expect(bill.items[0]!.modifiers).toEqual([{ group_name: 'Topping', name: 'Boba', extra_price: 3000 }])
     expect(bill.shift_id).toBe('s1')
+    expect(bill.offline).toBe(false)
+    expect(toSaleBill(raw({}, { offline: true, price_mismatch: true }))).toMatchObject({ offline: true, price_mismatch: true })
     expect(orderLabel(bill)).toBe('Makan di Tempat')
     expect(paymentLabel(bill)).toBe('Tunai')
   })

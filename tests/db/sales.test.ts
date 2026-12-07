@@ -116,7 +116,7 @@ beforeAll(async () => {
   const device = (await one(users.owner, `select add_device('${outlet}', '') as id`)).id as string
   const code = (await db.query<{ code: string }>(`select code from device_pair_codes where device_id = '${device}'`)).rows[0]!.code
   token = ((await one(users.owner, `select claim_device('${code}') as r`)).r as { token: string }).token
-  await as(users.cashier, `select open_shift('${token}', 100000)`)
+  await as(users.cashier, `select open_shift('${token}', jsonb_build_object('id', gen_random_uuid(), 'opening_cash', 100000))`)
 }, 60_000)
 
 afterAll(() => db.close())
@@ -310,9 +310,9 @@ describe('lihat penjualan', () => {
 describe('tutup shift', () => {
   it('kas seharusnya = modal + tunai diterima; setelah ditutup penjualan ditolak', async () => {
     const cash = (await one(users.cashier, `select coalesce(sum(amount), 0)::bigint as n from payments where kind = 'cash' and business_id = '${business}'`)).n as number
-    const closed = (await one(users.cashier, `select close_shift('${token}', ${100000 + cash}) as r`)).r as Record<string, number>
+    const closed = (await one(users.cashier, `select close_shift('${token}', jsonb_build_object('counted_cash', ${100000 + cash})) as r`)).r as Record<string, number>
     expect(closed).toMatchObject({ expected_cash: 100000 + cash, difference: 0 })
-    await expect(record(users.cashier, sale0())).rejects.toThrow(/Belum ada shift terbuka/)
+    await expect(record(users.cashier, sale0())).rejects.toThrow(/Shift penjualan ini tidak terbuka/)
   })
 })
 

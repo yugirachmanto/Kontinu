@@ -166,6 +166,12 @@ export default async function SalesPage({
                   <Link href={query({ struk: bill.id })} scroll={false} className="font-mono font-semibold hover:underline">
                     {bill.number}
                   </Link>
+                  {(bill.offline || bill.price_mismatch) && (
+                    <span className="mt-1 flex gap-1">
+                      {bill.offline && <span className="tag">Offline</span>}
+                      {bill.price_mismatch && <span className="tag border-error text-error">Selisih Harga</span>}
+                    </span>
+                  )}
                 </td>
                 <td className="font-mono">{formatTime(bill.paid_at, tz)}</td>
                 <td>{shiftNumber.get(bill.shift_id) ?? '—'}</td>

@@ -9,6 +9,7 @@ import { formatAmount, formatRupiah, parsePrice } from '@/lib/menu'
 import type { PaymentKind } from '@/lib/payment-methods'
 import {
   addLine,
+  billNumber,
   cartTotals,
   linePrice,
   modifierProblem,
@@ -21,8 +22,12 @@ import {
   type OrderType,
   type SaleChannel,
   type SellItem,
+  unitPrice,
 } from '@/lib/sale'
+import { getValue, setValue } from '@/lib/offline-db'
+import { nextQueue, nextSeq, pendingEntries, type LocalShift, type SaleMeta } from '@/lib/outbox'
 import { browserClient } from '@/lib/supabase/browser'
+import { sendCommand, type Outbox } from './use-outbox'
 
 interface TypeSetting {
   order_type: OrderType
@@ -44,8 +49,6 @@ interface SaleData {
   channels: SaleChannel[]
   methods: Method[]
   charges: ChargeRow
-  nextSeq: number
-  nextQueue: number
 }
 
 interface Done {
@@ -54,15 +57,21 @@ interface Done {
   total: number
   change: number
   cash_rounding: number
+  /** Tersimpan di tablet, belum terkirim. */
+  pending: boolean
+  price_mismatch?: boolean
 }
 
 const orderTypes: OrderType[] = ['dine_in', 'takeaway', 'online']
 
-async function loadSaleData(device: PairedDevice, businessDayId: string): Promise<SaleData> {
+type Raw = unknown[]
+
+/** Data menu dan pengaturan dari server, dalam bentuk mentah agar bisa disimpan di tablet. */
+async function fetchRaw(device: PairedDevice): Promise<Raw> {
   const supabase = browserClient()
   const b = device.business_id
   const o = device.outlet_id
-  const r = await Promise.all([
+  const r = await withTimeout(Promise.all([
     supabase.from('menu_categories').select('id, name').eq('business_id', b).eq('active', true).order('position').order('name'),
     supabase.from('menu_items').select('id, category_id, name, price').eq('business_id', b).eq('active', true).order('name'),
     supabase.from('outlet_menu_items').select('menu_item_id, price, available').eq('outlet_id', o),
@@ -76,13 +85,60 @@ async function loadSaleData(device: PairedDevice, businessDayId: string): Promis
     supabase.from('payment_methods').select('id, name, kind').eq('business_id', b),
     supabase.from('outlet_payment_methods').select('method_id').eq('outlet_id', o),
     supabase.from('charge_settings').select('*').eq('outlet_id', o).single(),
-    // Lewat server, karena tabel penjualan hanya terbaca dengan izin Lihat Penjualan.
-    supabase.rpc('next_sale_numbers', { device_token: device.token }),
-  ])
+  ]))
   const failed = r.find(x => x.error)
   if (failed?.error) throw failed.error
-  const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges, numbers] =
-    r.map(x => x.data) as [
+  return r.map(x => x.data)
+}
+
+function withTimeout<T>(promise: PromiseLike<T>, ms = 8_000): Promise<T> {
+  return Promise.race([Promise.resolve(promise), new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))])
+}
+
+interface Loaded {
+  data: SaleData
+  /** Dari salinan di tablet karena tidak tersambung. */
+  cached: boolean
+  /** Nomor struk dan antrean berikutnya menurut server (1 bila tidak diketahui). */
+  serverSeq: number
+  serverQueue: number
+}
+
+/** Muat dari server dan simpan salinannya; bila tidak tersambung, pakai salinan terakhir. */
+async function loadSaleData(device: PairedDevice, shift: LocalShift): Promise<Loaded> {
+  const key = `sale:${device.device_id}`
+  let raw: Raw | undefined
+  let cached = false
+  try {
+    raw = await fetchRaw(device)
+    await setValue(key, raw).catch(() => undefined)
+  } catch (error) {
+    raw = await getValue<Raw>(key).catch(() => undefined)
+    if (!raw) throw error
+    cached = true
+  }
+  let serverSeq = 1
+  let serverQueue = 1
+  if (!cached && shift.synced) {
+    // Lewat server, karena tabel penjualan hanya terbaca dengan izin Lihat Penjualan.
+    try {
+      const { data, error } = await browserClient()
+        .rpc('next_sale_numbers', { device_token: device.token })
+        .abortSignal(AbortSignal.timeout(8_000))
+      if (!error && data) {
+        serverSeq = (data as { next_seq: number }).next_seq
+        serverQueue = (data as { next_queue: number }).next_queue
+      }
+    } catch {
+      // Tanpa nomor server: nomor dari antrean tablet.
+    }
+  }
+  return { data: buildSaleData(raw), cached, serverSeq, serverQueue }
+}
+
+function buildSaleData(raw: Raw): SaleData {
+  const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges] =
+    raw as [
       { id: string; name: string }[],
       { id: string; category_id: string; name: string; price: number }[],
       { menu_item_id: string; price: number | null; available: boolean }[],
@@ -96,10 +152,7 @@ async function loadSaleData(device: PairedDevice, businessDayId: string): Promis
       Method[],
       { method_id: string }[],
       ChargeRow,
-      { business_day_id: string; next_seq: number; next_queue: number },
     ]
-  // Shift bisa berganti di perangkat lain sejak layar dibuka; minta muat ulang.
-  if (numbers.business_day_id !== businessDayId) throw { code: 'P0001', message: 'Hari bisnis sudah berganti. Muat ulang halaman.' }
 
   // Sama dengan aturan server: kategori aktif, menu aktif, tidak dimatikan di outlet.
   const activeCategory = new Set(cats.map(c => c.id))
@@ -136,8 +189,6 @@ async function loadSaleData(device: PairedDevice, businessDayId: string): Promis
       .filter(m => m.kind === 'cash' || (m.kind !== 'channel' && onMethods.has(m.id)))
       .sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || a.name.localeCompare(b.name, 'id')),
     charges,
-    nextSeq: numbers.next_seq,
-    nextQueue: numbers.next_queue,
   }
 }
 
@@ -175,14 +226,20 @@ function Qty({ value, onChange, min = 1 }: { value: number; onChange: (n: number
 
 export function SaleScreen({
   device,
-  businessDayId,
+  shift,
+  userId,
+  outbox,
   header,
 }: {
   device: PairedDevice
-  businessDayId: string
+  shift: LocalShift
+  userId: string
+  outbox: Outbox
   header: ReactNode
 }) {
   const [data, setData] = useState<SaleData | null>(null)
+  const [cachedData, setCachedData] = useState(false)
+  const [server, setServer] = useState({ seq: 1, queue: 1 })
   const [loadError, setLoadError] = useState('')
   const [category, setCategory] = useState('')
   const [orderType, setOrderType] = useState<OrderType>('dine_in')
@@ -202,15 +259,19 @@ export function SaleScreen({
   const load = useCallback(async () => {
     setLoadError('')
     try {
-      const next = await loadSaleData(device, businessDayId)
+      const loaded = await loadSaleData(device, shift)
+      const next = loaded.data
       setData(next)
+      setCachedData(loaded.cached)
+      setServer({ seq: loaded.serverSeq, queue: loaded.serverQueue })
       setCategory(c => (next.categories.some(x => x.id === c) ? c : (next.categories[0]?.id ?? '')))
       setOrderType(t => (next.types.some(x => x.order_type === t) ? t : (next.types[0]?.order_type ?? 'dine_in')))
       setChannelId(c => (next.channels.some(x => x.id === c) ? c : (next.channels[0]?.id ?? '')))
     } catch (error) {
       setLoadError(cashierError(error as { code?: string; message: string }))
     }
-  }, [device, businessDayId])
+    // Muat ulang saat shift berganti atau buka shift terkirim (nomor dari server jadi tersedia).
+  }, [device, shift.id, shift.synced])
 
   useEffect(() => {
     void load()
@@ -316,7 +377,7 @@ export function SaleScreen({
   }
 
   async function submit() {
-    if (!totals || !settlement || !data) return
+    if (!totals || !settlement || !data || !typeSetting) return
     setMessage('')
     if (orderType === 'online') {
       if (!channel) return setMessage('Pilih kanal online.')
@@ -326,6 +387,9 @@ export function SaleScreen({
       if (Object.values(nonCash).some(v => !parsePrice(v))) return setMessage('Isi jumlah untuk setiap metode non-tunai.')
       if (settlement.short > 0) return setMessage(`Uang tunai kurang ${formatRupiah(settlement.short)}.`)
     }
+    const entries = outbox.entries ?? []
+    const seq = nextSeq(entries, shift.business_date, server.seq)
+    const queue = typeSetting.queue_number ? nextQueue(entries, shift.business_date, server.queue) : null
     const cash = data.methods.find(m => m.kind === 'cash')
     const payments =
       orderType === 'online'
@@ -336,32 +400,92 @@ export function SaleScreen({
               ? [{ method_id: cash.id, tendered: tenderedValue }]
               : []),
           ]
+    const c = data.charges
+    const service = c.service_enabled && typeSetting.service_charge
+    const orderedAt = new Date().toISOString()
+    // Harga dan pengaturan saat transaksi ikut dikirim; dipakai server bila penjualan ini terkirim susulan.
     const sale = {
       id: saleId,
-      ordered_at: new Date().toISOString(),
+      shift_id: shift.id,
+      cashier_id: userId,
+      ordered_at: orderedAt,
       order_type: orderType,
-      receipt_seq: data.nextSeq,
-      queue_number: typeSetting?.queue_number ? data.nextQueue : null,
+      receipt_seq: seq,
+      queue_number: queue,
       channel_id: channel?.id ?? null,
       channel_order_ref: orderType === 'online' ? channelRef.trim() : null,
-      items: cart.map(l => ({ menu_item_id: l.itemId, qty: l.qty, modifiers: l.modifierIds, note: l.note || null })),
+      items: cart.map(l => {
+        const item = data.items.get(l.itemId)!
+        return {
+          menu_item_id: l.itemId,
+          qty: l.qty,
+          modifiers: l.modifierIds,
+          note: l.note || null,
+          unit_price: unitPrice(item, channel),
+          modifier_prices: Object.fromEntries(modifiersOf(item, l.modifierIds).map(m => [m.id, m.extra_price])),
+        }
+      }),
       payments,
       expected_total: totals.total,
+      charges: {
+        tax_bps: c.tax_enabled ? c.tax_bps : 0,
+        tax_included: c.tax_enabled && c.tax_included,
+        service_bps: service ? c.service_bps : 0,
+        service_included: service && c.service_included,
+        service_taxable: c.service_taxable,
+        cash_rounding_step: c.cash_rounding_step,
+      },
+    }
+    const online = orderType === 'online'
+    const meta: SaleMeta = {
+      bill_number: billNumber(device.outlet_code, device.number, shift.business_date, seq),
+      business_date: shift.business_date,
+      seq,
+      queue_number: queue,
+      total: totals.total,
+      cash: online ? 0 : settlement.cashDue,
+      change: online ? 0 : settlement.change,
+      cash_rounding: online ? 0 : settlement.rounding,
+      label: online && channel ? channel.name : orderTypeName[orderType],
+      payment: online
+        ? (channel?.name ?? 'Kanal')
+        : [
+            ...Object.keys(nonCash).map(id => data.methods.find(m => m.id === id)?.name ?? ''),
+            ...(settlement.cashDue > 0 ? [cash?.name ?? 'Tunai'] : []),
+          ].join(' + '),
+      ordered_at: orderedAt,
+    }
+    const finish = (done: Done) => {
+      setDone(done)
+      setCart([])
+      setChannelRef('')
+      setView('menu')
     }
     setBusy(true)
-    const { data: result, error } = await browserClient().rpc('record_sale', { device_token: device.token, sale })
-    setBusy(false)
-    if (error) {
-      setMessage(cashierError(error))
-      // Nomor struk atau antrean bentrok, atau menu berubah: muat ulang agar angka segar.
-      if (/sudah dipakai|Muat ulang/.test(error.message)) void load()
-      return
+    try {
+      // Tersambung dan antrean kosong: kirim langsung, supaya kesalahan bisa langsung diperbaiki kasir.
+      if (pendingEntries(outbox.entries ?? []).length === 0 && shift.synced) {
+        const result = await sendCommand(device, 'sale', sale)
+        if (result.ok) {
+          outbox.setReachable(true)
+          await outbox.enqueue({ kind: 'sale', shift_id: shift.id, payload: sale, meta, status: 'sent', result: result.data })
+          const r = result.data as unknown as Omit<Done, 'pending'>
+          return finish({ ...r, pending: false })
+        }
+        if (result.kind === 'rejected') {
+          setMessage(result.message)
+          // Nomor struk atau antrean bentrok, atau menu berubah: muat ulang agar angka segar.
+          if (/sudah dipakai|Muat ulang/.test(result.message)) void load()
+          return
+        }
+        outbox.setReachable(false)
+      }
+      // Tidak tersambung: simpan di tablet, kirim nanti.
+      await outbox.enqueue({ kind: 'sale', shift_id: shift.id, payload: { ...sale, offline: true }, meta })
+      finish({ bill_number: meta.bill_number, queue_number: queue, total: meta.total, change: meta.change, cash_rounding: meta.cash_rounding, pending: true })
+    } finally {
+      setBusy(false)
     }
-    setDone(result as Done)
-    setData(d => (d ? { ...d, nextSeq: d.nextSeq + 1, nextQueue: d.nextQueue + (typeSetting?.queue_number ? 1 : 0) } : d))
-    setCart([])
-    setChannelRef('')
-    setView('menu')
   }
 
   if (done) {
@@ -369,7 +493,10 @@ export function SaleScreen({
       <main className="page space-y-4">
         {header}
         <section className="card space-y-4 text-center">
-          <p className="tag tag-ok mx-auto w-fit">Lunas</p>
+          <p className="flex justify-center gap-2">
+            <span className="tag tag-ok">Lunas</span>
+            {done.pending && <span className="tag">Tersimpan di Tablet</span>}
+          </p>
           <p className="font-mono text-sm text-ink-muted">{done.bill_number}</p>
           {done.queue_number && (
             <p>
@@ -391,6 +518,9 @@ export function SaleScreen({
           <p>
             Kembalian <span className="block font-mono text-4xl font-bold">{formatRupiah(done.change)}</span>
           </p>
+          {done.pending && (
+            <p className="small text-ink-muted">Belum terkirim ke server; dikirim otomatis saat tersambung. Nomor struk bisa berubah bila hari bisnis di server berbeda.</p>
+          )}
           <p className="small text-ink-muted">Cetak struk menyusul setelah cara cetak dipilih.</p>
           <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => setDone(null)}>
             Pesanan Baru
@@ -403,6 +533,9 @@ export function SaleScreen({
   return (
     <main className="page space-y-4 pb-28">
       {header}
+      {cachedData && (
+        <p className="small -mt-2 text-ink-muted">Menu dan harga dari salinan terakhir di tablet; disegarkan saat tersambung.</p>
+      )}
 
       <div className="flex gap-2" role="radiogroup" aria-label="Jenis Pesanan">
         {data.types.map(t => (

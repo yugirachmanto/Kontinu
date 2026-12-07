@@ -37,9 +37,9 @@ async function pair(owner: string, outletId: string) {
 }
 
 const open = async (user: string, token: string, cash: number) =>
-  (await one(user, `select open_shift('${token}', ${cash}) as r`)).r as Record<string, unknown>
+  (await one(user, `select open_shift('${token}', jsonb_build_object('id', gen_random_uuid(), 'opening_cash', ${cash})) as r`)).r as Record<string, unknown>
 const close = async (user: string, token: string, cash: number) =>
-  (await one(user, `select close_shift('${token}', ${cash}) as r`)).r as Record<string, unknown>
+  (await one(user, `select close_shift('${token}', jsonb_build_object('counted_cash', ${cash})) as r`)).r as Record<string, unknown>
 const closeDay = async (user: string, outletId: string) =>
   (await one(user, `select close_business_day('${outletId}')::text as d`)).d as string
 
