@@ -1,6 +1,25 @@
 import { formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
-import { formatRate, orderLabel, received, type SaleBill, type SalesSummary } from '@/lib/sales-history'
+import {
+  adjustmentLabel,
+  approvalLabel,
+  formatRate,
+  orderLabel,
+  received,
+  type SaleAdjustment,
+  type SaleBill,
+  type SalesSummary,
+} from '@/lib/sales-history'
+
+/** Alasan dan penyetuju diskon atau compliment. */
+function AdjustmentNote({ adjustment }: { adjustment: SaleAdjustment }) {
+  return (
+    <p className="small text-ink-muted">
+      <span className="tag">{adjustmentLabel(adjustment)}</span> {adjustment.reason} · {approvalLabel(adjustment)}
+      {!adjustment.approval_valid && <span className="text-error"> · Persetujuan Perlu Dicek</span>}
+    </p>
+  )
+}
 
 function Row({ label, value, strong, hint }: { label: string; value: string; strong?: boolean; hint?: string }) {
   return (
@@ -18,13 +37,19 @@ function Row({ label, value, strong, hint }: { label: string; value: string; str
 export function BillDetail({ bill, timezone }: { bill: SaleBill; timezone: string }) {
   return (
     <div className="space-y-5">
-      {(bill.offline || bill.price_mismatch) && (
+      {(bill.offline || bill.price_mismatch || bill.approval_issue) && (
         <div className="small space-y-1 rounded-md border border-line bg-surface-200 px-3 py-2">
           {bill.offline && <p>Dicatat saat kasir offline dan terkirim susulan.</p>}
           {bill.price_mismatch && (
             <p className="text-error">
               Selisih Harga: harga atau pajak/service di tablet saat transaksi berbeda dengan pengaturan server ketika terkirim. Yang tercatat
               adalah yang dibayar pelanggan.
+            </p>
+          )}
+          {bill.approval_issue && (
+            <p className="text-error">
+              Persetujuan Perlu Dicek: diskon atau compliment di struk ini diberikan saat offline, tetapi saat terkirim pemberi atau
+              penyetujunya tidak lagi berizin, atau diskonnya melebihi batas outlet. Penjualan tetap tercatat apa adanya.
             </p>
           )}
         </div>
@@ -50,14 +75,30 @@ export function BillDetail({ bill, timezone }: { bill: SaleBill; timezone: strin
                 </p>
               ))}
               {item.note && <p className="small text-ink-muted italic">{item.note}</p>}
+              {item.adjustment && <AdjustmentNote adjustment={item.adjustment} />}
             </div>
-            <span className="shrink-0 font-mono">{formatRupiah(item.line_total)}</span>
+            {item.compliment || item.discount > 0 ? (
+              <span className="shrink-0 text-right font-mono">
+                <s className="small block text-ink-muted">{formatRupiah(item.line_total)}</s>
+                {formatRupiah(item.compliment ? 0 : item.line_total - item.discount)}
+              </span>
+            ) : (
+              <span className="shrink-0 font-mono">{formatRupiah(item.line_total)}</span>
+            )}
           </li>
         ))}
       </ul>
 
       <dl>
         <Row label="Subtotal" value={formatRupiah(bill.gross)} />
+        {bill.discount - bill.order_discount > 0 && <Row label="Diskon Item" value={`−${formatRupiah(bill.discount - bill.order_discount)}`} />}
+        {bill.order_discount > 0 && (
+          <Row
+            label="Diskon Pesanan"
+            hint={bill.order_adjustment?.mode === 'percent' ? formatRate(bill.order_adjustment.value ?? 0) : undefined}
+            value={`−${formatRupiah(bill.order_discount)}`}
+          />
+        )}
         {bill.service > 0 && (
           <Row label={`Service ${formatRate(bill.service_bps)}`} hint={bill.service_included ? '(termasuk harga)' : undefined} value={formatRupiah(bill.service)} />
         )}
@@ -65,6 +106,12 @@ export function BillDetail({ bill, timezone }: { bill: SaleBill; timezone: strin
           <Row label={`Pajak ${formatRate(bill.tax_bps)}`} hint={bill.tax_included ? '(termasuk harga)' : undefined} value={formatRupiah(bill.tax)} />
         )}
         <Row label="Total" value={formatRupiah(bill.total)} strong />
+        {bill.items.some(i => i.compliment) && (
+          <Row
+            label="Compliment (Tidak Ditagih)"
+            value={formatRupiah(bill.items.filter(i => i.compliment).reduce((sum, i) => sum + i.line_total, 0))}
+          />
+        )}
         {bill.cash_rounding !== 0 && (
           <>
             <Row label="Pembulatan Tunai" value={`−${formatRupiah(-bill.cash_rounding)}`} />
@@ -72,6 +119,8 @@ export function BillDetail({ bill, timezone }: { bill: SaleBill; timezone: strin
           </>
         )}
       </dl>
+
+      {bill.order_adjustment && <AdjustmentNote adjustment={bill.order_adjustment} />}
 
       <div className="space-y-1">
         <h3 className="font-semibold">Pembayaran</h3>

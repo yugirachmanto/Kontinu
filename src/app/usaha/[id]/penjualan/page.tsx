@@ -5,7 +5,7 @@ import { Drawer } from '@/components/overlay'
 import { Select } from '@/components/select'
 import { deviceNumber, formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
-import { billSelect, orderLabel, paymentLabel, received, summarize, toSaleBill } from '@/lib/sales-history'
+import { billSelect, hasCompliment, hasDiscount, orderLabel, paymentLabel, received, summarize, toSaleBill } from '@/lib/sales-history'
 import { formatBusinessDate } from '@/lib/shifts'
 import { requireUser } from '@/lib/supabase/server'
 
@@ -166,10 +166,13 @@ export default async function SalesPage({
                   <Link href={query({ struk: bill.id })} scroll={false} className="font-mono font-semibold hover:underline">
                     {bill.number}
                   </Link>
-                  {(bill.offline || bill.price_mismatch) && (
-                    <span className="mt-1 flex gap-1">
+                  {(bill.offline || bill.price_mismatch || bill.approval_issue || hasDiscount(bill) || hasCompliment(bill)) && (
+                    <span className="mt-1 flex flex-wrap gap-1">
                       {bill.offline && <span className="tag">Offline</span>}
                       {bill.price_mismatch && <span className="tag border-error text-error">Selisih Harga</span>}
+                      {bill.approval_issue && <span className="tag border-error text-error">Persetujuan Perlu Dicek</span>}
+                      {hasDiscount(bill) && <span className="tag">Diskon</span>}
+                      {hasCompliment(bill) && <span className="tag">Compliment</span>}
                     </span>
                   )}
                 </td>

@@ -72,7 +72,7 @@ function Row({ label, value, strong, muted }: { label: string; value: string; st
 }
 
 /** Isian pajak, service, dan pembulatan tunai, dengan contoh hitungan yang ikut berubah. */
-export function ChargeFields({ initial, openingCash }: { initial: ChargeRow; openingCash: number }) {
+export function ChargeFields({ initial, openingCash, discountFreeBps }: { initial: ChargeRow; openingCash: number; discountFreeBps: number }) {
   const [taxOn, setTaxOn] = useState(initial.tax_enabled)
   const [taxRate, setTaxRate] = useState(initial.tax_bps ? formatRate(initial.tax_bps) : '')
   const [taxIncluded, setTaxIncluded] = useState(initial.tax_included)
@@ -168,6 +168,26 @@ export function ChargeFields({ initial, openingCash }: { initial: ChargeRow; ope
               ))}
             </div>
           </fieldset>
+        </Section>
+
+        <Section title="Diskon">
+          <label className="block py-3">
+            Batas Diskon Tanpa Persetujuan
+            <div className="relative mt-1 w-40">
+              <input
+                className="field mt-0 pr-9 font-mono"
+                name="discount_free_rate"
+                inputMode="decimal"
+                defaultValue={formatRate(discountFreeBps)}
+                placeholder="0"
+              />
+              <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-ink-muted">%</span>
+            </div>
+            <span className="hint">
+              Diskon sampai persen ini boleh diberikan kasir mana pun. Di atasnya perlu izin Beri Diskon atau PIN penyetuju. 0 berarti
+              setiap diskon perlu persetujuan. Compliment selalu perlu persetujuan.
+            </span>
+          </label>
         </Section>
 
         <Section title="Laci Kas">

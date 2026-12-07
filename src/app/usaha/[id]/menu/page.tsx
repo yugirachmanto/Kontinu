@@ -43,12 +43,14 @@ export default async function MenuPage({
   const { id } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
-  const [categories, items, groups, links, canEdit] = await Promise.all([
+  const [categories, items, groups, links, canEdit, costs] = await Promise.all([
     supabase.from('menu_categories').select('id, name, active').eq('business_id', id).order('position').order('name'),
     supabase.from('menu_items').select('id, category_id, name, price, active').eq('business_id', id).order('name'),
     supabase.from('modifier_groups').select('id, name, min_select, max_select, active').eq('business_id', id).order('name'),
     supabase.from('item_modifier_groups').select('menu_item_id, group_id').eq('business_id', id),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_menu' }),
+    // HPP hanya terbaca pemegang izin ubah menu; selain itu daftar ini kosong.
+    supabase.from('menu_costs').select('menu_item_id, cost').eq('business_id', id),
   ])
   if (categories.error || items.error || groups.error || links.error) throw new Error('Data tidak bisa dimuat')
 
@@ -57,6 +59,7 @@ export default async function MenuPage({
   const base = `/usaha/${id}/menu`
   const allItems = items.data as Item[]
   const allGroups = groups.data as Group[]
+  const costOf = new Map((costs.data ?? []).map(c => [c.menu_item_id as string, c.cost as number]))
   const groupName = new Map(allGroups.map(g => [g.id, g.name]))
   const groupsOf = (itemId: string) => links.data.filter(l => l.menu_item_id === itemId).map(l => l.group_id as string)
   const itemsIn = (categoryId: string) => allItems.filter(i => i.category_id === categoryId)
@@ -97,6 +100,22 @@ export default async function MenuPage({
             />
           </div>
           <span className="hint">Berlaku di semua outlet. Harga khusus per outlet diatur di halaman outlet, tab Menu.</span>
+        </label>
+        <label className="block">
+          HPP (Opsional)
+          <div className="relative mt-1">
+            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-muted">Rp</span>
+            <input
+              className="field mt-0 pl-10 font-mono"
+              name="cost"
+              inputMode="numeric"
+              defaultValue={item && costOf.has(item.id) ? formatAmount(costOf.get(item.id)!) : ''}
+              placeholder="6.500"
+            />
+          </div>
+          <span className="hint">
+            Biaya bahan langsung per porsi. Dipakai untuk mencatat biaya compliment; tidak terlihat kasir.
+          </span>
         </label>
         <fieldset className="space-y-2">
           <legend className="mb-1">Pilihan Tambahan</legend>
@@ -233,6 +252,11 @@ export default async function MenuPage({
                     <th scope="col" className="text-right">
                       Harga Dasar
                     </th>
+                    {editable && (
+                      <th scope="col" className="text-right">
+                        HPP
+                      </th>
+                    )}
                     <th scope="col">Pilihan Tambahan</th>
                     <th scope="col">Status</th>
                     {editable && (
@@ -249,6 +273,11 @@ export default async function MenuPage({
                       <tr key={item.id} className={item.active ? '' : 'text-ink-muted'}>
                         <td className="font-semibold">{item.name}</td>
                         <td className="text-right font-mono">{formatRupiah(item.price)}</td>
+                        {editable && (
+                          <td className="text-right font-mono text-ink-muted">
+                            {costOf.has(item.id) ? formatRupiah(costOf.get(item.id)!) : '—'}
+                          </td>
+                        )}
                         <td className="small text-ink-muted">
                           {attached.length ? attached.map(g => groupName.get(g)).join(', ') : '—'}
                         </td>

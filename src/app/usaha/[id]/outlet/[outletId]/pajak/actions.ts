@@ -39,6 +39,9 @@ export async function saveCharges(_: FormState, data: FormData): Promise<FormSta
     return { ok: false, message: 'Modal awal bawaan harus angka rupiah, paling banyak Rp100.000.000.' }
   }
 
+  const discountFree = parseRate(text(data, 'discount_free_rate'))
+  if (discountFree === undefined) return { ok: false, message: 'Batas diskon harus angka 0 sampai 100, paling banyak dua angka di belakang koma.' }
+
   const { data: changed, error } = await supabase
     .from('charge_settings')
     .update({
@@ -51,6 +54,7 @@ export async function saveCharges(_: FormState, data: FormData): Promise<FormSta
       service_taxable: on(data, 'service_taxable'),
       cash_rounding_step: step,
       opening_cash: openingCash,
+      discount_free_bps: discountFree ?? 0,
     })
     .eq('business_id', business)
     .eq('outlet_id', outlet)

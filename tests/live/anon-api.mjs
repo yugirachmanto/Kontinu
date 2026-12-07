@@ -27,7 +27,7 @@ const tables = [
   'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
   'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
-  'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
+  'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins', 'compliment_types', 'menu_costs', 'sale_adjustments',
 ]
 
 // Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.

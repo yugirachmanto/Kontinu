@@ -34,7 +34,7 @@ export async function refreshApprovers(device: PairedDevice) {
   }
 }
 
-export interface Approval {
+export interface PinApproval {
   approver_id: string
   approver_name: string
   approved_at: string
@@ -55,7 +55,7 @@ export function ApprovalSheet({
   permission: ApprovalPermission
   /** Aksi yang disetujui, misalnya "Diskon 10% untuk seluruh pesanan". */
   action: string
-  onApproved: (approval: Approval) => void
+  onApproved: (approval: PinApproval) => void
   onClose: () => void
 }) {
   const [approvers, setApprovers] = useState<Approver[] | null>(null)

@@ -59,6 +59,9 @@ beforeAll(async () => {
     insert into payments (business_id, bill_id, shift_id, method_id, kind, method_name, amount, tendered, change)
       select '${A.business}', '${id(83)}', '${id(72)}', id, 'cash', 'Tunai', 8000, 8000, 0 from payment_methods
       where business_id = '${A.business}' and kind = 'cash';
+    insert into menu_costs (business_id, menu_item_id, cost) values ('${A.business}', '${A.item}', 3000);
+    insert into sale_adjustments (business_id, outlet_id, order_id, kind, mode, value, amount, reason, given_by, approval)
+      values ('${A.business}', '${A.outlet}', '${id(81)}', 'discount', 'amount', 1000, 1000, 'Uji', '${users.ownerA}', 'own');
     insert into approver_pins (business_id, user_id, salt, hash, iterations)
       values ('${A.business}', '${users.managerA}', '${'a'.repeat(32)}', '${'b'.repeat(64)}', 150000);
     insert into outlet_menu_items (business_id, outlet_id, menu_item_id, price) values
@@ -78,6 +81,7 @@ const tenantTables = [
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
   'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
   'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
+  'compliment_types', 'menu_costs', 'sale_adjustments',
 ]
 
 describe('pemisahan antar usaha', () => {

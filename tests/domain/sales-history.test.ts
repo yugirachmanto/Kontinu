@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { formatRate, orderLabel, paymentLabel, received, summarize, toSaleBill } from '../../src/lib/sales-history'
+import {
+  adjustmentLabel,
+  approvalLabel,
+  formatRate,
+  hasCompliment,
+  hasDiscount,
+  orderLabel,
+  paymentLabel,
+  received,
+  summarize,
+  toSaleBill,
+} from '../../src/lib/sales-history'
 
 const raw = (over: Record<string, unknown> = {}, order: Record<string, unknown> = {}) => ({
   id: 'b1',
@@ -44,6 +55,36 @@ describe('riwayat penjualan', () => {
     expect(toSaleBill(raw({}, { offline: true, price_mismatch: true }))).toMatchObject({ offline: true, price_mismatch: true })
     expect(orderLabel(bill)).toBe('Makan di Tempat')
     expect(paymentLabel(bill)).toBe('Tunai')
+  })
+
+  it('diskon dan compliment dipasangkan ke barisnya', () => {
+    const adj = (over: Record<string, unknown>) => ({
+      order_item_id: null, kind: 'discount', mode: 'percent', value: 1000, amount: 1000, compliment_type_name: null,
+      reason: 'Promo', approval: 'limit', approved_by_name: null, approval_valid: true, ...over,
+    })
+    const bill = toSaleBill(raw({ discount: 3000 }, {
+      order_discount: 2000,
+      approval_issue: true,
+      order_items: [
+        { id: 'i1', line_no: 1, name: 'Kopi', qty: 1, unit_price: 15000, modifiers_price: 0, line_total: 15000, discount: 0, compliment: true, note: null, order_item_modifiers: [] },
+        { id: 'i2', line_no: 2, name: 'Teh', qty: 1, unit_price: 10000, modifiers_price: 0, line_total: 10000, discount: 1000, compliment: false, note: null, order_item_modifiers: [] },
+      ],
+      sale_adjustments: [
+        adj({ order_item_id: 'i1', kind: 'compliment', mode: null, value: null, amount: 15000, compliment_type_name: 'Officer Compliment', approval: 'pin', approved_by_name: 'Rina' }),
+        adj({ order_item_id: 'i2' }),
+        adj({ mode: 'amount', value: 2000, amount: 2000, approval: 'own', approval_valid: false }),
+      ],
+    }))
+    expect(bill).toMatchObject({ discount: 3000, order_discount: 2000, approval_issue: true })
+    expect(hasDiscount(bill) && hasCompliment(bill)).toBe(true)
+    expect(adjustmentLabel(bill.items[0]!.adjustment!)).toBe('Officer Compliment')
+    expect(approvalLabel(bill.items[0]!.adjustment!)).toBe('PIN Rina')
+    expect(adjustmentLabel(bill.items[1]!.adjustment!)).toBe('Diskon 10%')
+    expect(approvalLabel(bill.items[1]!.adjustment!)).toBe('Dalam batas outlet')
+    expect(adjustmentLabel(bill.order_adjustment!)).toBe('Diskon Rp2.000')
+    expect(bill.order_adjustment!.approval_valid).toBe(false)
+    const plain = toSaleBill(raw())
+    expect([hasDiscount(plain), hasCompliment(plain), plain.order_adjustment]).toEqual([false, false, null])
   })
 
   it('pesanan online memakai nama kanal', () => {

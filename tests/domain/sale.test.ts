@@ -4,6 +4,9 @@ import {
   addLine,
   billNumber,
   cartTotals,
+  discountAmount,
+  discountLabel,
+  withinLimit,
   linePrice,
   modifierProblem,
   quickCash,
@@ -57,6 +60,52 @@ describe('keranjang', () => {
     const totals = cartTotals(cart, new Map([['teh', teh]]), { ...noCharges, tax_enabled: true, tax_bps: 1000 }, true, null)
     expect(totals).toMatchObject({ gross: 26000, tax: 2600, total: 28600 })
     expect(cartTotals([], new Map(), noCharges, true, null)).toBeNull()
+  })
+})
+
+describe('diskon dan compliment', () => {
+  const kopi: SellItem = { id: 'kopi', category_id: 'minuman', name: 'Kopi', price: 15000, groups: [] }
+  const items = new Map([['kopi', kopi], ['teh', teh]])
+  const approval = { by: 'own' as const }
+  const tax10 = { ...noCharges, tax_enabled: true, tax_bps: 1000 }
+
+  it('persen dibulatkan ke bawah; batas tanpa persetujuan', () => {
+    expect(discountAmount(9999, { mode: 'percent', value: 1000 })).toBe(999)
+    expect(discountAmount(9999, { mode: 'amount', value: 500 })).toBe(500)
+    expect(withinLimit(1000, 10000, 1000)).toBe(true)
+    expect(withinLimit(1001, 10000, 1000)).toBe(false)
+    expect(withinLimit(1, 10000, 0)).toBe(false)
+    expect(discountLabel({ mode: 'percent', value: 1250 })).toBe('12,5%')
+    expect(discountLabel({ mode: 'amount', value: 5000 })).toBe('Rp5.000')
+  })
+
+  it('sama dengan hitungan server: diskon baris, diskon pesanan, lalu pajak', () => {
+    let cart = addLine([], { itemId: 'kopi', modifierIds: [], qty: 2, note: '' })
+    cart = addLine(cart, { itemId: 'teh', modifierIds: ['normal'], qty: 1, note: '' })
+    cart = cart.map(l => (l.itemId === 'kopi' ? { ...l, discount: { mode: 'percent' as const, value: 1000, reason: '', approval } } : l))
+    const totals = cartTotals(cart, items, tax10, true, null, { mode: 'amount', value: 2000 })!
+    expect(totals.lines[cart[0]!.key]).toEqual({ value: 30000, discount: 3000 })
+    expect(totals).toMatchObject({ gross: 40000, orderBase: 37000, orderDiscount: 2000, discount: 5000, tax: 3500, total: 38500, problem: '' })
+  })
+
+  it('compliment tidak ditagih; semua compliment berarti total 0', () => {
+    const compliment = { type_id: 't', type_name: 'Officer Compliment', reason: '', approval }
+    const cart = addLine([], { itemId: 'kopi', modifierIds: [], qty: 1, note: '' }).map(l => ({ ...l, compliment }))
+    expect(cartTotals(cart, items, tax10, true, null)).toMatchObject({ gross: 0, total: 0, complimentValue: 15000 })
+  })
+
+  it('diskon melebihi nilai ditandai', () => {
+    const cart = addLine([], { itemId: 'kopi', modifierIds: [], qty: 1, note: '' })
+    const line = cart.map(l => ({ ...l, discount: { mode: 'amount' as const, value: 20000, reason: '', approval } }))
+    expect(cartTotals(line, items, noCharges, true, null)!.problem).toBe('Diskon Kopi melebihi harganya.')
+    expect(cartTotals(cart, items, noCharges, true, null, { mode: 'amount', value: 16000 })!.problem).toBe('Diskon pesanan melebihi nilai pesanan.')
+  })
+
+  it('menu yang sama tidak digabung ke baris yang sudah didiskon', () => {
+    const first = addLine([], { itemId: 'kopi', modifierIds: [], qty: 1, note: '' })
+    const adjusted = first.map(l => ({ ...l, discount: { mode: 'percent' as const, value: 1000, reason: '', approval } }))
+    const cart = addLine(addLine(adjusted, { itemId: 'kopi', modifierIds: [], qty: 1, note: '' }), { itemId: 'kopi', modifierIds: [], qty: 1, note: '' })
+    expect(cart.map(l => [l.key, l.qty])).toEqual([['kopi||', 1], ['kopi||#2', 2]])
   })
 })
 

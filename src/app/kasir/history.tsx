@@ -7,7 +7,7 @@ import { cashierError } from '@/lib/cashier'
 import { formatTime, type PairedDevice } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
 import type { Entry, LocalShift, SaleMeta } from '@/lib/outbox'
-import { billSelect, orderLabel, paymentLabel, received, summarize, toSaleBill, type SaleBill } from '@/lib/sales-history'
+import { billSelect, hasCompliment, hasDiscount, orderLabel, paymentLabel, received, summarize, toSaleBill, type SaleBill } from '@/lib/sales-history'
 import { browserClient } from '@/lib/supabase/browser'
 import { Sheet } from './sheet'
 
@@ -134,7 +134,12 @@ export function ShiftHistory({
                   <li key={bill.id}>
                     <button type="button" className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-surface-100" onClick={() => setOpen(bill)}>
                       <span className="min-w-0">
-                        <span className="block font-mono font-semibold">{bill.number}</span>
+                        <span className="flex flex-wrap items-center gap-1">
+                          <span className="font-mono font-semibold">{bill.number}</span>
+                          {hasDiscount(bill) && <span className="tag">Diskon</span>}
+                          {hasCompliment(bill) && <span className="tag">Compliment</span>}
+                          {bill.approval_issue && <span className="tag border-error text-error">Persetujuan Perlu Dicek</span>}
+                        </span>
                         <span className="small block truncate text-ink-muted">
                           {formatTime(bill.paid_at, timezone)} · {orderLabel(bill)} · {paymentLabel(bill)}
                         </span>

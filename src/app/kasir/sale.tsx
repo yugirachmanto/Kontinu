@@ -1,6 +1,6 @@
 'use client'
 
-import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
+import { Gift, Minus, Percent, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cashierError } from '@/lib/cashier'
 import type { ChargeRow } from '@/lib/charges'
@@ -11,6 +11,8 @@ import {
   addLine,
   billNumber,
   cartTotals,
+  discountLabel,
+  isAdjusted,
   linePrice,
   modifierProblem,
   modifiersOf,
@@ -18,15 +20,18 @@ import {
   quickCash,
   settle,
   type CartLine,
+  type DiscountInput,
   type ModifierGroup,
   type OrderType,
   type SaleChannel,
   type SellItem,
   unitPrice,
+  withinLimit,
 } from '@/lib/sale'
 import { getValue, setValue } from '@/lib/offline-db'
 import { nextQueue, nextSeq, pendingEntries, type LocalShift, type SaleMeta } from '@/lib/outbox'
 import { browserClient } from '@/lib/supabase/browser'
+import { AdjustSheet, type Adjustment, type ComplimentType } from './adjust'
 import { Sheet } from './sheet'
 import { sendCommand, type Outbox } from './use-outbox'
 
@@ -50,6 +55,9 @@ interface SaleData {
   channels: SaleChannel[]
   methods: Method[]
   charges: ChargeRow
+  complimentTypes: ComplimentType[]
+  /** Batas diskon tanpa persetujuan di outlet ini, basis poin. */
+  discountFreeBps: number
 }
 
 interface Done {
@@ -86,6 +94,7 @@ async function fetchRaw(device: PairedDevice): Promise<Raw> {
     supabase.from('payment_methods').select('id, name, kind').eq('business_id', b),
     supabase.from('outlet_payment_methods').select('method_id').eq('outlet_id', o),
     supabase.from('charge_settings').select('*').eq('outlet_id', o).single(),
+    supabase.from('compliment_types').select('id, name').eq('business_id', b).eq('active', true).order('name'),
   ]))
   const failed = r.find(x => x.error)
   if (failed?.error) throw failed.error
@@ -138,7 +147,7 @@ async function loadSaleData(device: PairedDevice, shift: LocalShift): Promise<Lo
 }
 
 function buildSaleData(raw: Raw): SaleData {
-  const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges] =
+  const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges, complimentTypes] =
     raw as [
       { id: string; name: string }[],
       { id: string; category_id: string; name: string; price: number }[],
@@ -152,7 +161,9 @@ function buildSaleData(raw: Raw): SaleData {
       { channel_id: string; menu_item_id: string; price: number }[],
       Method[],
       { method_id: string }[],
-      ChargeRow,
+      ChargeRow & { discount_free_bps?: number },
+      // Salinan lama di tablet belum punya jenis compliment.
+      ComplimentType[] | undefined,
     ]
 
   // Sama dengan aturan server: kategori aktif, menu aktif, tidak dimatikan di outlet.
@@ -190,6 +201,8 @@ function buildSaleData(raw: Raw): SaleData {
       .filter(m => m.kind === 'cash' || (m.kind !== 'channel' && onMethods.has(m.id)))
       .sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || a.name.localeCompare(b.name, 'id')),
     charges,
+    complimentTypes: complimentTypes ?? [],
+    discountFreeBps: charges.discount_free_bps ?? 0,
   }
 }
 
@@ -212,12 +225,15 @@ export function SaleScreen({
   device,
   shift,
   userId,
+  can,
   outbox,
   header,
 }: {
   device: PairedDevice
   shift: LocalShift
   userId: string
+  /** Izin kasir sendiri untuk diskon dan compliment. */
+  can: { discount: boolean; compliment: boolean }
   outbox: Outbox
   header: ReactNode
 }) {
@@ -239,6 +255,9 @@ export function SaleScreen({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [done, setDone] = useState<Done | null>(null)
+  const [orderDiscount, setOrderDiscount] = useState<DiscountInput | null>(null)
+  const [adjusting, setAdjusting] = useState<{ line: string } | 'order' | null>(null)
+  const [notice, setNotice] = useState('')
 
   const load = useCallback(async () => {
     setLoadError('')
@@ -264,15 +283,31 @@ export function SaleScreen({
   const typeSetting = data?.types.find(t => t.order_type === orderType)
   const channel = orderType === 'online' ? (data?.channels.find(c => c.id === channelId) ?? null) : null
   const totals = useMemo(
-    () => (data ? cartTotals(cart, data.items, data.charges, typeSetting?.service_charge ?? false, channel) : null),
-    [cart, data, typeSetting, channel],
+    () => (data ? cartTotals(cart, data.items, data.charges, typeSetting?.service_charge ?? false, channel, orderDiscount) : null),
+    [cart, data, typeSetting, channel, orderDiscount],
   )
   const count = cart.reduce((sum, l) => sum + l.qty, 0)
 
   // Keranjang berubah: penjualan baru (ID baru), pembayaran diisi ulang.
   useEffect(() => {
     setSaleId('')
-  }, [cart, orderType, channelId])
+  }, [cart, orderType, channelId, orderDiscount])
+
+  // Pesanan berubah setelah diskon pesanan diberikan: diskon yang tidak lagi sah dihapus,
+  // termasuk yang semula dalam batas outlet tetapi kini melebihinya.
+  useEffect(() => {
+    if (!orderDiscount || !totals || !data) return
+    const gone = totals.orderBase === 0 || totals.orderDiscount <= 0
+    const overLimit = orderDiscount.approval.by === 'limit' && !withinLimit(totals.orderDiscount, totals.orderBase, data.discountFreeBps)
+    if (gone || overLimit) {
+      setOrderDiscount(null)
+      setNotice(
+        gone
+          ? 'Diskon pesanan dihapus karena tidak ada lagi yang bisa didiskon.'
+          : 'Diskon pesanan dihapus karena pesanan berubah dan diskonnya melebihi batas tanpa persetujuan. Beri ulang bila perlu.',
+      )
+    }
+  }, [totals, orderDiscount, data])
 
   if (loadError) {
     return (
@@ -331,11 +366,48 @@ export function SaleScreen({
   }
 
   function setQty(key: string, qty: number) {
-    setCart(c => (qty <= 0 ? c.filter(l => l.key !== key) : c.map(l => (l.key === key ? { ...l, qty } : l))))
+    setNotice('')
+    const next = qty <= 0 ? cart.filter(l => l.key !== key) : cart.map(l => (l.key === key ? { ...l, qty } : l))
+    setCart(next)
+    if (!next.length) setOrderDiscount(null)
+  }
+
+  const online = orderType === 'online'
+  const adjusted = cart.some(isAdjusted) || orderDiscount !== null
+
+  function clearAdjustments() {
+    setCart(c => c.map(({ discount: _d, compliment: _c, ...l }) => l))
+    setOrderDiscount(null)
+  }
+
+  function applyLine(key: string, adjustment: Adjustment) {
+    setNotice('')
+    setCart(c =>
+      c.map(l => {
+        if (l.key !== key) return l
+        const { discount: _d, compliment: _c, ...plain } = l
+        return { ...plain, ...(adjustment ?? {}) }
+      }),
+    )
+    setAdjusting(null)
+  }
+
+  function applyOrder(adjustment: Adjustment) {
+    setNotice('')
+    if (adjustment && 'compliment' in adjustment) {
+      // Compliment seluruh pesanan: setiap baris jadi compliment, diskon lain dilepas.
+      setCart(c => c.map(({ discount: _d, compliment: _c, ...l }) => ({ ...l, compliment: adjustment.compliment })))
+      setOrderDiscount(null)
+    } else {
+      setOrderDiscount(adjustment?.discount ?? null)
+    }
+    setAdjusting(null)
   }
 
   function openPay() {
     if (!totals) return
+    if (totals.problem) return
+    if (online && adjusted) return
     setMessage('')
     setNonCash({})
     setTendered('')
@@ -407,8 +479,11 @@ export function SaleScreen({
           note: l.note || null,
           unit_price: unitPrice(item, channel),
           modifier_prices: Object.fromEntries(modifiersOf(item, l.modifierIds).map(m => [m.id, m.extra_price])),
+          ...(l.discount ? { discount: l.discount } : {}),
+          ...(l.compliment ? { compliment: l.compliment } : {}),
         }
       }),
+      ...(orderDiscount ? { order_discount: orderDiscount } : {}),
       payments,
       expected_total: totals.total,
       charges: {
@@ -418,9 +493,9 @@ export function SaleScreen({
         service_included: service && c.service_included,
         service_taxable: c.service_taxable,
         cash_rounding_step: c.cash_rounding_step,
+        discount_free_bps: data.discountFreeBps,
       },
     }
-    const online = orderType === 'online'
     const meta: SaleMeta = {
       bill_number: billNumber(device.outlet_code, device.number, shift.business_date, seq),
       business_date: shift.business_date,
@@ -436,12 +511,14 @@ export function SaleScreen({
         : [
             ...Object.keys(nonCash).map(id => data.methods.find(m => m.id === id)?.name ?? ''),
             ...(settlement.cashDue > 0 ? [cash?.name ?? 'Tunai'] : []),
-          ].join(' + '),
+          ].join(' + ') || 'Tanpa Bayar',
       ordered_at: orderedAt,
     }
     const finish = (done: Done) => {
       setDone(done)
       setCart([])
+      setOrderDiscount(null)
+      setNotice('')
       setChannelRef('')
       setView('menu')
     }
@@ -665,65 +742,186 @@ export function SaleScreen({
         </Sheet>
       )}
 
-      {view === 'cart' && totals && (
+      {view === 'cart' && totals && !adjusting && (
         <Sheet
           title={`Pesanan · ${orderTypeName[orderType]}${channel ? ` ${channel.name}` : ''}`}
           onClose={() => setView('menu')}
           footer={
-            <button type="button" className="btn btn-primary btn-block btn-lg" onClick={openPay}>
-              Bayar {formatRupiah(totals.total)}
-            </button>
+            <div className="space-y-2">
+              {totals.problem && (
+                <p role="alert" className="small text-error">
+                  {totals.problem}
+                </p>
+              )}
+              {online && adjusted && (
+                <div role="alert" className="small space-y-2 text-error">
+                  <p>Pesanan online tidak bisa diberi diskon atau compliment.</p>
+                  <button type="button" className="btn btn-block" onClick={clearAdjustments}>
+                    Hapus Diskon dan Compliment
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary btn-block btn-lg"
+                onClick={openPay}
+                disabled={Boolean(totals.problem) || (online && adjusted)}
+              >
+                {totals.total === 0 ? 'Lanjut, Tanpa Bayar' : `Bayar ${formatRupiah(totals.total)}`}
+              </button>
+            </div>
           }
         >
+          {notice && (
+            <p role="status" className="small rounded-md border border-line bg-surface-200 px-3 py-2">
+              {notice}
+            </p>
+          )}
           <ul className="divide-y divide-line">
             {cart.map(l => {
               const item = data.items.get(l.itemId)
               if (!item) return null
               const mods = modifiersOf(item, l.modifierIds)
+              const line = totals.lines[l.key]
+              const locked = isAdjusted(l)
               return (
                 <li key={l.key} className="flex items-start gap-3 py-3">
-                  <div className="flex-1">
-                    <p className="font-semibold">{item.name}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">
+                      {item.name}
+                      {locked && <span className="font-normal text-ink-muted"> ×{l.qty}</span>}
+                    </p>
                     {mods.length > 0 && <p className="small text-ink-muted">{mods.map(m => m.name).join(', ')}</p>}
                     {l.note && <p className="small italic text-ink-muted">{l.note}</p>}
-                    <p className="small font-mono">{formatRupiah(linePrice(item, l, channel) * l.qty)}</p>
+                    <p className="small font-mono">
+                      {l.compliment || (line?.discount ?? 0) > 0 ? (
+                        <>
+                          <s className="text-ink-muted">{formatRupiah(line?.value ?? 0)}</s>{' '}
+                          {formatRupiah(l.compliment ? 0 : (line?.value ?? 0) - (line?.discount ?? 0))}
+                        </>
+                      ) : (
+                        formatRupiah(linePrice(item, l, channel) * l.qty)
+                      )}
+                    </p>
+                    {l.discount && (
+                      <p className="small mt-1">
+                        <span className="tag">Diskon {discountLabel(l.discount)}</span>{' '}
+                        <span className="text-ink-muted">{l.discount.reason}</span>
+                      </p>
+                    )}
+                    {l.compliment && (
+                      <p className="small mt-1">
+                        <span className="tag">{l.compliment.type_name}</span>{' '}
+                        <span className="text-ink-muted">{l.compliment.reason}</span>
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-1">
-                    {l.qty === 1 ? (
-                      <button type="button" className="btn btn-icon text-error" onClick={() => setQty(l.key, 0)} aria-label={`Hapus ${item.name}`}>
+                    {!online && (
+                      <button
+                        type="button"
+                        className={`btn btn-icon tip tip-left ${locked ? 'btn-primary' : ''}`}
+                        data-tip={locked ? 'Ubah Diskon atau Compliment' : 'Diskon atau Compliment'}
+                        aria-label={`Diskon atau compliment ${item.name}`}
+                        onClick={() => setAdjusting({ line: l.key })}
+                      >
+                        <Percent className="size-4" />
+                      </button>
+                    )}
+                    {l.qty === 1 || locked ? (
+                      <button
+                        type="button"
+                        className="btn btn-icon tip tip-left text-error"
+                        data-tip="Hapus Item"
+                        onClick={() => setQty(l.key, 0)}
+                        aria-label={`Hapus ${item.name}`}
+                      >
                         <Trash2 className="size-4" />
                       </button>
                     ) : null}
-                    <Qty value={l.qty} onChange={qty => setQty(l.key, qty)} min={1} />
+                    {!locked && <Qty value={l.qty} onChange={qty => setQty(l.key, qty)} min={1} />}
                   </div>
                 </li>
               )
             })}
           </ul>
+          {cart.some(isAdjusted) && (
+            <p className="small text-ink-muted">Jumlah item yang sudah diberi diskon atau compliment dikunci. Hapus potongannya untuk mengubah jumlah.</p>
+          )}
+          {!online && (
+            <button type="button" className="btn btn-block" onClick={() => setAdjusting('order')}>
+              {orderDiscount ? <Percent className="size-4" /> : <Gift className="size-4" />}
+              {orderDiscount ? `Diskon Pesanan ${discountLabel(orderDiscount)} · Ubah` : 'Diskon atau Compliment Pesanan'}
+            </button>
+          )}
           <dl className="space-y-1 border-t border-line pt-3">
             {(
               [
                 ['Subtotal', totals.gross],
+                ...(totals.discount ? [['Diskon', -totals.discount] as const] : []),
                 ...(totals.service ? [['Service', totals.service] as const] : []),
                 ...(totals.tax ? [['Pajak', totals.tax] as const] : []),
               ] as const
             ).map(([label, value]) => (
               <div key={label} className="flex justify-between">
                 <dt className="text-ink-muted">{label}</dt>
-                <dd className="font-mono">{formatRupiah(value)}</dd>
+                <dd className="font-mono">{value < 0 ? `−${formatRupiah(-value)}` : formatRupiah(value)}</dd>
               </div>
             ))}
             <div className="flex justify-between font-semibold">
               <dt>Total</dt>
               <dd className="font-mono">{formatRupiah(totals.total)}</dd>
             </div>
+            {totals.complimentValue > 0 && (
+              <div className="small flex justify-between text-ink-muted">
+                <dt>Compliment (Tidak Ditagih)</dt>
+                <dd className="font-mono">{formatRupiah(totals.complimentValue)}</dd>
+              </div>
+            )}
           </dl>
         </Sheet>
       )}
 
+      {view === 'cart' && totals && adjusting && (() => {
+        if (adjusting === 'order') {
+          return (
+            <AdjustSheet
+              device={device}
+              title="Seluruh Pesanan"
+              base={totals.orderBase}
+              current={orderDiscount ? { discount: orderDiscount } : null}
+              allowCompliment
+              complimentHint="Semua item di pesanan ini jadi compliment; diskon yang sudah ada dilepas."
+              types={data.complimentTypes}
+              freeBps={data.discountFreeBps}
+              can={can}
+              onApply={applyOrder}
+              onClose={() => setAdjusting(null)}
+            />
+          )
+        }
+        const l = cart.find(x => x.key === adjusting.line)
+        const item = l && data.items.get(l.itemId)
+        if (!l || !item) return null
+        return (
+          <AdjustSheet
+            device={device}
+            title={`${item.name} ×${l.qty}`}
+            base={totals.lines[l.key]?.value ?? 0}
+            current={l.discount ? { discount: l.discount } : l.compliment ? { compliment: l.compliment } : null}
+            allowCompliment
+            types={data.complimentTypes}
+            freeBps={data.discountFreeBps}
+            can={can}
+            onApply={a => applyLine(l.key, a)}
+            onClose={() => setAdjusting(null)}
+          />
+        )
+      })()}
+
       {view === 'pay' && totals && settlement && (
         <Sheet
-          title={`Bayar ${formatRupiah(totals.total)}`}
+          title={totals.total === 0 ? 'Tanpa Bayar' : `Bayar ${formatRupiah(totals.total)}`}
           onClose={() => setView('cart')}
           footer={
             <div className="space-y-2">
@@ -738,6 +936,8 @@ export function SaleScreen({
             <p>
               Dibayar lewat <span className="font-semibold">{channel?.name ?? 'kanal'}</span>. Tidak masuk kas laci.
             </p>
+          ) : totals.total === 0 ? (
+            <p>Total Rp0 karena seluruhnya compliment atau diskon. Tidak ada pembayaran yang dicatat.</p>
           ) : (
             <>
               <div className="flex flex-wrap gap-2">

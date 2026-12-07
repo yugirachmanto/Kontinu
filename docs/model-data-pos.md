@@ -48,6 +48,8 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 | `menu_categories`, `menu_items` | Menu per usaha; tiap menu wajib berkategori dan punya harga dasar. Kategori hanya bisa dihapus selama kosong; menu hanya dinonaktifkan |
 | `modifier_groups`, `modifiers` | Pilihan tambahan: wajib atau tidak, minimal dan maksimal pilih, tambahan harga |
 | `item_modifier_groups` | Menu mana memakai pilihan mana |
+| `menu_costs` | HPP (biaya bahan langsung) per menu, opsional. Hanya terbaca dan diubah pemegang izin Ubah Menu; kasir tidak melihatnya. Disalin ke compliment saat transaksi |
+| `compliment_types` | Jenis compliment per usaha; bawaan Officer Compliment dan Marketing Compliment. Nama unik, hanya dinonaktifkan. Diatur dengan izin Atur Pajak & Service |
 | `outlet_menu_items` | Harga khusus (kosong = ikut harga dasar) dan dijual atau tidak, per outlet |
 | `sales_channels` | Kanal online per usaha (GoFood, GrabFood, ShopeeFood disiapkan), persentase kenaikan dari harga outlet, kelipatan pembulatan ke atas. Tidak bisa dihapus selama aktif di outlet |
 | `outlet_sales_channels` | Kanal mana yang aktif di outlet mana |
@@ -55,7 +57,7 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 | `table_areas` | Area meja per outlet; bawaan Indoor dan Outdoor; tidak bisa dihapus selama berisi meja |
 | `dining_tables` | Meja per outlet, wajib di satu area outlet yang sama |
 | `order_type_settings` | Tiga baris per outlet, dibuat otomatis: makan di tempat, bawa pulang, online; aktif, nomor antrean, kena service. Minimal satu aktif. Diatur dengan izin atur pajak & service |
-| `charge_settings` | Satu baris per outlet, dibuat otomatis: pajak, service, termasuk harga atau belum, service dipajaki atau tidak, pembulatan tunai (selalu ke bawah, hanya untuk bayar tunai; total struk tidak dibulatkan) |
+| `charge_settings` | Satu baris per outlet, dibuat otomatis: pajak, service, termasuk harga atau belum, service dipajaki atau tidak, pembulatan tunai (selalu ke bawah, hanya untuk bayar tunai; total struk tidak dibulatkan), batas diskon tanpa persetujuan dalam persen (`discount_free_bps`, bawaan 0) |
 | `payment_methods` | Metode bayar per usaha: nama dan jenis (tunai, QRIS, transfer, kartu, lainnya, lewat kanal). Tunai dan Lewat Kanal dibuat otomatis, satu per usaha, tidak bisa dihapus; hanya tunai yang masuk kas laci. Jenis tidak bisa diubah. Diatur dengan izin Atur Pajak & Service |
 | `outlet_payment_methods` | Metode non-sistem yang aktif di outlet. Outlet baru langsung mengaktifkan semuanya. Metode yang masih aktif di outlet mana pun tidak bisa dihapus |
 
@@ -65,18 +67,19 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 |---|---|
 | `business_days` | Hari bisnis per outlet. Tanggalnya ditetapkan saat shift pertama dibuka (tanggal di zona waktu outlet dikurangi jam ganti hari) dan berlaku sampai hari ditutup, jadi penjualan lewat tengah malam tetap masuk hari itu. Satu hari terbuka per outlet. Tutup Hari (izin `close_day`) hanya bila tidak ada shift terbuka; laporan Settlement menyusul. Tanda **Ada Data Susulan** (`late_data`) bila shift atau penjualan offline masuk setelah hari ditutup |
 | `shifts` | Satu shift terbuka per outlet. Dibuka dan ditutup dari perangkat kasir terpasang (token perangkat) oleh yang berizin `run_shift`. Modal awal (bawaan dari `charge_settings.opening_cash`), kas dihitung, kas seharusnya. Hitung kas buta: kas seharusnya baru disimpan dan ditampilkan setelah hasil hitung dikirim. Ditutup dari perangkat yang membukanya, kecuali perangkat itu sudah dicabut. ID dibuat perangkat; buka dan tutup bisa dikirim susulan (`offline`). Shift offline yang bertabrakan dengan shift lain tetap diterima dan ditandai **Bentrok** (`conflict`); satu shift terbuka per perangkat |
-| `orders` | ID dibuat perangkat (kiriman ulang diterima sekali). Jenis, kanal dan nomor pesanan kanal, nomor antrean (dari perangkat, unik per hari bisnis), shift, perangkat, waktu di perangkat, salinan pajak, service, dan pembulatan tunai. Tanda `offline` dan **Selisih Harga** (`price_mismatch`); `created_by` kasir yang melayani, `sent_by` pengirim. Meja dan status menyusul di tahap meja |
-| `order_items` | Menu, **salinan nama, kategori, dan harga** (harga kanal untuk online), harga pilihan tambahan per porsi, jumlah 1–999, catatan |
+| `orders` | ID dibuat perangkat (kiriman ulang diterima sekali). Jenis, kanal dan nomor pesanan kanal, nomor antrean (dari perangkat, unik per hari bisnis), shift, perangkat, waktu di perangkat, salinan pajak, service, dan pembulatan tunai, diskon pesanan (`order_discount`). Tanda `offline`, **Selisih Harga** (`price_mismatch`), dan **Persetujuan Perlu Dicek** (`approval_issue`); `created_by` kasir yang melayani, `sent_by` pengirim. Meja dan status menyusul di tahap meja |
+| `order_items` | Menu, **salinan nama, kategori, dan harga** (harga kanal untuk online), harga pilihan tambahan per porsi, jumlah 1–999, catatan, diskon baris, tanda compliment, salinan HPP per porsi (`unit_cost`, compliment saja; kosong bila HPP belum diisi). Satu baris tidak bisa diskon dan compliment sekaligus |
 | `order_item_modifiers` | Salinan nama grup, nama pilihan, dan harganya |
 | `kitchen_tickets` | Tiket tercetak dan item di dalamnya; status cetak |
-| `bills` | Satu per pesanan untuk bayar di depan. Nomor struk `KODE-K1-YYMMDD-0001` (urutan per perangkat per hari bisnis), subtotal, nilai bersih, service, pajak, total, pembulatan tunai (ke bawah, nol atau negatif). Diskon menyusul bersama PIN manager |
+| `bills` | Satu per pesanan untuk bayar di depan. Nomor struk `KODE-K1-YYMMDD-0001` (urutan per perangkat per hari bisnis), subtotal, nilai bersih, service, pajak, total, diskon (baris + pesanan), pembulatan tunai (ke bawah, nol atau negatif). Total boleh 0 bila semuanya compliment atau diskon; tanpa pembayaran |
 | `bill_lines` | Item mana dan berapa jumlahnya masuk bill mana |
 | `payments` | Metode (dan salinan jenis serta namanya), jumlah, uang diterima dan kembalian (tunai saja), shift. Non-tunai dibayar persis; sisa tunai dibulatkan ke bawah. Online otomatis Lewat Kanal. Kas seharusnya shift = modal awal + jumlah tunai |
 | (catat) | Semua penjualan lewat fungsi `record_sale` dengan izin Terima Pembayaran (`take_payment`): server memeriksa menu, pilihan tambahan, jenis pesanan, kanal, dan metode, lalu menghitung ulang total dengan rumus `src/domain/bill.ts`; total perangkat yang berbeda ditolak |
 | (lihat) | Tabel penjualan hanya terbaca dengan izin Lihat Penjualan (`view_sales`; bawaan pemilik, manager, kasir) di outlet yang boleh diakses. Kasir mengambil nomor struk dan antrean berikutnya lewat `next_sale_numbers`, jadi berjualan tidak butuh izin lihat. Riwayat ada di kasir (shift berjalan) dan di menu Penjualan back office |
 | `refunds` | Merujuk pembayaran asal, jumlah, alasan, penyetuju |
 | `voids` | Pembatalan item, pesanan, atau bill; alasan, pelaku, penyetuju |
-| `discounts` | Jenis, nilai, alasan, penyetuju |
+| `sale_adjustments` | Satu baris per diskon atau compliment: baris (atau seluruh pesanan untuk diskon pesanan), jenis, persen atau rupiah yang diisi kasir, rupiah potongan, HPP x jumlah (compliment), jenis compliment, alasan wajib, pemberi, cara persetujuan (`limit` dalam batas outlet, `own` izin sendiri, `pin` PIN penyetuju beserta nama dan waktunya), dan sah tidaknya saat terkirim. Terbaca dengan izin Lihat Penjualan |
+| (diskon) | Bebas persen (dibulatkan ke bawah ke rupiah) atau rupiah, per baris dan per pesanan, sebelum service dan pajak. Diskon pesanan dihitung dari nilai setelah diskon baris. Compliment per baris (seluruh pesanan = semua baris), tidak ditagih, tidak kena service dan pajak. Diskon dalam batas outlet tanpa persetujuan; di atasnya izin Beri Diskon (`give_discount`) atau PIN. Compliment selalu izin Beri Compliment (`give_compliment`) atau PIN. Pesanan online tidak bisa diberi diskon atau compliment. Penjualan susulan yang persetujuannya tidak lagi sah tetap diterima dan ditandai Persetujuan Perlu Dicek; penjualan langsung ditolak |
 
 ### Status pesanan
 

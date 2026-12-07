@@ -33,6 +33,8 @@ interface CashierInfo {
   openDayDate: string | null
   /** Shift terbuka di perangkat lain outlet ini (dari server). */
   otherShift: { id: string; number: number; device_number: number; opened_at: string; revoked: boolean } | null
+  /** Izin kasir ini sendiri; tanpa izin, diskon dan compliment perlu PIN penyetuju. Salinan lama: tidak ada. */
+  can?: { discount: boolean; compliment: boolean }
 }
 
 interface ClosedSummary {
@@ -70,7 +72,7 @@ function withTimeout<T>(promise: PromiseLike<T>, ms = 8_000): Promise<T> {
 /** Ambil keadaan outlet dan perangkat dari server; gagal bila tidak tersambung. */
 async function fetchInfo(device: PairedDevice) {
   const supabase = browserClient()
-  const [me, outlet, settings, day, shifts] = await withTimeout(
+  const [me, outlet, settings, day, shifts, canDiscount, canCompliment] = await withTimeout(
     Promise.all([
       supabase.from('devices').select('revoked_at, is_primary').eq('id', device.device_id).maybeSingle(),
       supabase.from('outlets').select('timezone, day_cutoff_minutes').eq('id', device.outlet_id).maybeSingle(),
@@ -81,11 +83,21 @@ async function fetchInfo(device: PairedDevice) {
         .select('id, number, device_id, opened_at, opening_cash, conflict, business_days(business_date), devices(number, revoked_at)')
         .eq('outlet_id', device.outlet_id)
         .is('closed_at', null),
+      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'give_discount' }),
+      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'give_compliment' }),
     ]),
   )
   const failed = [me, outlet, settings, day, shifts].find(r => r.error)
   if (failed?.error) throw failed.error
-  return { me: me.data, outlet: outlet.data, settings: settings.data, day: day.data, shifts: shifts.data ?? [] }
+  return {
+    me: me.data,
+    outlet: outlet.data,
+    settings: settings.data,
+    day: day.data,
+    shifts: shifts.data ?? [],
+    // Hanya untuk tampilan; server memeriksa ulang izin saat penjualan dicatat.
+    can: { discount: canDiscount.data === true, compliment: canCompliment.data === true },
+  }
 }
 
 type ServerShift = {
@@ -169,6 +181,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         otherShift: other
           ? { id: other.id, number: other.number, device_number: other.devices?.number ?? 0, opened_at: other.opened_at, revoked: !!other.devices?.revoked_at }
           : null,
+        can: server.can,
       }
       await setValue(infoKey(d), info).catch(() => undefined)
       // Salinan penyetuju dan PIN-nya untuk persetujuan tanpa internet.
@@ -575,6 +588,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         device={device}
         shift={shift}
         userId={userId}
+        can={info.can ?? { discount: false, compliment: false }}
         outbox={outbox}
         header={
           <>

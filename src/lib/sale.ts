@@ -44,12 +44,56 @@ export interface SaleChannel extends ChannelPricing {
   special: Record<string, number>
 }
 
+/** Cara persetujuan diskon atau compliment; diperiksa ulang server. */
+export interface Approval {
+  by: 'own' | 'limit' | 'pin'
+  approver_id?: string
+  approver_name?: string
+  approved_at?: string
+}
+
+export type DiscountMode = 'percent' | 'amount'
+
+export interface DiscountInput {
+  mode: DiscountMode
+  /** Persen dalam basis poin (10% = 1000), atau rupiah. */
+  value: number
+  reason: string
+  approval: Approval
+}
+
+export interface ComplimentInput {
+  type_id: string
+  type_name: string
+  reason: string
+  approval: Approval
+}
+
 export interface CartLine {
   key: string
   itemId: string
   modifierIds: string[]
   qty: number
   note: string
+  discount?: DiscountInput
+  compliment?: ComplimentInput
+}
+
+export const isAdjusted = (line: Pick<CartLine, 'discount' | 'compliment'>) => Boolean(line.discount || line.compliment)
+
+/** Rupiah diskon; persen dibulatkan ke bawah. Cermin app.discount_amount. */
+export function discountAmount(base: number, discount: Pick<DiscountInput, 'mode' | 'value'>): number {
+  return discount.mode === 'percent' ? Math.floor((base * discount.value) / 10_000) : discount.value
+}
+
+/** Diskon sampai batas persen outlet boleh tanpa persetujuan. Cermin record_sale. */
+export const withinLimit = (amount: number, base: number, freeBps: number) => amount * 10_000 <= freeBps * base
+
+/** "10%", "Rp5.000". */
+export function discountLabel(discount: Pick<DiscountInput, 'mode' | 'value'>): string {
+  return discount.mode === 'percent'
+    ? `${(discount.value / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`
+    : `Rp${discount.value.toLocaleString('id-ID')}`
 }
 
 /** Harga satu porsi tanpa pilihan tambahan, menurut jenis pesanan. Cermin record_sale. */
@@ -80,26 +124,68 @@ export function modifierProblem(groups: readonly ModifierGroup[], selected: read
 export const lineKey = (itemId: string, modifierIds: readonly string[], note: string) =>
   [itemId, [...modifierIds].sort().join(','), note.trim()].join('|')
 
-export function addLine(cart: readonly CartLine[], line: Omit<CartLine, 'key'>): CartLine[] {
-  const key = lineKey(line.itemId, line.modifierIds, line.note)
-  const existing = cart.find(l => l.key === key)
-  if (existing) return cart.map(l => (l.key === key ? { ...l, qty: Math.min(999, l.qty + line.qty) } : l))
+/** Baris yang sudah diberi diskon atau compliment tidak digabung; menu yang sama jadi baris baru. */
+export function addLine(cart: readonly CartLine[], line: Omit<CartLine, 'key' | 'discount' | 'compliment'>): CartLine[] {
+  const base = lineKey(line.itemId, line.modifierIds, line.note)
+  const existing = cart.find(l => l.key.split('#')[0] === base && !isAdjusted(l))
+  if (existing) return cart.map(l => (l === existing ? { ...l, qty: Math.min(999, l.qty + line.qty) } : l))
+  let key = base
+  for (let n = 2; cart.some(l => l.key === key); n++) key = `${base}#${n}`
   return [...cart, { ...line, key, note: line.note.trim() }]
 }
 
+export interface CartTotals extends Totals {
+  /** Nilai baris per kunci baris: harga x jumlah, dan diskonnya. */
+  lines: Record<string, { value: number; discount: number }>
+  /** Nilai sebelum diskon pesanan (setelah diskon baris, tanpa compliment): dasar diskon pesanan. */
+  orderBase: number
+  orderDiscount: number
+  /** Nilai jual baris compliment (tidak ditagih). */
+  complimentValue: number
+  /** Diskon tidak sah: melebihi nilai yang didiskon. */
+  problem: string
+}
+
+/** Total keranjang, cermin record_sale: compliment tidak ditagih, diskon sebelum service dan pajak. */
 export function cartTotals(
   cart: readonly CartLine[],
   items: ReadonlyMap<string, SellItem>,
   charges: ChargeRow,
   withService: boolean,
   channel: SaleChannel | null,
-): Totals | null {
-  const lines = cart.flatMap(l => {
+  orderDiscount?: Pick<DiscountInput, 'mode' | 'value'> | null,
+): CartTotals | null {
+  const lines: CartTotals['lines'] = {}
+  const billable: { id: string; qty: number; unitPrice: number; discount: number }[] = []
+  let complimentValue = 0
+  let problem = ''
+  for (const l of cart) {
     const item = items.get(l.itemId)
-    return item ? [{ id: l.key, qty: l.qty, unitPrice: linePrice(item, l, channel) }] : []
-  })
-  if (!lines.length) return null
-  return calculateTotals(lines, toChargeSettings(charges, withService))
+    if (!item) continue
+    const price = linePrice(item, l, channel)
+    const value = price * l.qty
+    if (l.compliment) {
+      complimentValue += value
+      lines[l.key] = { value, discount: 0 }
+      continue
+    }
+    let discount = l.discount ? discountAmount(value, l.discount) : 0
+    if (discount > value) {
+      problem = `Diskon ${item.name} melebihi harganya.`
+      discount = value
+    }
+    lines[l.key] = { value, discount }
+    billable.push({ id: l.key, qty: l.qty, unitPrice: price, discount })
+  }
+  if (!Object.keys(lines).length) return null
+  const orderBase = billable.reduce((sum, l) => sum + l.qty * l.unitPrice - l.discount, 0)
+  let order = orderDiscount ? discountAmount(orderBase, orderDiscount) : 0
+  if (order > orderBase) {
+    problem = 'Diskon pesanan melebihi nilai pesanan.'
+    order = orderBase
+  }
+  const totals = calculateTotals(billable, toChargeSettings(charges, withService), order)
+  return { ...totals, lines, orderBase, orderDiscount: order, complimentValue, problem }
 }
 
 export interface Settlement {
