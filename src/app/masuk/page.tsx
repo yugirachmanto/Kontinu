@@ -1,27 +1,23 @@
-import Link from 'next/link'
-import { ActionForm } from '@/components/action-form'
-import { PasswordField } from '@/components/password-field'
-import { signIn } from './actions'
+import { Logo } from '@/components/logo'
+import { FlowLines } from './flow-lines'
+import { SignInForm } from './sign-in-form'
 
+/**
+ * Layar dibelah dua: panel hijau tua dengan logo di kiri, form di kanan.
+ * Di layar sempit panel disembunyikan; logo pindah ke atas form dan garis ke belakang form.
+ */
 export default function SignInPage() {
   return (
-    <main className="page">
-      <h1 className="mb-4 text-2xl font-bold">Masuk ke Kontinu</h1>
-      <div className="card">
-        <ActionForm action={signIn} submit="Masuk" block>
-          <label className="block">
-            Email
-            <input className="field" type="email" name="email" autoComplete="username" required />
-          </label>
-          <PasswordField label="Sandi" name="password" autoComplete="current-password" />
-        </ActionForm>
-      </div>
-      <p className="mt-3">
-        <Link className="underline" href="/lupa-sandi">
-          Lupa Sandi?
-        </Link>
-      </p>
-      <p className="mt-1 text-ink-muted">Akun dibuat lewat undangan.</p>
-    </main>
+    <div className="auth-shell">
+      <aside className="auth-panel">
+        <FlowLines className="flow-on-dark" />
+        <Logo tone="dark" className="text-[88px]" />
+      </aside>
+      <main className="auth-side">
+        <FlowLines className="flow-on-light" />
+        <Logo className="auth-mobile-logo text-[34px]" />
+        <SignInForm />
+      </main>
+    </div>
   )
 }

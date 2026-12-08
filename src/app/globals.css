@@ -139,3 +139,61 @@ body {
 
 @keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } }
 @keyframes confirm-in { from { transform: scale(0.98); opacity: 0; } }
+
+/* Logo tulisan KONTINU: gradasi yang memudar ke kanan. Ukuran diatur lewat font-size. */
+@layer components {
+  .logo { display: inline-block; line-height: 1; letter-spacing: 0.01em; background-clip: text; -webkit-background-clip: text; color: transparent; }
+  .logo-dark { background-image: linear-gradient(90deg, #9be79d 0%, #5cc461 38%, rgb(92 196 97 / 0.55) 70%, rgb(92 196 97 / 0.12) 100%); }
+  .logo-light { background-image: linear-gradient(90deg, #2a7a2b 0%, #2f8a31 38%, rgb(42 122 43 / 0.55) 70%, rgb(42 122 43 / 0.12) 100%); }
+}
+
+/* Halaman masuk: panel hijau tua + form di atas kartu tembus pandang.
+   Di bawah 900 px panel hilang; logo dan garis pindah ke sisi form. */
+@layer components {
+  .auth-shell { display: grid; min-height: 100dvh; grid-template-columns: 1fr; }
+  @media (min-width: 900px) { .auth-shell { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
+
+  .auth-panel { position: relative; overflow: hidden; display: none; align-items: center; justify-content: center; padding: 48px 56px; background: linear-gradient(160deg, #133a1b, #0a1f0f); }
+  @media (min-width: 900px) { .auth-panel { display: flex; } }
+
+  .auth-side { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px; }
+  .auth-panel > :not(.flow-lines), .auth-side > :not(.flow-lines) { position: relative; }
+  .auth-mobile-logo { margin-bottom: 32px; }
+  @media (min-width: 900px) { .auth-mobile-logo, .flow-on-light { display: none; } }
+
+  .flow-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .flow-lines path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: flow-draw 9s ease-in-out infinite; }
+  .flow-lines path.echo { animation-delay: -2.5s; animation-duration: 11s; }
+  .flow-on-dark path { stroke: #7fcf82; stroke-opacity: 0.34; }
+  .flow-on-dark path.echo { stroke-opacity: 0.12; }
+  .flow-on-light path { stroke: var(--color-brand); stroke-opacity: 0.22; }
+  .flow-on-light path.echo { stroke-opacity: 0.1; }
+  @media (prefers-reduced-motion: reduce) { .flow-lines path { animation: none; stroke-dashoffset: 0; } }
+
+  .auth-card { width: 100%; max-width: 380px; padding: 32px; background: rgb(255 255 255 / 0.42); backdrop-filter: blur(1.5px); border: 1px solid rgb(213 219 203 / 0.7); border-radius: 16px; box-shadow: 0 1px 2px rgb(16 26 20 / 0.04), 0 12px 32px -12px rgb(16 26 20 / 0.14); }
+  @media (max-width: 480px) { .auth-card { padding: 24px 20px; } }
+  .auth-title { margin-bottom: 24px; font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -0.02em; }
+  .auth-label { display: block; font-size: 13px; font-weight: 500; }
+  .auth-row { display: flex; align-items: baseline; justify-content: space-between; }
+  .auth-link { font-size: 13px; font-weight: 500; color: var(--color-ink-muted); }
+  .auth-link:hover { color: var(--color-brand); }
+
+  .auth-input { position: relative; margin-top: 6px; }
+  .auth-icon { position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: #8a968c; pointer-events: none; transition: color 150ms; }
+  .auth-input:focus-within .auth-icon { color: var(--color-brand); }
+  .auth-field { display: block; width: 100%; height: 44px; padding: 0 12px 0 40px; background: rgb(255 255 255 / 0.62); border: 1px solid var(--color-line); border-radius: 10px; box-shadow: 0 1px 2px rgb(16 26 20 / 0.04); transition: border-color 150ms, box-shadow 150ms; }
+  .auth-field::placeholder { color: #9aa59c; }
+  .auth-field:hover { border-color: #c3cbb7; }
+  .auth-field:focus { outline: none; border-color: var(--color-brand); box-shadow: 0 0 0 4px rgb(42 122 43 / 0.14); }
+  .auth-eye { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; color: #8a968c; cursor: pointer; }
+  .auth-eye:hover { color: var(--color-ink); background: var(--color-surface-100); }
+
+  .auth-submit { width: 100%; height: 44px; margin-top: 24px; font-size: 14px; font-weight: 600; color: var(--color-on-brand); cursor: pointer; border: 1px solid rgb(31 95 34 / 0.7); border-radius: 10px; background: linear-gradient(180deg, rgb(52 145 58 / 0.88), rgb(42 122 43 / 0.88)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(16 26 20 / 0.12), 0 6px 16px -6px rgb(42 122 43 / 0.55); transition: transform 120ms, box-shadow 150ms, filter 150ms; }
+  .auth-submit:hover { filter: brightness(1.05); }
+  .auth-submit:active { transform: translateY(1px); }
+  .auth-submit:disabled { opacity: 0.6; cursor: default; }
+  .auth-submit:focus-visible, .auth-link:focus-visible, .auth-eye:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .auth-icon, .auth-field, .auth-submit { transition: none; } }
+}
+
+@keyframes flow-draw { 0% { stroke-dashoffset: 1; } 50% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1; } }
