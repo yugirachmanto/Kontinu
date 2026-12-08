@@ -35,7 +35,9 @@ const permissionHelp: Record<Permission, string> = {
   void_sale:
     'Membatalkan struk sebelum Settlement tanpa PIN, dan menyetujui void kasir lain dengan PIN.',
   close_day:
-    'Menutup hari bisnis outlet yang boleh diakses setelah semua shift ditutup. Shift berikutnya membuka hari bisnis baru.',
+    'Settlement: menutup hari bisnis outlet yang boleh diakses setelah semua shift ditutup dan antrean kasir terkirim, lalu menyimpan ringkasannya. Shift berikutnya membuka hari bisnis baru.',
+  reopen_day:
+    'Membuka lagi hari terakhir yang sudah di-Settlement (paling lama 7 hari) untuk koreksi, dengan alasan. Settlement berikutnya menyimpan ringkasan versi baru.',
 }
 
 export default async function PermissionsPage({ params }: { params: Promise<{ id: string }> }) {

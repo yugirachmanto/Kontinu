@@ -40,8 +40,14 @@ const open = async (user: string, token: string, cash: number) =>
   (await one(user, `select open_shift('${token}', jsonb_build_object('id', gen_random_uuid(), 'opening_cash', ${cash})) as r`)).r as Record<string, unknown>
 const close = async (user: string, token: string, cash: number) =>
   (await one(user, `select close_shift('${token}', jsonb_build_object('counted_cash', ${cash})) as r`)).r as Record<string, unknown>
+/** Settlement hari yang sedang terbuka; catatan selalu diisi karena uji ini meninggalkan selisih kas. */
 const closeDay = async (user: string, outletId: string) =>
-  (await one(user, `select close_business_day('${outletId}')::text as d`)).d as string
+  (
+    await one(
+      user,
+      `select settle_day((select id from business_days where outlet_id = '${outletId}' and closed_at is null), 'Selisih uji', true) ->> 'business_date' as d`,
+    )
+  ).d as string
 
 const today = async () =>
   (await db.query<{ d: string }>(`select ((now() at time zone 'Asia/Jakarta') - make_interval(mins => day_cutoff_minutes))::date::text as d
@@ -143,7 +149,7 @@ describe('tutup shift', () => {
 
 describe('tutup hari', () => {
   it('kasir tidak bisa menutup hari', async () => {
-    await expect(closeDay(users.cashier, outlet)).rejects.toThrow(/tidak punya izin tutup hari/)
+    await expect(closeDay(users.cashier, outlet)).rejects.toThrow(/tidak punya izin Settlement/)
   })
 
   it('tidak bisa ditutup selama ada shift terbuka', async () => {
@@ -153,12 +159,12 @@ describe('tutup hari', () => {
   })
 
   it('pemilik usaha lain tidak bisa menutup hari outlet ini', async () => {
-    await expect(closeDay(users.otherOwner, outlet)).rejects.toThrow(/tidak punya izin tutup hari/)
+    await expect(closeDay(users.otherOwner, outlet)).rejects.toThrow(/tidak punya izin Settlement/)
   })
 
   it('manager menutup hari; shift baru di tanggal yang sama ditolak sampai jam ganti hari', async () => {
     expect(await closeDay(users.manager, outlet)).toBe(await today())
-    await expect(closeDay(users.manager, outlet)).rejects.toThrow(/Tidak ada hari bisnis yang terbuka/)
+    await expect(one(users.manager, `select close_business_day('${outlet}')`)).rejects.toThrow(/Tidak ada hari bisnis yang terbuka/)
     await expect(open(users.cashier, tokenK1, 0)).rejects.toThrow(/sudah ditutup/)
   })
 })

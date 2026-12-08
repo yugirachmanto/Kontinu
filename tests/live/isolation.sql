@@ -231,6 +231,10 @@ begin
   -- Fungsi juga memeriksa usaha.
   perform pg_temp.check('pemilik B menambah perangkat di outlet usaha A: ditolak', owner_b, format('select count(*) from (select public.add_device(%L, %L)) s', a1, ''), 'deny');
   perform pg_temp.check('pemilik B menutup hari outlet usaha A: ditolak', owner_b, format('select count(*) from (select public.close_business_day(%L)) s', a1), 'deny:tidak punya izin');
+  perform pg_temp.check('pemilik B melihat Settlement hari usaha A: ditolak', owner_b, format('select count(*) from (select public.settlement_preview((select id from public.business_days where outlet_id = %L order by business_date desc limit 1))) s', a1), 'deny:tidak punya izin');
+  perform pg_temp.check('pemilik B Settlement hari usaha A: ditolak', owner_b, format('select count(*) from (select public.settle_day((select id from public.business_days where outlet_id = %L order by business_date desc limit 1), %L, true)) s', a1, 'x'), 'deny:tidak punya izin');
+  perform pg_temp.check('pemilik B membuka ulang hari usaha A: ditolak', owner_b, format('select count(*) from (select public.reopen_day((select id from public.business_days where outlet_id = %L order by business_date desc limit 1), %L)) s', a1, 'x'), 'deny:tidak punya izin');
+  perform pg_temp.check('pemilik B melapor antrean dengan token palsu: ditolak', owner_b, 'select count(*) from (select public.report_queue(''palsu'', 0, 0)) s', 'deny:belum terpasang');
   perform pg_temp.check('pemilik B mencatat penjualan dengan token palsu: ditolak', owner_b, 'select count(*) from (select public.record_sale(''palsu'', ''{}''::jsonb)) s', 'deny:belum terpasang');
   perform pg_temp.check('pemilik B meminta nomor struk dengan token palsu: ditolak', owner_b, 'select count(*) from (select public.next_sale_numbers(''palsu'') as r) s where r is not null', 'deny:belum terpasang');
   perform pg_temp.check('pemilik B memakai kode pasang usaha A: ditolak', owner_b, 'select count(*) from (select public.claim_device(''ZZZZZ9'')) s', 'deny:tidak punya akses');

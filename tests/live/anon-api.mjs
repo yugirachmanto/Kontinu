@@ -28,7 +28,7 @@ const tables = [
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
   'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
   'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins', 'compliment_types', 'menu_costs', 'sale_adjustments',
-  'voids', 'void_lines', 'refunds',
+  'voids', 'void_lines', 'refunds', 'settlements', 'device_queue_status', 'outbox_events',
 ]
 
 // Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.
@@ -58,6 +58,10 @@ const functions = {
   device_approvers: { device_token: 'x' },
   void_sale: { device_token: 'x', request: {} },
   void_sale_office: { request: {} },
+  report_queue: { device_token: 'x', pending: 0, failed: 0 },
+  settlement_preview: { target_day: dummy },
+  settle_day: { target_day: dummy, cash_note: 'x', confirm_unknown: true },
+  reopen_day: { target_day: dummy, reason: 'x' },
 }
 
 const results = []

@@ -168,7 +168,12 @@ describe('bentrok dan hari yang sudah ditutup', () => {
   })
 
   it('hari yang sudah ditutup menerima shift susulan dan ditandai ada data susulan', async () => {
-    const date = (await one(users.owner, `select close_business_day('${outlet}')::text as d`)).d as string
+    const date = (
+      await one(
+        users.owner,
+        `select settle_day((select id from business_days where outlet_id = '${outlet}' and closed_at is null), 'Selisih uji', true) ->> 'business_date' as d`,
+      )
+    ).d as string
     const r = await openShift(users.cashier, k1, { opened_at: ago(5), offline: true, business_date: date })
     expect(r.business_date).toBe(date)
     const day = await one(users.owner, `select late_data, closed_at is not null as closed from business_days where business_date = '${date}' and outlet_id = '${outlet}'`)
