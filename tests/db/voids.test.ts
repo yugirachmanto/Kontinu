@@ -306,6 +306,36 @@ describe('izin dan back office', () => {
   })
 })
 
+describe('void dari antrean tablet', () => {
+  it('menunjuk penjualan lewat ID pesanan dan item lewat nomor baris', async () => {
+    const order = randomUUID()
+    // Kopi 15.000 + Es Teh 2 x 10.000 = 35.000 + pajak 3.500 = 38.500.
+    await sell({
+      id: order,
+      items: [{ menu_item_id: kopi, qty: 1 }, { menu_item_id: teh, qty: 2 }],
+      payments: [{ method_id: cash, tendered: 40000 }],
+      expected_total: 38500,
+    })
+    const bill = (await db.query<{ id: string }>(`select id from bills where order_id = '${order}'`)).rows[0]!.id
+    // Satu Es Teh (baris 2): 10.000 + pajak 1.000.
+    const result = await voidSale(users.cashier, {
+      order_id: order,
+      lines: [{ line_no: 2, qty: 1 }],
+      offline: true,
+      expected_refund: 11000,
+      refunds: [{ method_id: cash, amount: 11000 }],
+    })
+    expect(result).toMatchObject({ kind: 'partial', refund: 11000, after_total: 27500 })
+    expect((await itemsOf(bill)).map(i => i.voided_qty)).toEqual([0, 1])
+  })
+
+  it('penjualan yang belum ada di server ditolak dengan jelas', async () => {
+    await expect(
+      voidSale(users.cashier, { order_id: randomUUID(), offline: true, expected_refund: 0, refunds: [] }),
+    ).rejects.toThrow(/belum ada di server/)
+  })
+})
+
 describe('void susulan dan hari yang sudah ditutup', () => {
   it('persetujuan yang tidak lagi sah tetap diterima dan ditandai', async () => {
     const bill = await sell({ items: [{ menu_item_id: teh, qty: 1 }], payments: [{ method_id: cash, tendered: 11000 }], expected_total: 11000 })

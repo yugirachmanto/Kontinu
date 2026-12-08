@@ -6,10 +6,35 @@ import { BillDetail, SalesSummaryCard } from '@/components/bill-detail'
 import { cashierError } from '@/lib/cashier'
 import { formatTime, type PairedDevice } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
-import type { Entry, LocalShift, SaleMeta } from '@/lib/outbox'
-import { billSelect, hasCompliment, hasDiscount, orderLabel, paymentLabel, received, summarize, toSaleBill, type SaleBill } from '@/lib/sales-history'
+import { pendingEntries, type Entry, type LocalShift, type SaleMeta } from '@/lib/outbox'
+import {
+  billSelect,
+  hasCompliment,
+  hasDiscount,
+  orderLabel,
+  paymentLabel,
+  received,
+  refundedOf,
+  sourceFromBill,
+  summarize,
+  toSaleBill,
+  voidStatusName,
+  type SaleBill,
+} from '@/lib/sales-history'
 import { browserClient } from '@/lib/supabase/browser'
+import { remaining, sourceFromEntry, withQueuedVoids, type RefundOption, type VoidMeta, type VoidSource } from '@/lib/void'
+import { cachedMethods } from './sale'
 import { Sheet } from './sheet'
+import { sendCommand, type Outbox } from './use-outbox'
+import { VoidSheet } from './void-sheet'
+
+/** Status void menurut sisa item: kosong bila belum ada yang di-void. */
+function voidTag(src: VoidSource): string {
+  if (src.lines.every(l => remaining(l) <= 0)) return voidStatusName.full
+  return src.lines.some(l => l.voided > 0) ? voidStatusName.partial : ''
+}
+
+const voidable = (src: VoidSource) => src.lines.some(l => remaining(l) > 0)
 
 type Loaded =
   | { kind: 'loading' }
@@ -22,25 +47,44 @@ type Loaded =
 export function ShiftHistory({
   device,
   shift,
-  entries,
+  outbox,
   online,
   timezone,
+  userId,
+  canVoid,
   onBack,
 }: {
   device: PairedDevice
   shift: LocalShift
-  entries: readonly Entry[]
+  outbox: Outbox
   online: boolean
   timezone: string
+  userId: string
+  /** Kasir ini punya izin Void Penjualan; tanpa izin, void perlu PIN penyetuju. */
+  canVoid: boolean
   onBack: () => void
 }) {
+  const entries = useMemo(() => outbox.entries ?? [], [outbox.entries])
   const [state, setState] = useState<Loaded>({ kind: 'loading' })
   const [open, setOpen] = useState<SaleBill | null>(null)
+  const [voiding, setVoiding] = useState<VoidSource | null>(null)
+  const [methods, setMethods] = useState<RefundOption[]>([])
+  const [notice, setNotice] = useState('')
 
-  // Penjualan shift ini yang belum ada di server: menunggu terkirim atau ditolak.
-  const unsent = useMemo(
-    () => entries.filter(e => e.kind === 'sale' && e.shift_id === shift.id && e.status !== 'sent').reverse(),
-    [entries, shift.id],
+  useEffect(() => {
+    void cachedMethods(device).then(setMethods)
+  }, [device])
+
+  // Penjualan shift ini dari antrean tablet. Struk server tampil: hanya yang belum terkirim atau
+  // ditolak. Struk server tidak bisa dimuat (offline): semua, supaya tetap bisa di-void.
+  const fromServer = state.kind === 'ready' || state.kind === 'loading'
+  const tabletSales = useMemo(
+    () =>
+      entries
+        .filter(e => e.kind === 'sale' && e.shift_id === shift.id && (!fromServer || e.status !== 'sent'))
+        .reverse()
+        .map(e => ({ entry: e, src: e.status === 'failed' ? null : sourceFromEntry(e, entries, methods) })),
+    [entries, fromServer, methods, shift.id],
   )
 
   const load = useCallback(async () => {
@@ -76,6 +120,35 @@ export function ShiftHistory({
 
   const summary = useMemo(() => (state.kind === 'ready' ? summarize(state.bills) : null), [state])
 
+  const billSource = (bill: SaleBill) => withQueuedVoids(entries, sourceFromBill(bill), true)
+
+  /** Tersambung dan antrean kosong: kirim langsung, supaya penolakan langsung terlihat. Selain itu antrekan. */
+  async function submitVoid(request: Record<string, unknown>, meta: VoidMeta): Promise<string | null> {
+    const list = outbox.entries ?? []
+    let sent: Record<string, unknown> | null = null
+    if (online && shift.synced && pendingEntries(list).length === 0) {
+      const result = await sendCommand(device, 'void', request)
+      if (!result.ok && result.kind === 'rejected') {
+        if (/Muat ulang|sudah di-void/.test(result.message)) void load()
+        return result.message
+      }
+      if (result.ok) {
+        outbox.setReachable(true)
+        sent = result.data
+      } else outbox.setReachable(false)
+    }
+    if (sent) await outbox.enqueue({ kind: 'void', shift_id: shift.id, payload: request, meta, status: 'sent', result: sent })
+    else await outbox.enqueue({ kind: 'void', shift_id: shift.id, payload: { ...request, offline: true }, meta })
+    setVoiding(null)
+    setOpen(null)
+    setNotice(
+      `Void struk ${meta.bill_number} ${sent ? 'tercatat' : 'tersimpan di tablet, dikirim saat tersambung'}.` +
+        (meta.cash > 0 ? ` Ambil ${formatRupiah(meta.cash)} dari laci.` : ''),
+    )
+    if (sent) void load()
+    return null
+  }
+
   return (
     <div className="fixed inset-0 z-30 overflow-y-auto bg-surface-100">
       <main className="page space-y-4">
@@ -89,22 +162,40 @@ export function ShiftHistory({
           </button>
         </header>
 
-        {unsent.length > 0 && (
+        {notice && (
+          <p role="status" className="card small flex items-center justify-between gap-3">
+            {notice}
+            <button type="button" className="btn btn-ghost" onClick={() => setNotice('')}>
+              Tutup
+            </button>
+          </p>
+        )}
+
+        {tabletSales.length > 0 && (
           <section className="space-y-2">
-            <h2 className="heading">Belum Terkirim</h2>
+            <h2 className="heading">{fromServer ? 'Belum Terkirim' : 'Penjualan di Tablet'}</h2>
             <ul className="divide-y divide-line rounded-md border border-line bg-surface-200">
-              {unsent.map(e => {
+              {tabletSales.map(({ entry: e, src }) => {
                 const m = e.meta as SaleMeta
+                const tag = src ? voidTag(src) : ''
                 return (
                   <li key={e.key} className="flex items-center justify-between gap-3 px-4 py-3">
-                    <span className="min-w-0">
-                      <span className="block font-mono font-semibold">{m.bill_number}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-1">
+                        <span className="font-mono font-semibold">{m.bill_number}</span>
+                        {tag && <span className="tag tag-warn">{tag}</span>}
+                      </span>
                       <span className="small block truncate text-ink-muted">
                         {formatTime(m.ordered_at, timezone)} · {m.label} · {m.payment || '—'}
                       </span>
                       {e.status === 'failed' && <span className="small block text-error">Ditolak: {e.error}</span>}
                     </span>
                     <span className="shrink-0 font-mono">{formatRupiah(m.total + m.cash_rounding)}</span>
+                    {src && voidable(src) && (
+                      <button type="button" className="btn btn-danger shrink-0" onClick={() => setVoiding(src)}>
+                        Void
+                      </button>
+                    )}
                   </li>
                 )
               })}
@@ -115,7 +206,7 @@ export function ShiftHistory({
         {state.kind === 'loading' && <p className="small text-ink-muted">Memuat…</p>}
         {state.kind === 'offline' && (
           <p className="card small text-ink-muted">
-            Tidak tersambung. Penjualan yang sudah terkirim tampil di sini saat internet kembali.
+            Tidak tersambung. Daftar di atas dari salinan tablet; void dari server di perangkat lain belum terlihat. Riwayat lengkap tampil saat internet kembali.
           </p>
         )}
         {state.kind === 'denied' && (
@@ -138,13 +229,17 @@ export function ShiftHistory({
                           <span className="font-mono font-semibold">{bill.number}</span>
                           {hasDiscount(bill) && <span className="tag">Diskon</span>}
                           {hasCompliment(bill) && <span className="tag">Compliment</span>}
+                          {bill.void_status !== 'none' && <span className="tag tag-warn">{voidStatusName[bill.void_status]}</span>}
                           {bill.approval_issue && <span className="tag border-error text-error">Persetujuan Perlu Dicek</span>}
                         </span>
                         <span className="small block truncate text-ink-muted">
                           {formatTime(bill.paid_at, timezone)} · {orderLabel(bill)} · {paymentLabel(bill)}
                         </span>
                       </span>
-                      <span className="shrink-0 font-mono">{formatRupiah(received(bill))}</span>
+                      <span className="shrink-0 text-right font-mono">
+                        {formatRupiah(received(bill) - refundedOf(bill))}
+                        {refundedOf(bill) > 0 && <span className="small block text-ink-muted line-through">{formatRupiah(received(bill))}</span>}
+                      </span>
                     </button>
                   </li>
                 ))}
@@ -154,18 +249,38 @@ export function ShiftHistory({
         )}
       </main>
 
-      {open && (
+      {open && !voiding && (
         <Sheet
           title={`Struk ${open.number}`}
           onClose={() => setOpen(null)}
           footer={
-            <button type="button" className="btn btn-block btn-lg" onClick={() => setOpen(null)}>
-              Tutup
-            </button>
+            <div className="flex gap-2">
+              {voidable(billSource(open)) && (
+                <button type="button" className="btn btn-danger btn-lg" onClick={() => setVoiding(billSource(open))}>
+                  Void
+                </button>
+              )}
+              <button type="button" className="btn btn-lg flex-1" onClick={() => setOpen(null)}>
+                Tutup
+              </button>
+            </div>
           }
         >
           <BillDetail bill={open} timezone={timezone} />
         </Sheet>
+      )}
+
+      {voiding && (
+        <VoidSheet
+          device={device}
+          src={voiding}
+          methods={methods}
+          can={canVoid}
+          userId={userId}
+          shiftId={shift.id}
+          onSubmit={submitVoid}
+          onClose={() => setVoiding(null)}
+        />
       )}
     </div>
   )

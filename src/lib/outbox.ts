@@ -1,11 +1,12 @@
 /**
- * Antrean kasir offline. Buka shift, penjualan, dan tutup shift dicatat di tablet sebagai
+ * Antrean kasir offline. Buka shift, penjualan, void, dan tutup shift dicatat di tablet sebagai
  * entri, lalu dikirim berurutan ke server. Entri yang ditolak server tidak pernah dihapus:
  * ditandai gagal (Perlu Tindakan) dan bisa dikirim ulang. Fungsi di sini murni; penyimpanannya
  * di offline-db.ts.
  */
+import type { VoidMeta } from './void'
 
-export type EntryKind = 'open_shift' | 'sale' | 'close_shift'
+export type EntryKind = 'open_shift' | 'sale' | 'void' | 'close_shift'
 export type EntryStatus = 'pending' | 'sent' | 'failed'
 
 /** Ringkasan penjualan untuk layar kasir dan hitung kas, sebelum server menjawab. */
@@ -22,6 +23,8 @@ export interface SaleMeta {
   label: string
   payment: string
   ordered_at: string
+  /** Nama item per baris, untuk void dari antrean. Salinan lama: tidak ada. */
+  item_names?: string[]
 }
 
 export interface ShiftMeta {
@@ -35,7 +38,7 @@ export interface Entry {
   kind: EntryKind
   shift_id: string
   payload: Record<string, unknown>
-  meta?: SaleMeta | ShiftMeta
+  meta?: SaleMeta | ShiftMeta | VoidMeta
   created_at: string
   status: EntryStatus
   attempts: number
@@ -76,9 +79,16 @@ export function currentShift(entries: readonly Entry[]): LocalShift | null {
 export const shiftSales = (entries: readonly Entry[], shiftId: string) =>
   entries.filter(e => e.kind === 'sale' && e.shift_id === shiftId && e.status !== 'failed')
 
-/** Kas seharusnya menurut tablet: modal awal + tunai dari penjualan shift ini. Server menghitung ulang saat terkirim. */
+/**
+ * Kas seharusnya menurut tablet: modal awal + tunai dari penjualan shift ini - tunai yang
+ * dikembalikan karena void. Server menghitung ulang saat terkirim.
+ */
 export function localExpectedCash(entries: readonly Entry[], shift: Pick<LocalShift, 'id' | 'opening_cash'>) {
-  return shiftSales(entries, shift.id).reduce((sum, e) => sum + (e.meta as SaleMeta).cash, shift.opening_cash)
+  const sales = shiftSales(entries, shift.id).reduce((sum, e) => sum + (e.meta as SaleMeta).cash, shift.opening_cash)
+  const refunds = entries
+    .filter(e => e.kind === 'void' && e.shift_id === shift.id && e.status !== 'failed')
+    .reduce((sum, e) => sum + ((e.meta as VoidMeta | undefined)?.cash ?? 0), 0)
+  return sales - refunds
 }
 
 /** Nomor urut struk berikutnya untuk hari bisnis ini: yang terbesar dari tablet dan server. Nomor yang gagal tetap terpakai. */

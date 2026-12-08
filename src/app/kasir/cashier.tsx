@@ -17,6 +17,7 @@ import {
 } from '@/lib/outbox'
 import { formatBusinessDate } from '@/lib/shifts'
 import { browserClient } from '@/lib/supabase/browser'
+import { newId } from '@/lib/id'
 import { ShiftHistory } from './history'
 import { refreshApprovers } from './approval'
 import { OutboxSheet, StatusChip } from './outbox-view'
@@ -34,7 +35,7 @@ interface CashierInfo {
   /** Shift terbuka di perangkat lain outlet ini (dari server). */
   otherShift: { id: string; number: number; device_number: number; opened_at: string; revoked: boolean } | null
   /** Izin kasir ini sendiri; tanpa izin, diskon dan compliment perlu PIN penyetuju. Salinan lama: tidak ada. */
-  can?: { discount: boolean; compliment: boolean }
+  can?: { discount: boolean; compliment: boolean; void?: boolean }
 }
 
 interface ClosedSummary {
@@ -72,7 +73,7 @@ function withTimeout<T>(promise: PromiseLike<T>, ms = 8_000): Promise<T> {
 /** Ambil keadaan outlet dan perangkat dari server; gagal bila tidak tersambung. */
 async function fetchInfo(device: PairedDevice) {
   const supabase = browserClient()
-  const [me, outlet, settings, day, shifts, canDiscount, canCompliment] = await withTimeout(
+  const [me, outlet, settings, day, shifts, canDiscount, canCompliment, canVoid] = await withTimeout(
     Promise.all([
       supabase.from('devices').select('revoked_at, is_primary').eq('id', device.device_id).maybeSingle(),
       supabase.from('outlets').select('timezone, day_cutoff_minutes').eq('id', device.outlet_id).maybeSingle(),
@@ -85,6 +86,7 @@ async function fetchInfo(device: PairedDevice) {
         .is('closed_at', null),
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'give_discount' }),
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'give_compliment' }),
+      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'void_sale' }),
     ]),
   )
   const failed = [me, outlet, settings, day, shifts].find(r => r.error)
@@ -96,7 +98,7 @@ async function fetchInfo(device: PairedDevice) {
     day: day.data,
     shifts: shifts.data ?? [],
     // Hanya untuk tampilan; server memeriksa ulang izin saat penjualan dicatat.
-    can: { discount: canDiscount.data === true, compliment: canCompliment.data === true },
+    can: { discount: canDiscount.data === true, compliment: canCompliment.data === true, void: canVoid.data === true },
   }
 }
 
@@ -262,7 +264,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
     }
     const { info } = state
     const now = new Date()
-    const shiftId = crypto.randomUUID()
+    const shiftId = newId()
     const meta: ShiftMeta = {
       business_date: info.openDayDate ?? businessDateAt(now, info.timezone, info.cutoff),
       opening_cash: amount,
@@ -582,7 +584,16 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
   return (
     <>
       {history && (
-        <ShiftHistory device={device} shift={shift} entries={entries} online={online} timezone={info.timezone} onBack={() => setHistory(false)} />
+        <ShiftHistory
+          device={device}
+          shift={shift}
+          outbox={outbox}
+          online={online}
+          timezone={info.timezone}
+          userId={userId}
+          canVoid={info.can?.void === true}
+          onBack={() => setHistory(false)}
+        />
       )}
       <SaleScreen
         device={device}

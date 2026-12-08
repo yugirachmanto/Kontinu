@@ -14,8 +14,8 @@ export type SendResult =
   | { ok: true; data: Record<string, unknown> }
   | { ok: false; kind: 'rejected' | 'retry'; message: string }
 
-const rpcName: Record<EntryKind, string> = { open_shift: 'open_shift', sale: 'record_sale', close_shift: 'close_shift' }
-const argName: Record<EntryKind, string> = { open_shift: 'shift', sale: 'sale', close_shift: 'shift' }
+const rpcName: Record<EntryKind, string> = { open_shift: 'open_shift', sale: 'record_sale', void: 'void_sale', close_shift: 'close_shift' }
+const argName: Record<EntryKind, string> = { open_shift: 'shift', sale: 'sale', void: 'request', close_shift: 'shift' }
 
 /** Kirim satu perintah kasir ke server. Tidak tersambung atau terlalu lama dianggap "coba lagi". */
 export async function sendCommand(device: PairedDevice, kind: EntryKind, payload: Record<string, unknown>): Promise<SendResult> {

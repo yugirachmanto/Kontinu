@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterFailure, approversFor, checkPin, hashPin, lockedMinutes, newSalt, pinProblem, type Approver } from '../../src/lib/pin'
+import { afterFailure, approversFor, checkPin, hashPin, hashPinPortable, lockedMinutes, newSalt, pinProblem, type Approver } from '../../src/lib/pin'
 
 describe('PIN', () => {
   it('harus 6 angka, bukan angka sama atau berurutan', () => {
@@ -21,6 +21,12 @@ describe('PIN', () => {
     expect(await checkPin(approver, '135790')).toBe(true)
     expect(await checkPin(approver, '135791')).toBe(false)
     expect(await checkPin(approver, '')).toBe(false)
+  })
+
+  it('tanpa Web Crypto (kasir lewat http): hasil sama persis', async () => {
+    expect(await hashPinPortable('passwd', '73616c74', 1)).toBe('55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc')
+    const salt = newSalt()
+    expect(await hashPinPortable('135790', salt, 1000)).toBe(await hashPin('135790', salt, 1000))
   })
 
   it('salah 5 kali mengunci 5 menit; setelah lewat mulai dari nol', () => {

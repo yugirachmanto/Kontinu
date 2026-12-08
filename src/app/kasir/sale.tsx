@@ -31,6 +31,8 @@ import {
 import { getValue, setValue } from '@/lib/offline-db'
 import { nextQueue, nextSeq, pendingEntries, type LocalShift, type SaleMeta } from '@/lib/outbox'
 import { browserClient } from '@/lib/supabase/browser'
+import type { RefundOption } from '@/lib/void'
+import { newId } from '@/lib/id'
 import { AdjustSheet, type Adjustment, type ComplimentType } from './adjust'
 import { Sheet } from './sheet'
 import { sendCommand, type Outbox } from './use-outbox'
@@ -74,6 +76,12 @@ interface Done {
 const orderTypes: OrderType[] = ['dine_in', 'takeaway', 'online']
 
 type Raw = unknown[]
+
+/** Semua metode bayar usaha dari salinan di tablet, untuk void. Index 10: payment_methods di fetchRaw. */
+export async function cachedMethods(device: PairedDevice): Promise<RefundOption[]> {
+  const raw = await getValue<Raw>(`sale:${device.device_id}`).catch(() => undefined)
+  return ((raw?.[10] as Method[] | undefined) ?? []).map(m => ({ method_id: m.id, name: m.name, kind: m.kind }))
+}
 
 /** Data menu dan pengaturan dari server, dalam bentuk mentah agar bisa disimpan di tablet. */
 async function fetchRaw(device: PairedDevice): Promise<Raw> {
@@ -411,7 +419,7 @@ export function SaleScreen({
     setMessage('')
     setNonCash({})
     setTendered('')
-    setSaleId(id => id || crypto.randomUUID())
+    setSaleId(id => id || newId())
     setView('pay')
   }
 
@@ -513,6 +521,7 @@ export function SaleScreen({
             ...(settlement.cashDue > 0 ? [cash?.name ?? 'Tunai'] : []),
           ].join(' + ') || 'Tanpa Bayar',
       ordered_at: orderedAt,
+      item_names: cart.map(l => data.items.get(l.itemId)!.name),
     }
     const finish = (done: Done) => {
       setDone(done)

@@ -6,10 +6,14 @@ import {
   formatRate,
   orderLabel,
   received,
+  refundedOf,
+  voidApprovalLabel,
+  voidStatusName,
   type SaleAdjustment,
   type SaleBill,
   type SalesSummary,
 } from '@/lib/sales-history'
+import { voidReasonName } from '@/lib/void'
 
 /** Alasan dan penyetuju diskon atau compliment. */
 function AdjustmentNote({ adjustment }: { adjustment: SaleAdjustment }) {
@@ -76,6 +80,11 @@ export function BillDetail({ bill, timezone }: { bill: SaleBill; timezone: strin
               ))}
               {item.note && <p className="small text-ink-muted italic">{item.note}</p>}
               {item.adjustment && <AdjustmentNote adjustment={item.adjustment} />}
+              {item.voided_qty > 0 && (
+                <p className="small">
+                  <span className="tag tag-warn">{item.voided_qty === item.qty ? 'Void' : `Void ${item.voided_qty} dari ${item.qty}`}</span>
+                </p>
+              )}
             </div>
             {item.compliment || item.discount > 0 ? (
               <span className="shrink-0 text-right font-mono">
@@ -122,6 +131,49 @@ export function BillDetail({ bill, timezone }: { bill: SaleBill; timezone: strin
 
       {bill.order_adjustment && <AdjustmentNote adjustment={bill.order_adjustment} />}
 
+      {bill.voids.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="font-semibold">{voidStatusName[bill.void_status] || 'Void'}</h3>
+          <ul className="space-y-3">
+            {bill.voids.map(v => {
+              const names = new Map(bill.items.map(i => [i.id, i.name]))
+              return (
+                <li key={v.id} className="small space-y-1 rounded-md border border-line bg-surface-200 px-3 py-2">
+                  <p className="flex flex-wrap items-center gap-1">
+                    <span className="tag tag-warn">{v.kind === 'full' ? 'Void' : 'Void Sebagian'}</span>
+                    <span className="font-mono">{formatTime(v.voided_at, timezone)}</span>
+                    <span className="text-ink-muted">· {v.source === 'office' ? 'Back office' : 'Tablet kasir'}</span>
+                  </p>
+                  <p>
+                    {voidReasonName[v.reason]}
+                    {v.note && <span className="text-ink-muted"> · {v.note}</span>}
+                  </p>
+                  <p className="text-ink-muted">
+                    {v.lines.map(l => `${l.qty}× ${names.get(l.order_item_id) ?? 'Item'}`).join(', ')}
+                  </p>
+                  <p className="text-ink-muted">
+                    {voidApprovalLabel(v)}
+                    {!v.approval_valid && <span className="text-error"> · Persetujuan Perlu Dicek</span>}
+                    {v.offline && ' · Terkirim susulan'}
+                    {v.after_settlement && ' · Setelah hari ditutup'}
+                  </p>
+                  <p>
+                    Total {formatRupiah(v.before_total)} → {formatRupiah(v.after_total)} · Dikembalikan{' '}
+                    <span className="font-mono">{formatRupiah(v.refund)}</span>
+                    {v.refunds.length > 0 && <span className="text-ink-muted"> lewat {v.refunds.map(r => r.method_name).join(' + ')}</span>}
+                    {v.refund_rounding !== 0 && <span className="text-ink-muted"> (pembulatan {formatRupiah(v.refund_rounding)})</span>}
+                  </p>
+                </li>
+              )
+            })}
+          </ul>
+          <dl>
+            <Row label="Dikembalikan" value={`−${formatRupiah(refundedOf(bill))}`} />
+            <Row label="Bersih Diterima" value={formatRupiah(received(bill) - refundedOf(bill))} strong />
+          </dl>
+        </div>
+      )}
+
       <div className="space-y-1">
         <h3 className="font-semibold">Pembayaran</h3>
         <dl className="divide-y divide-line">
@@ -161,6 +213,18 @@ export function SalesSummaryCard({ summary }: { summary: SalesSummary }) {
             <p className="small text-ink-muted">Pembulatan Tunai</p>
             <p className="font-mono text-xl">−{formatRupiah(-summary.rounding)}</p>
           </div>
+        )}
+        {summary.refunded > 0 && (
+          <>
+            <div>
+              <p className="small text-ink-muted">Dikembalikan (Void)</p>
+              <p className="font-mono text-xl">−{formatRupiah(summary.refunded)}</p>
+            </div>
+            <div>
+              <p className="small text-ink-muted">Bersih</p>
+              <p className="font-mono text-xl font-semibold">{formatRupiah(summary.net)}</p>
+            </div>
+          </>
         )}
       </div>
       {summary.byMethod.length > 0 && (

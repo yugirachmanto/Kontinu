@@ -3,9 +3,10 @@
 import { formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
 import { failedEntries, pendingEntries, type Entry, type SaleMeta } from '@/lib/outbox'
+import { isVoidMeta, voidReasonName } from '@/lib/void'
 import { Sheet } from './sheet'
 
-const kindName: Record<Entry['kind'], string> = { open_shift: 'Buka Shift', sale: 'Penjualan', close_shift: 'Tutup Shift' }
+const kindName: Record<Entry['kind'], string> = { open_shift: 'Buka Shift', sale: 'Penjualan', void: 'Void', close_shift: 'Tutup Shift' }
 
 /** Penanda di kepala layar: Online, Offline dengan jumlah menunggu, atau Perlu Tindakan. */
 export function StatusChip({
@@ -43,6 +44,11 @@ function describe(entry: Entry, timezone: string) {
   if (entry.kind === 'sale' && entry.meta) {
     const m = entry.meta as SaleMeta
     return `${m.bill_number} · ${formatTime(m.ordered_at, timezone)} · ${m.label} · ${formatRupiah(m.total)}`
+  }
+  if (entry.kind === 'void' && isVoidMeta(entry.meta)) {
+    const m = entry.meta
+    const what = m.kind === 'full' ? 'Struk utuh' : 'Sebagian'
+    return `${m.bill_number} · ${formatTime(m.voided_at, timezone)} · ${what} · ${voidReasonName[m.reason]} · Kembali ${formatRupiah(m.refund)} ${m.method}`
   }
   return formatTime(entry.created_at, timezone)
 }

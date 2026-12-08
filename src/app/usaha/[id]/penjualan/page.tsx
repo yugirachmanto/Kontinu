@@ -5,9 +5,23 @@ import { Drawer } from '@/components/overlay'
 import { Select } from '@/components/select'
 import { deviceNumber, formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
-import { billSelect, hasCompliment, hasDiscount, orderLabel, paymentLabel, received, summarize, toSaleBill } from '@/lib/sales-history'
+import {
+  billSelect,
+  hasCompliment,
+  hasDiscount,
+  orderLabel,
+  paymentLabel,
+  received,
+  refundedOf,
+  sourceFromBill,
+  summarize,
+  toSaleBill,
+  voidStatusName,
+} from '@/lib/sales-history'
 import { formatBusinessDate } from '@/lib/shifts'
 import { requireUser } from '@/lib/supabase/server'
+import { remaining } from '@/lib/void'
+import { VoidForm } from './void-form'
 
 const isUuid = (v: string | undefined): v is string => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
 
@@ -17,7 +31,7 @@ export default async function SalesPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ outlet?: string; hari?: string; shift?: string; struk?: string }>
+  searchParams: Promise<{ outlet?: string; hari?: string; shift?: string; struk?: string; void?: string }>
 }) {
   const { id } = await params
   const search = await searchParams
@@ -71,9 +85,11 @@ export default async function SalesPage({
   const shiftId = isUuid(search.shift) ? search.shift : null
   let billQuery = supabase.from('bills').select(billSelect).eq('business_day_id', day.id).order('paid_at', { ascending: false }).limit(1000)
   if (shiftId) billQuery = billQuery.eq('orders.shift_id', shiftId)
-  const [shifts, bills] = await Promise.all([
+  const [shifts, bills, canVoid, cash] = await Promise.all([
     supabase.from('shifts').select('id, number, closed_at, devices(number)').eq('business_day_id', day.id).order('number'),
     billQuery,
+    supabase.rpc('can_i', { target_business: id, target_permission: 'void_sale' }),
+    supabase.from('payment_methods').select('id, name, kind').eq('business_id', id).eq('kind', 'cash').limit(1).maybeSingle(),
   ])
   if (shifts.error || bills.error) throw new Error('Data tidak bisa dimuat')
 
@@ -92,6 +108,9 @@ export default async function SalesPage({
   }
   const listHref = query({})
   const open = isUuid(search.struk) ? all.find(b => b.id === search.struk) : undefined
+  const openSrc = open ? sourceFromBill(open) : null
+  const voidable = !!openSrc && openSrc.lines.some(l => remaining(l) > 0)
+  const billHref = open ? query({ struk: open.id }) : listHref
 
   return (
     <div className="space-y-6">
@@ -166,11 +185,12 @@ export default async function SalesPage({
                   <Link href={query({ struk: bill.id })} scroll={false} className="font-mono font-semibold hover:underline">
                     {bill.number}
                   </Link>
-                  {(bill.offline || bill.price_mismatch || bill.approval_issue || hasDiscount(bill) || hasCompliment(bill)) && (
+                  {(bill.offline || bill.price_mismatch || bill.approval_issue || bill.void_status !== 'none' || hasDiscount(bill) || hasCompliment(bill)) && (
                     <span className="mt-1 flex flex-wrap gap-1">
                       {bill.offline && <span className="tag">Offline</span>}
                       {bill.price_mismatch && <span className="tag border-error text-error">Selisih Harga</span>}
                       {bill.approval_issue && <span className="tag border-error text-error">Persetujuan Perlu Dicek</span>}
+                      {bill.void_status !== 'none' && <span className="tag tag-warn">{voidStatusName[bill.void_status]}</span>}
                       {hasDiscount(bill) && <span className="tag">Diskon</span>}
                       {hasCompliment(bill) && <span className="tag">Compliment</span>}
                     </span>
@@ -180,7 +200,10 @@ export default async function SalesPage({
                 <td>{shiftNumber.get(bill.shift_id) ?? '—'}</td>
                 <td>{orderLabel(bill)}</td>
                 <td>{paymentLabel(bill)}</td>
-                <td className="text-right font-mono">{formatRupiah(received(bill))}</td>
+                <td className="text-right font-mono">
+                  {formatRupiah(received(bill) - refundedOf(bill))}
+                  {refundedOf(bill) > 0 && <span className="small block text-ink-muted line-through">{formatRupiah(received(bill))}</span>}
+                </td>
               </tr>
             ))}
             {all.length === 0 && (
@@ -195,8 +218,36 @@ export default async function SalesPage({
       </div>
 
       {open && (
-        <Drawer title={`Struk ${open.number}`} closeHref={listHref}>
-          <BillDetail bill={open} timezone={tz} />
+        <Drawer title={search.void === '1' && voidable ? `Void Struk ${open.number}` : `Struk ${open.number}`} closeHref={listHref}>
+          {search.void === '1' && voidable && openSrc && canVoid.data === true && !day.closed_at ? (
+            <VoidForm
+              business={id}
+              src={openSrc}
+              cash={cash.data ? { method_id: cash.data.id as string, name: cash.data.name as string, kind: 'cash' } : null}
+              back={billHref}
+            />
+          ) : (
+            <div className="space-y-6">
+              <BillDetail bill={open} timezone={tz} />
+              {voidable && (
+                <div className="space-y-2 border-t border-line pt-6">
+                  <h3 className="font-semibold">Void</h3>
+                  {day.closed_at ? (
+                    <p className="small text-ink-muted">Hari bisnis ini sudah ditutup. Void tidak bisa lagi.</p>
+                  ) : canVoid.data !== true ? (
+                    <p className="small text-ink-muted">Void perlu izin Void Penjualan. Izin ini diberikan pemilik usaha di halaman Izin.</p>
+                  ) : (
+                    <>
+                      <p className="small text-ink-muted">Batalkan semua atau sebagian item struk ini dan catat uang yang dikembalikan.</p>
+                      <Link href={query({ struk: open.id, void: '1' })} replace scroll={false} className="btn btn-danger">
+                        Void Struk Ini
+                      </Link>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </Drawer>
       )}
     </div>

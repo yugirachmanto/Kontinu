@@ -8,8 +8,11 @@ import {
   orderLabel,
   paymentLabel,
   received,
+  refundedOf,
+  sourceFromBill,
   summarize,
   toSaleBill,
+  voidApprovalLabel,
 } from '../../src/lib/sales-history'
 
 const raw = (over: Record<string, unknown> = {}, order: Record<string, unknown> = {}) => ({
@@ -105,12 +108,46 @@ describe('riwayat penjualan', () => {
       total: 71700,
       rounding: -200,
       received: 71500,
+      refunded: 0,
+      net: 71500,
       byMethod: [
         { name: 'Tunai', kind: 'cash', amount: 61200 },
         { name: 'QRIS', kind: 'qris', amount: 10300 },
       ],
     })
     expect(summarize([])).toMatchObject({ count: 0, received: 0, byMethod: [] })
+  })
+
+  it('void: sisa item, pengembalian, ringkasan bersih, dan bahan void berikutnya', () => {
+    const bill = toSaleBill(raw({
+      order_id: 'o1',
+      void_status: 'partial',
+      payments: [{ method_id: 'm-cash', kind: 'cash', method_name: 'Tunai', amount: 41000, tendered: 50000, change: 9000 }],
+      voids: [{
+        id: 'v1', kind: 'partial', reason: 'wrong_input', note: null, source: 'device', approval: 'pin', approved_by_name: 'Rina',
+        approval_valid: true, voided_at: '2026-12-07T05:10:00Z', offline: false, after_settlement: false,
+        before_total: 41000, after_total: 26000, refund: 15000, refund_rounding: 0,
+        refunds: [{ method_id: 'm-cash', kind: 'cash', method_name: 'Tunai', amount: 15000, shift_id: 's1' }],
+        void_lines: [{ order_item_id: 'i2', qty: 1, amount: 15000 }],
+      }],
+    }, {
+      cash_rounding_step: 100,
+      order_items: [
+        { id: 'i1', line_no: 1, name: 'Es Teh', qty: 2, voided_qty: 0, unit_price: 10000, modifiers_price: 3000, line_total: 26000, discount: 0, compliment: false, note: null, order_item_modifiers: [] },
+        { id: 'i2', line_no: 2, name: 'Kopi', qty: 1, voided_qty: 1, unit_price: 15000, modifiers_price: 0, line_total: 15000, discount: 0, compliment: false, note: null, order_item_modifiers: [] },
+      ],
+    }))
+    expect(bill.void_status).toBe('partial')
+    expect(refundedOf(bill)).toBe(15000)
+    expect(voidApprovalLabel(bill.voids[0]!)).toBe('PIN Rina')
+    expect(summarize([bill])).toMatchObject({ received: 41000, refunded: 15000, net: 26000, byMethod: [{ name: 'Tunai', amount: 26000 }] })
+    const src = sourceFromBill(bill)
+    expect(src.ref).toEqual({ bill_id: 'b1' })
+    expect(src.lines.map(l => [l.key, l.unit, l.voided])).toEqual([['#1', 13000, 0], ['#2', 15000, 1]])
+    expect(src.refunded).toEqual([{ method_id: 'm-cash', amount: 15000 }])
+    expect(src.cash_rounding_step).toBe(100)
+    // Data lama tanpa kolom void.
+    expect(toSaleBill(raw())).toMatchObject({ void_status: 'none', voids: [] })
   })
 
   it('tarif basis poin', () => {

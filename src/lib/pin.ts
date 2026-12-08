@@ -1,7 +1,11 @@
 /**
  * PIN persetujuan 6 angka. Hash PBKDF2-SHA256 dihitung di server aplikasi saat PIN diatur,
- * dan di tablet saat PIN diperiksa (juga tanpa internet). Hanya Web Crypto; jalan di Node dan browser.
+ * dan di tablet saat PIN diperiksa (juga tanpa internet). Web Crypto bila ada; di halaman yang
+ * tidak aman (kasir dibuka lewat http://192.168.x.x) crypto.subtle tidak tersedia, jadi dihitung
+ * dengan @noble/hashes. Hasilnya sama persis.
  */
+import { pbkdf2Async } from '@noble/hashes/pbkdf2.js'
+import { sha256 } from '@noble/hashes/sha2.js'
 
 export const pinIterations = 150_000
 export const pinLength = 6
@@ -37,9 +41,15 @@ const fromHex = (value: string) => new Uint8Array(value.match(/../g)!.map(h => p
 export const newSalt = () => hex(crypto.getRandomValues(new Uint8Array(16)))
 
 export async function hashPin(pin: string, salt: string, iterations = pinIterations): Promise<string> {
+  if (!globalThis.crypto?.subtle) return hashPinPortable(pin, salt, iterations)
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits'])
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: fromHex(salt), iterations }, key, 256)
   return hex(bits)
+}
+
+/** Tanpa Web Crypto: lebih lambat, tetapi tidak membekukan layar (dikerjakan bertahap). */
+export async function hashPinPortable(pin: string, salt: string, iterations = pinIterations): Promise<string> {
+  return hex(await pbkdf2Async(sha256, new TextEncoder().encode(pin), fromHex(salt), { c: iterations, dkLen: 32 }))
 }
 
 /** Bandingkan tanpa berhenti di karakter pertama yang beda. */
