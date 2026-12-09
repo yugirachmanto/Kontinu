@@ -18,13 +18,21 @@ interface Props {
   defaultValue?: string
   /** Keterangan di bawah kolom. */
   help?: string
+  /** Dipanggil saat pilihan berganti (di luar form, misalnya pilihan outlet di header). */
+  onChange?: (value: string) => void
+  /** Label hanya untuk pembaca layar. */
+  hideLabel?: boolean
+  /** Kelas tambahan untuk tombol, misalnya ukuran ringkas di header. */
+  buttonClassName?: string
+  /** Lebar daftar pilihan bila lebih lebar dari tombol. */
+  listClassName?: string
 }
 
 /**
  * Pengganti <select> bawaan agar tampil sama di semua browser.
  * Pola listbox WAI-ARIA: Enter/Spasi/↓ membuka, ↑↓ Home End memilih, huruf melompat, Esc menutup.
  */
-export function Select({ label, name, options, defaultValue, help }: Props) {
+export function Select({ label, name, options, defaultValue, help, onChange, hideLabel, buttonClassName, listClassName }: Props) {
   const id = useId()
   const listId = `${id}-list`
   const labelId = `${id}-label`
@@ -60,14 +68,20 @@ export function Select({ label, name, options, defaultValue, help }: Props) {
 
   function choose(index: number) {
     const option = options[index]
-    if (option) setValue(option.value)
+    if (option) {
+      setValue(option.value)
+      if (option.value !== value) onChange?.(option.value)
+    }
     setOpen(false)
     button.current?.focus()
   }
 
   function jumpTo(key: string) {
     const now = Date.now()
-    typed.current = { text: (now - typed.current.at < 600 ? typed.current.text : '') + key.toLowerCase(), at: now }
+    typed.current = {
+      text: (now - typed.current.at < 600 ? typed.current.text : '') + key.toLowerCase(),
+      at: now,
+    }
     const found = options.findIndex(o => o.label.toLowerCase().startsWith(typed.current.text))
     if (found >= 0) setActive(found)
   }
@@ -107,14 +121,14 @@ export function Select({ label, name, options, defaultValue, help }: Props) {
 
   return (
     <div ref={root} className="relative">
-      <span id={labelId} className="block">
+      <span id={labelId} className={hideLabel ? 'sr-only' : 'block'}>
         {label}
       </span>
       <input type="hidden" name={name} value={value} />
       <button
         ref={button}
         type="button"
-        className="field flex items-center gap-2 text-left hover:border-ink-muted"
+        className={`field flex items-center gap-2 text-left hover:border-ink-muted ${buttonClassName ?? ''}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
@@ -138,7 +152,7 @@ export function Select({ label, name, options, defaultValue, help }: Props) {
           aria-labelledby={labelId}
           aria-activedescendant={`${id}-opt-${active}`}
           onKeyDown={onListKey}
-          className="absolute right-0 left-0 z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface-200 p-1 shadow-[0_8px_24px_rgb(16_26_20/0.12)] outline-none"
+          className={`absolute left-0 z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface-200 p-1 shadow-[0_8px_24px_rgb(16_26_20/0.12)] outline-none ${listClassName ?? 'right-0'}`}
         >
           {options.map((option, index) => {
             const isSelected = option.value === value

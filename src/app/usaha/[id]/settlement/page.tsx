@@ -18,13 +18,18 @@ import {
   type SettlementPreview,
 } from '@/lib/settlement'
 import { formatBusinessDate } from '@/lib/shifts'
+import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
 import { voidReasonName } from '@/lib/void'
 import { reopenDay, settleDay } from './actions'
 
 const isUuid = (v: string | undefined): v is string => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
 
-const stateTag = { open: 'tag tag-warn', settled: 'tag tag-ok', reopened: 'tag tag-warn' } as const
+const stateTag = {
+  open: 'tag tag-warn',
+  settled: 'tag tag-ok',
+  reopened: 'tag tag-warn',
+} as const
 
 /**
  * Settlement: periksa daftar syarat dan ringkasan satu hari bisnis, lalu kunci harinya.
@@ -40,6 +45,7 @@ export default async function SettlementPage({
   const { id } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  const chosen = await chosenOutlet(id)
   const base = `/usaha/${id}/settlement`
   const heading = (
     <div>
@@ -59,17 +65,23 @@ export default async function SettlementPage({
   )
 
   const [canSettle, canReopen, outlets] = await Promise.all([
-    supabase.rpc('can_i', { target_business: id, target_permission: 'close_day' }),
-    supabase.rpc('can_i', { target_business: id, target_permission: 'reopen_day' }),
+    supabase.rpc('can_i', {
+      target_business: id,
+      target_permission: 'close_day',
+    }),
+    supabase.rpc('can_i', {
+      target_business: id,
+      target_permission: 'reopen_day',
+    }),
     supabase.from('outlets').select('id, code, name, active, timezone').eq('business_id', id).order('active', { ascending: false }).order('code'),
   ])
   if (outlets.error) throw new Error('Data tidak bisa dimuat')
   if (canSettle.data !== true) return note('Anda tidak punya izin Settlement. Izin ini diberikan pemilik usaha di halaman Izin.')
-  const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], search.outlet)
+  const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], chosen)
   if (!outlet) return note('Anda belum punya akses ke outlet mana pun.')
   const outletId = outlet.id
   const tz = outlet.timezone
-  const picker = <OutletPicker outlets={outlets.data as PickerOutlet[]} current={outletId} base={base} />
+  const picker = <OutletPicker outlets={outlets.data as PickerOutlet[]} current={outletId} all={chosen === null} />
 
   const days = await supabase
     .from('business_days')
@@ -272,7 +284,12 @@ export default async function SettlementPage({
           <Table title="Per Jenis Pesanan" head={['Jenis', 'Struk', 'Total']} empty="Belum ada struk.">
             {sum.by_order_type.map(t => (
               <tr key={`${t.order_type}-${t.channel_id ?? ''}`}>
-                <td>{orderLabel({ order_type: t.order_type, channel_name: t.channel_name })}</td>
+                <td>
+                  {orderLabel({
+                    order_type: t.order_type,
+                    channel_name: t.channel_name,
+                  })}
+                </td>
                 <td className="text-right font-mono">{t.receipts}</td>
                 <td className="text-right font-mono">{formatRupiah(t.total)}</td>
               </tr>

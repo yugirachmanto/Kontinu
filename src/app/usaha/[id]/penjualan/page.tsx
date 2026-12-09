@@ -20,6 +20,7 @@ import {
 } from '@/lib/sales-history'
 import { canVoidOn, dayState, dayStateName } from '@/lib/settlement'
 import { formatBusinessDate } from '@/lib/shifts'
+import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
 import { remaining } from '@/lib/void'
 import { VoidForm } from './void-form'
@@ -32,11 +33,18 @@ export default async function SalesPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ outlet?: string; hari?: string; shift?: string; struk?: string; void?: string }>
+  searchParams: Promise<{
+    outlet?: string
+    hari?: string
+    shift?: string
+    struk?: string
+    void?: string
+  }>
 }) {
   const { id } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  const chosen = await chosenOutlet(id)
   const base = `/usaha/${id}/penjualan`
   const heading = (
     <div>
@@ -52,15 +60,18 @@ export default async function SalesPage({
   )
 
   const [canView, outlets] = await Promise.all([
-    supabase.rpc('can_i', { target_business: id, target_permission: 'view_sales' }),
+    supabase.rpc('can_i', {
+      target_business: id,
+      target_permission: 'view_sales',
+    }),
     supabase.from('outlets').select('id, code, name, active, timezone').eq('business_id', id).order('active', { ascending: false }).order('code'),
   ])
   if (outlets.error) throw new Error('Data tidak bisa dimuat')
   if (canView.data !== true) return note('Anda tidak punya izin Lihat Penjualan. Izin ini diberikan pemilik usaha di halaman Izin.')
-  const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], search.outlet)
+  const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], chosen)
   if (!outlet) return note('Anda belum punya akses ke outlet mana pun.')
   const outletId = outlet.id
-  const picker = <OutletPicker outlets={outlets.data as PickerOutlet[]} current={outletId} base={base} />
+  const picker = <OutletPicker outlets={outlets.data as PickerOutlet[]} current={outletId} all={chosen === null} />
 
   const days = await supabase
     .from('business_days')
@@ -89,7 +100,10 @@ export default async function SalesPage({
   const [shifts, bills, canVoid, cash] = await Promise.all([
     supabase.from('shifts').select('id, number, closed_at, devices(number)').eq('business_day_id', day.id).order('number'),
     billQuery,
-    supabase.rpc('can_i', { target_business: id, target_permission: 'void_sale' }),
+    supabase.rpc('can_i', {
+      target_business: id,
+      target_permission: 'void_sale',
+    }),
     supabase.from('payment_methods').select('id, name, kind').eq('business_id', id).eq('kind', 'cash').limit(1).maybeSingle(),
   ])
   if (shifts.error || bills.error) throw new Error('Data tidak bisa dimuat')
@@ -224,7 +238,15 @@ export default async function SalesPage({
             <VoidForm
               business={id}
               src={openSrc}
-              cash={cash.data ? { method_id: cash.data.id as string, name: cash.data.name as string, kind: 'cash' } : null}
+              cash={
+                cash.data
+                  ? {
+                      method_id: cash.data.id as string,
+                      name: cash.data.name as string,
+                      kind: 'cash',
+                    }
+                  : null
+              }
               back={billHref}
             />
           ) : (

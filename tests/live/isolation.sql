@@ -315,6 +315,14 @@ begin
     format('select count(*) from (select public.seating_board(%L) as r) s where r is not null', a1), 'deny:tidak punya izin');
   perform pg_temp.check('pemilik B pindah atau gabung meja dengan token palsu: ditolak', owner_b,
     'select count(*) from (select public.change_table_order(''palsu'', ''{}''::jsonb) as r) s where r is not null', 'deny:belum terpasang');
+  perform pg_temp.check('pemilik B membaca Ringkasan usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.sales_dashboard(%L, null, current_date, current_date) as r) s where r is not null', a), 'deny:tidak punya izin');
+  perform pg_temp.check('pemilik B membaca Ringkasan outlet usaha A lewat usahanya: ditolak', owner_b,
+    format('select count(*) from (select public.sales_dashboard(%L, %L, current_date, current_date) as r) s where r is not null', b, a1), 'deny:tidak punya akses');
+  perform pg_temp.check('pelayan membaca Ringkasan: ditolak', waiter_a,
+    format('select count(*) from (select public.sales_dashboard(%L, null, current_date, current_date) as r) s where r is not null', a), 'deny:tidak punya izin');
+  perform pg_temp.check('kasir membaca Ringkasan outletnya', cashier_a,
+    format('select count(*) from (select public.sales_dashboard(%L, null, current_date, current_date) as r) s where (r->>''outlets'')::int = 1', a), 'count=1');
   perform pg_temp.check('kasir hanya melihat outletnya', cashier_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=1');
   perform pg_temp.check('pemilik melihat semua outlet', owner_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=2');
   perform pg_temp.check('kasir tidak bisa mengubah harga', cashier_a,

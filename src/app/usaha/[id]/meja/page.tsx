@@ -1,4 +1,5 @@
 import { OutletPicker, pickOutlet, type PickerOutlet } from '@/components/outlet-picker'
+import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
 import type { DiningTable, TableArea } from '@/lib/table-order'
 import { SeatingView } from './seating-view'
@@ -14,13 +15,17 @@ export default async function SeatingPage({
   const { id } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  const chosen = await chosenOutlet(id)
   const [outlets, can] = await Promise.all([
     supabase.from('outlets').select('id, code, name, active, timezone').eq('business_id', id).eq('active', true).order('code'),
-    supabase.rpc('can_i', { target_business: id, target_permission: 'manage_seating' }),
+    supabase.rpc('can_i', {
+      target_business: id,
+      target_permission: 'manage_seating',
+    }),
   ])
   if (outlets.error) throw new Error('Data tidak bisa dimuat')
   const heading = <h1 className="title">Meja</h1>
-  const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], search.outlet)
+  const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], chosen)
   if (can.data !== true || !outlet) {
     return (
       <div className="space-y-4">
@@ -40,7 +45,7 @@ export default async function SeatingPage({
   return (
     <div className="max-w-xl space-y-4">
       {heading}
-      <OutletPicker outlets={outlets.data as PickerOutlet[]} current={outlet.id} base={`/usaha/${id}/meja`} />
+      <OutletPicker outlets={outlets.data as PickerOutlet[]} current={outlet.id} all={chosen === null} />
       <SeatingView key={outlet.id} outletId={outlet.id} timezone={outlet.timezone} areas={areas.data as TableArea[]} tables={sorted} />
     </div>
   )

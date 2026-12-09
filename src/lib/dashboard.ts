@@ -1,0 +1,98 @@
+/** Ringkasan back office: periode, perbandingan, dan bentuk data dari sales_dashboard. */
+
+export interface DashboardTotals {
+  receipts: number
+  gross: number
+  discount: number
+  net: number
+  service: number
+  tax: number
+  total: number
+  compliment: number
+  voids: number
+  refund: number
+}
+
+export interface DashboardData {
+  from: string
+  to: string
+  outlets: number
+  current: DashboardTotals
+  previous: DashboardTotals
+  by_day: { date: string; net: number; receipts: number }[]
+  by_hour: { hour: number; net: number; receipts: number }[]
+}
+
+export const periods = ['hari-ini', 'kemarin', '7-hari', '30-hari', 'bulan-ini'] as const
+export type Period = (typeof periods)[number] | 'rentang'
+
+export const periodName: Record<Period, string> = {
+  'hari-ini': 'Hari Ini',
+  kemarin: 'Kemarin',
+  '7-hari': '7 Hari',
+  '30-hari': '30 Hari',
+  'bulan-ini': 'Bulan Ini',
+  rentang: 'Rentang',
+}
+
+const isDate = (v: string | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
+
+/** Tanggal (YYYY-MM-DD) hari ini di zona waktu outlet. */
+export function todayIn(timezone: string, now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+}
+
+export function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+export const dayCount = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1
+
+/**
+ * Rentang dari pilihan di URL. Rentang bebas yang tidak sah, terbalik, atau lebih dari satu tahun
+ * kembali ke Hari Ini.
+ */
+export function resolvePeriod(wanted: string | undefined, today: string, from?: string, to?: string): { period: Period; from: string; to: string } {
+  if (wanted === 'rentang' && isDate(from) && isDate(to) && from <= to && to <= today && dayCount(from, to) <= 366) {
+    return { period: 'rentang', from, to }
+  }
+  switch (wanted) {
+    case 'kemarin':
+      return {
+        period: 'kemarin',
+        from: addDays(today, -1),
+        to: addDays(today, -1),
+      }
+    case '7-hari':
+      return { period: '7-hari', from: addDays(today, -6), to: today }
+    case '30-hari':
+      return { period: '30-hari', from: addDays(today, -29), to: today }
+    case 'bulan-ini':
+      return { period: 'bulan-ini', from: `${today.slice(0, 8)}01`, to: today }
+    default:
+      return { period: 'hari-ini', from: today, to: today }
+  }
+}
+
+/** Perubahan dibanding periode sebelumnya, dalam persen; null bila periode sebelumnya nol. */
+export function change(current: number, previous: number): number | null {
+  if (previous === 0) return null
+  return ((current - previous) / Math.abs(previous)) * 100
+}
+
+export const average = (net: number, receipts: number) => (receipts > 0 ? Math.round(net / receipts) : 0)
+
+const shortDate = new Intl.DateTimeFormat('id-ID', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+})
+export const formatShortDate = (date: string) => shortDate.format(new Date(`${date}T00:00:00Z`))
+export const formatHour = (hour: number) => `${String(hour).padStart(2, '0')}.00`

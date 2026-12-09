@@ -77,12 +77,14 @@ interface Props {
   email: string
   groups: NavGroup[]
   signOut: () => Promise<void>
+  /** Isi di ujung kanan header, misalnya pilihan outlet. */
+  headerEnd?: ReactNode
   children: ReactNode
 }
 
 const COLLAPSED_KEY = 'kontinu.sidebar.collapsed'
 
-export function AppShell({ businessName, email, groups, signOut, children }: Props) {
+export function AppShell({ businessName, email, groups, signOut, headerEnd, children }: Props) {
   const path = usePathname()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -215,10 +217,11 @@ export function AppShell({ businessName, email, groups, signOut, children }: Pro
             <ChevronLeft className={`size-5 transition-transform ${collapsed ? 'rotate-180' : ''}`} />
           </button>
           <div className="mx-2 hidden h-4 w-px bg-line md:block" aria-hidden="true" />
-          <p className="truncate text-sm font-medium text-ink-muted">
+          <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink-muted">
             {businessName}
             {current && <span className="text-ink"> / {current.label}</span>}
           </p>
+          {headerEnd && <div className="shrink-0">{headerEnd}</div>}
         </header>
         {/* Panel konten bersudut tumpul di atas latar putih, isinya memakai seluruh lebar. */}
         <main className="min-w-0 flex-1 bg-surface-100 p-4 md:mr-3 md:mb-3 md:rounded-xl md:border md:border-line md:p-6">

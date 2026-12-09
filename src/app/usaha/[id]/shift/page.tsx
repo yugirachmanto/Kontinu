@@ -4,6 +4,7 @@ import { deviceNumber, formatDateTime, formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
 import { cashDifference, formatBusinessDate, type ShiftRow } from '@/lib/shifts'
 import { requireAnyPermission } from '@/lib/supabase/access'
+import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
 
 /** Shift: hari bisnis yang sedang terbuka dan riwayat shift per outlet. Shift dibuka dan ditutup dari perangkat kasir. */
@@ -17,6 +18,7 @@ export default async function ShiftPage({
   const { id } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  const chosen = await chosenOutlet(id)
   await requireAnyPermission(supabase, id, ['run_shift', 'close_day'])
   const outlets = await supabase
     .from('outlets')
@@ -25,7 +27,7 @@ export default async function ShiftPage({
     .order('active', { ascending: false })
     .order('code')
   if (outlets.error) throw new Error('Data tidak bisa dimuat')
-  const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], search.outlet)
+  const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], chosen)
   const heading = (
     <div>
       <h1 className="title">Shift</h1>
@@ -55,7 +57,10 @@ export default async function ShiftPage({
       .order('opened_at', { ascending: false })
       .limit(50),
     supabase.from('devices').select('id, number').eq('outlet_id', outletId),
-    supabase.rpc('can_i', { target_business: id, target_permission: 'close_day' }),
+    supabase.rpc('can_i', {
+      target_business: id,
+      target_permission: 'close_day',
+    }),
   ])
   if (days.error || shifts.error || devices.error) throw new Error('Data tidak bisa dimuat')
 
@@ -75,7 +80,7 @@ export default async function ShiftPage({
   return (
     <div className="space-y-6">
       {heading}
-      <OutletPicker outlets={outlets.data as PickerOutlet[]} current={outletId} base={`/usaha/${id}/shift`} />
+      <OutletPicker outlets={outlets.data as PickerOutlet[]} current={outletId} all={chosen === null} />
       <section className="card max-w-3xl space-y-3">
         <h2 className="heading">Hari Bisnis</h2>
         {openDay ? (

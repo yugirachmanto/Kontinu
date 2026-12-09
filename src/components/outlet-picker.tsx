@@ -1,5 +1,3 @@
-import Link from 'next/link'
-
 export interface PickerOutlet {
   id: string
   code: string
@@ -7,29 +5,20 @@ export interface PickerOutlet {
   active: boolean
 }
 
-/** Outlet dari ?outlet=…, atau outlet pertama yang boleh diakses. */
-export const pickOutlet = <T extends PickerOutlet>(outlets: readonly T[], wanted: string | undefined): T | undefined =>
+/** Outlet pilihan header (id), atau outlet pertama yang boleh diakses bila Semua Outlet / tidak sah. */
+export const pickOutlet = <T extends PickerOutlet>(outlets: readonly T[], wanted: string | null | undefined): T | undefined =>
   outlets.find(o => o.id === wanted) ?? outlets[0]
 
-/** Pilihan outlet untuk halaman harian (Penjualan, Shift). Disembunyikan bila hanya ada satu outlet. */
-export function OutletPicker({ outlets, current, base }: { outlets: readonly PickerOutlet[]; current: string; base: string }) {
-  if (outlets.length < 2) return null
+/**
+ * Untuk halaman yang hanya bisa satu outlet (Penjualan, Shift, Settlement, Meja): bila di header
+ * terpilih Semua Outlet, beri tahu outlet mana yang sedang ditampilkan. Outlet dipilih di header.
+ */
+export function OutletPicker({ outlets, current, all }: { outlets: readonly PickerOutlet[]; current: string; all: boolean }) {
+  const shown = outlets.find(o => o.id === current)
+  if (!all || outlets.length < 2 || !shown) return null
   return (
-    <nav aria-label="Pilih outlet" className="flex flex-wrap items-center gap-2">
-      <span className="small text-ink-muted">Outlet:</span>
-      {outlets.map(o => (
-        <Link
-          key={o.id}
-          href={`${base}?outlet=${o.id}`}
-          scroll={false}
-          aria-current={o.id === current ? 'true' : undefined}
-          title={o.name}
-          className={`tag ${o.id === current ? 'tag-ok' : 'hover:border-ink-muted'}`}
-        >
-          <span className="font-mono">{o.code}</span> {o.name}
-          {!o.active && ' · Nonaktif'}
-        </Link>
-      ))}
-    </nav>
+    <p className="small text-ink-muted">
+      Halaman ini per outlet. Menampilkan <span className="font-mono">{shown.code}</span> {shown.name}; pilih outlet lain di bagian atas.
+    </p>
   )
 }

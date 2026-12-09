@@ -1,0 +1,142 @@
+import { randomUUID } from 'node:crypto'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createDatabase, id } from './harness'
+
+let db: Awaited<ReturnType<typeof createDatabase>>['db']
+let as: Awaited<ReturnType<typeof createDatabase>>['as']
+
+const users = { admin: id(1), owner: id(2), manager: id(3), cashier: id(4), waiter: id(5), otherOwner: id(6) }
+let business: string
+let outlet: string
+let token: string
+let shiftId: string
+let kopi: string
+let teh: string
+let officer: string
+let cash: string
+let qris: string
+let seq = 0
+
+const rows = async (user: string | null, sql: string) => (await as(user, sql)).rows
+const one = async (user: string | null, sql: string) => (await rows(user, sql))[0]!
+const q = (value: unknown) => `'${JSON.stringify(value).replace(/'/g, "''")}'::jsonb`
+const pin = (approver: string) => ({ by: 'pin', approver_id: approver })
+
+async function sell(sale: Record<string, unknown>) {
+  const body = { id: randomUUID(), order_type: 'dine_in', ordered_at: new Date().toISOString(), receipt_seq: ++seq, cashier_id: users.cashier, ...sale }
+  await one(users.cashier, `select record_sale('${token}', ${q(body)}) as r`)
+  return (await db.query<{ id: string }>(`select id from bills where order_id = '${body.id}'`)).rows[0]!.id
+}
+
+
+beforeAll(async () => {
+  ;({ db, as } = await createDatabase())
+  await db.exec(`
+    insert into auth.users (id, email, email_confirmed_at) values
+      ('${users.admin}', 'admin@uji.test', now()),
+      ('${users.owner}', 'pemilik@uji.test', now()),
+      ('${users.manager}', 'manager@uji.test', now()),
+      ('${users.cashier}', 'kasir@uji.test', now()),
+      ('${users.waiter}', 'pelayan@uji.test', now()),
+      ('${users.otherOwner}', 'lain@uji.test', now());
+    insert into app.platform_admins values ('${users.admin}');
+  `)
+  business = (await one(users.admin, `select create_business('Usaha Uji', 'Pusat', 'U1', 'Asia/Jakarta', 'pemilik@uji.test') as id`)).id as string
+  await as(users.owner, `select accept_invitation('${(await one(users.owner, 'select id from my_invitations()')).id}')`)
+  await one(users.admin, `select create_business('Usaha Lain', 'Pusat', 'U2', 'Asia/Jakarta', 'lain@uji.test') as id`)
+  await as(users.otherOwner, `select accept_invitation('${(await one(users.otherOwner, 'select id from my_invitations()')).id}')`)
+  outlet = (await db.query<{ id: string }>(`select id from outlets where business_id = '${business}'`)).rows[0]!.id
+  for (const [user, email, role] of [
+    [users.manager, 'manager@uji.test', 'manager'],
+    [users.cashier, 'kasir@uji.test', 'cashier'],
+    [users.waiter, 'pelayan@uji.test', 'waiter'],
+  ] as const) {
+    await as(users.owner, `select invite_member('${business}', '${email}', '${role}', array['${outlet}']::uuid[])`)
+    await as(user, `select accept_invitation('${(await one(user, 'select id from my_invitations()')).id}')`)
+  }
+
+  const minuman = (await one(users.owner, `insert into menu_categories (business_id, name) values ('${business}', 'Minuman') returning id`)).id
+  kopi = (await one(users.owner, `insert into menu_items (business_id, category_id, name, price) values ('${business}', '${minuman}', 'Kopi', 15000) returning id`)).id as string
+  teh = (await one(users.owner, `insert into menu_items (business_id, category_id, name, price) values ('${business}', '${minuman}', 'Es Teh', 10000) returning id`)).id as string
+  await as(users.manager, `insert into menu_costs (business_id, menu_item_id, cost) values ('${business}', '${teh}', 4000)`)
+  // Pajak 10% di luar harga, pembulatan tunai Rp100.
+  await as(users.owner, `update charge_settings set tax_enabled = true, tax_bps = 1000 where outlet_id = '${outlet}'`)
+  officer = (await one(users.owner, `select id from compliment_types where business_id = '${business}' and name = 'Officer Compliment'`)).id as string
+  cash = (await one(users.owner, `select id from payment_methods where business_id = '${business}' and kind = 'cash'`)).id as string
+  qris = (await one(users.owner, `select id from payment_methods where business_id = '${business}' and kind = 'qris' order by name limit 1`)).id as string
+  await as(users.owner, `insert into outlet_payment_methods (business_id, outlet_id, method_id) values ('${business}', '${outlet}', '${qris}') on conflict do nothing`)
+
+  const device = (await one(users.owner, `select add_device('${outlet}', '') as id`)).id as string
+  const code = (await db.query<{ code: string }>(`select code from device_pair_codes where device_id = '${device}'`)).rows[0]!.code
+  token = ((await one(users.owner, `select claim_device('${code}') as r`)).r as { token: string }).token
+  shiftId = ((await one(users.cashier, `select open_shift('${token}', jsonb_build_object('id', gen_random_uuid(), 'opening_cash', 100000)) as r`)).r as { shift_id: string }).shift_id
+
+  // Kopi 2 = 33.000 (QRIS 20.000 + tunai 13.000).
+  await sell({ items: [{ menu_item_id: kopi, qty: 2 }], payments: [{ method_id: qris, amount: 20000 }, { method_id: cash, tendered: 13000 }], expected_total: 33000 })
+  // Es Teh 11.000 tunai, lalu di-void utuh dari tablet (tunai keluar dari laci).
+  const voided = await sell({ items: [{ menu_item_id: teh, qty: 1 }], payments: [{ method_id: cash, tendered: 11000 }], expected_total: 11000 })
+  await one(users.cashier, `select void_sale('${token}', ${q({
+    id: randomUUID(), bill_id: voided, reason: 'wrong_input', approval: pin(users.manager), voided_by: users.cashier,
+    expected_refund: 11000, refunds: [{ method_id: cash, amount: 11000 }],
+  })}) as r`)
+  // Kopi 16.500 tunai + Es Teh compliment (HPP 4.000).
+  await sell({
+    items: [
+      { menu_item_id: kopi, qty: 1 },
+      { menu_item_id: teh, qty: 1, compliment: { type_id: officer, reason: 'Tamu owner', approval: pin(users.manager) } },
+    ],
+    payments: [{ method_id: cash, tendered: 16500 }],
+    expected_total: 16500,
+  })
+}, 60_000)
+
+afterAll(() => db.close())
+
+type Totals = { receipts: number; gross: number; discount: number; net: number; tax: number; total: number; compliment: number; voids: number; refund: number }
+type Dash = { outlets: number; current: Totals; previous: Totals; by_day: { date: string; net: number; receipts: number }[]; by_hour: { hour: number; net: number }[] }
+
+const today = async () => (await db.query<{ d: string }>(`select business_date::text as d from business_days limit 1`)).rows[0]!.d
+const dash = async (user: string, outletId: string | null, from: string, to: string) =>
+  (await one(user, `select sales_dashboard('${business}', ${outletId ? `'${outletId}'` : 'null'}, '${from}', '${to}') as r`)).r as Dash
+
+describe('ringkasan penjualan', () => {
+  it('angka utama sesudah void, sama dengan Settlement', async () => {
+    const d = await today()
+    const r = await dash(users.owner, null, d, d)
+    // Kopi 2 (30.000 + pajak 3.000) dan Kopi 1 (15.000 + 1.500); Es Teh yang di-void menjadi nol.
+    expect(r.current).toMatchObject({ receipts: 2, gross: 45000, discount: 0, net: 45000, tax: 4500, total: 49500, compliment: 10000, voids: 1, refund: 11000 })
+    expect(r.outlets).toBe(1)
+    expect(r.previous).toMatchObject({ receipts: 0, net: 0 })
+    const settled = (await db.query<{ s: Record<string, number> }>(`select app.day_summary(id) as s from business_days limit 1`)).rows[0]!.s
+    expect(r.current.net).toBe(settled.net)
+    expect(r.current.total).toBe(settled.total)
+  })
+
+  it('per hari mengisi tanggal kosong; per jam 24 baris', async () => {
+    const d = await today()
+    const from = (await db.query<{ d: string }>(`select ('${d}'::date - 2)::text as d`)).rows[0]!.d
+    const r = await dash(users.owner, outlet, from, d)
+    expect(r.by_day.map(x => x.net)).toEqual([0, 0, 45000])
+    expect(r.by_day.at(-1)!.receipts).toBe(2)
+    expect(r.by_day.at(-1)!.date.slice(0, 10)).toBe(d)
+    expect(r.by_hour).toHaveLength(24)
+    expect(r.by_hour.reduce((s, h) => s + h.net, 0)).toBe(45000)
+  })
+
+  it('kasir melihat outletnya; pelayan dan usaha lain ditolak', async () => {
+    const d = await today()
+    expect((await dash(users.cashier, null, d, d)).current.net).toBe(45000)
+    await expect(dash(users.waiter, null, d, d)).rejects.toThrow(/tidak punya izin Lihat Penjualan/)
+    await expect(dash(users.otherOwner, null, d, d)).rejects.toThrow(/tidak punya izin Lihat Penjualan/)
+    await expect(dash(users.otherOwner, outlet, d, d)).rejects.toThrow(/tidak punya izin/)
+  })
+
+  it('rentang tidak valid ditolak', async () => {
+    await expect(dash(users.owner, null, '2026-12-09', '2026-12-01')).rejects.toThrow(/Rentang tanggal tidak valid/)
+    await expect(dash(users.owner, null, '2025-01-01', '2026-12-01')).rejects.toThrow(/paling lama satu tahun/)
+  })
+
+  it('fungsi pembantu tidak bisa dipanggil langsung', async () => {
+    await expect(as(users.owner, `select app.dashboard_totals(array['${outlet}']::uuid[], current_date, current_date)`)).rejects.toThrow(/permission denied/)
+  })
+})
