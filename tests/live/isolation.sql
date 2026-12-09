@@ -313,6 +313,8 @@ begin
     'with x as (update public.seatings set status = ''done'' returning 1) select count(*) from x', 'deny:permission denied');
   perform pg_temp.check('pemilik B membaca papan meja usaha A: ditolak', owner_b,
     format('select count(*) from (select public.seating_board(%L) as r) s where r is not null', a1), 'deny:tidak punya izin');
+  perform pg_temp.check('pemilik B pindah atau gabung meja dengan token palsu: ditolak', owner_b,
+    'select count(*) from (select public.change_table_order(''palsu'', ''{}''::jsonb) as r) s where r is not null', 'deny:belum terpasang');
   perform pg_temp.check('kasir hanya melihat outletnya', cashier_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=1');
   perform pg_temp.check('pemilik melihat semua outlet', owner_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=2');
   perform pg_temp.check('kasir tidak bisa mengubah harga', cashier_a,

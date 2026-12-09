@@ -4,11 +4,11 @@
  * ditandai gagal (Perlu Tindakan) dan bisa dikirim ulang. Fungsi di sini murni; penyimpanannya
  * di offline-db.ts.
  */
-import type { KitchenMeta } from './table-order'
+import type { KitchenMeta, TableChangeMeta } from './table-order'
 import type { VoidMeta } from './void'
 
-/** kitchen: Kirim ke Dapur untuk pesanan meja. */
-export type EntryKind = 'open_shift' | 'sale' | 'void' | 'close_shift' | 'kitchen'
+/** kitchen: Kirim ke Dapur untuk pesanan meja; table: pindah atau gabung meja. */
+export type EntryKind = 'open_shift' | 'sale' | 'void' | 'close_shift' | 'kitchen' | 'table'
 export type EntryStatus = 'pending' | 'sent' | 'failed'
 
 /** Ringkasan penjualan untuk layar kasir dan hitung kas, sebelum server menjawab. */
@@ -40,7 +40,7 @@ export interface Entry {
   kind: EntryKind
   shift_id: string
   payload: Record<string, unknown>
-  meta?: SaleMeta | ShiftMeta | VoidMeta | KitchenMeta
+  meta?: SaleMeta | ShiftMeta | VoidMeta | KitchenMeta | TableChangeMeta
   created_at: string
   status: EntryStatus
   attempts: number

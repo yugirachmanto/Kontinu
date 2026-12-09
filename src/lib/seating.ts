@@ -20,6 +20,8 @@ export interface Seating {
   left_at: string | null
   /** Tagihan meja (bayar di akhir) yang masih terbuka di server. */
   open_table_order_id: string | null
+  /** Meja ini digabung ke meja lain: nama meja utamanya. */
+  linked_table_name?: string | null
   orders: SeatedOrder[]
 }
 
@@ -35,7 +37,7 @@ export interface SeatingBoard {
 
 /**
  * Status satu meja di tablet:
- * - open: pesanan meja terbuka di tablet ini;
+ * - open: pesanan meja terbuka di tablet ini (termasuk meja yang digabung ke pesanan itu);
  * - billed: tagihan meja terbuka di perangkat lain;
  * - occupied: terisi, sudah bayar;
  * - cleaning: Perlu Dibersihkan;
@@ -43,10 +45,16 @@ export interface SeatingBoard {
  */
 export type TableState = 'free' | 'open' | 'billed' | 'occupied' | 'cleaning'
 
-export function tableState(local: LocalTableOrder | undefined, seat: Seating | undefined, localIds: Set<string>): TableState {
+export function tableState(
+  local: LocalTableOrder | undefined,
+  seat: Seating | undefined,
+  localIds: Set<string>,
+  openIds: Set<string> = new Set(),
+): TableState {
   if (local) return 'open'
   if (!seat) return 'free'
   if (seat.status === 'cleaning') return 'cleaning'
+  if (seat.open_table_order_id && openIds.has(seat.open_table_order_id)) return 'open'
   // Tagihan yang sudah dibayar di tablet ini tetapi belum terkirim: anggap sudah bayar.
   if (seat.open_table_order_id && !localIds.has(seat.open_table_order_id)) return 'billed'
   return 'occupied'

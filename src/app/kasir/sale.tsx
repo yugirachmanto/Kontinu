@@ -1,6 +1,6 @@
 'use client'
 
-import { ChefHat, Gift, LayoutGrid, Minus, Pencil, Percent, Plus, Printer, ShoppingBag, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, ChefHat, Gift, LayoutGrid, Minus, Pencil, Percent, Plus, Printer, ShoppingBag, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cashierError } from '@/lib/cashier'
 import type { ChargeRow } from '@/lib/charges'
@@ -31,11 +31,15 @@ import {
   withinLimit,
 } from '@/lib/sale'
 import {
+  billIds,
   chargeRowOf,
   keptOrders,
   kitchenEntries,
   kitchenItems,
   openOrders,
+  pendingMerges,
+  planMerge,
+  planMove,
   rejectedKitchen,
   sentCart,
   sentLines,
@@ -45,6 +49,7 @@ import {
   type KitchenMeta,
   type LocalTableOrder,
   type TableArea,
+  type TableChangeMeta,
 } from '@/lib/table-order'
 import { getValue, setValue } from '@/lib/offline-db'
 import { nextQueue, nextSeq, pendingEntries, type LocalShift, type SaleMeta } from '@/lib/outbox'
@@ -335,6 +340,9 @@ export function SaleScreen({
   const [seatBusy, setSeatBusy] = useState(false)
   const [seatPick, setSeatPick] = useState<{ table: DiningTable; join: boolean } | null>(null)
   const [seatConfirm, setSeatConfirm] = useState<DiningTable | null>(null)
+  // Pindah atau gabung meja: pesanan yang dipindah, dan konfirmasi meja tujuannya.
+  const [relocate, setRelocate] = useState<string | null>(null)
+  const [relocConfirm, setRelocConfirm] = useState<{ table: DiningTable; state: TableState; into?: LocalTableOrder } | null>(null)
 
   const load = useCallback(async () => {
     setLoadError('')
@@ -391,8 +399,10 @@ export function SaleScreen({
   )
 
   const order = activeId ? (orders?.find(o => o.id === activeId && o.status === 'open') ?? null) : null
+  const relocating = relocate ? (orders?.find(o => o.id === relocate && o.status === 'open') ?? null) : null
   const entries = outbox.entries ?? []
-  const sent = useMemo(() => (activeId ? sentCart(sentLines(outbox.entries ?? [], activeId)) : []), [outbox.entries, activeId])
+  const activeIds = useMemo(() => (activeId ? billIds(orders ?? [], activeId) : []), [orders, activeId])
+  const sent = useMemo(() => sentCart(sentLines(outbox.entries ?? [], activeIds)), [outbox.entries, activeIds])
 
   // Item meja yang terkirim berubah (kiriman baru, atau harga dari server): perbarui baris terkunci.
   // Diskon dan compliment pada baris yang tidak berubah tetap dipertahankan.
@@ -439,17 +449,21 @@ export function SaleScreen({
   const seatOn = Boolean(seating.board) && !seating.denied
   const seats = useMemo(() => new Map<string, Seating>((seating.board?.seatings ?? []).map(x => [x.table_id, x])), [seating.board])
   const localIds = useMemo(() => new Set((orders ?? []).map(o => o.id)), [orders])
-  const stateOf = useCallback((t: DiningTable) => tableState(open.get(t.id), seats.get(t.id), localIds), [open, seats, localIds])
+  const openIds = useMemo(() => new Set([...open.values()].map(o => o.id)), [open])
+  const stateOf = useCallback(
+    (t: DiningTable) => tableState(open.get(t.id), seats.get(t.id), localIds, openIds),
+    [open, seats, localIds, openIds],
+  )
   // Total sementara tiap meja terbuka (terkirim dan belum dikirim), untuk daftar meja.
   const tableTotals = useMemo(() => {
     const out = new Map<string, number>()
     if (!data) return out
     for (const o of open.values()) {
-      const lines = [...sentCart(sentLines(outbox.entries ?? [], o.id)), ...o.drafts]
+      const lines = [...sentCart(sentLines(outbox.entries ?? [], billIds(orders ?? [], o.id))), ...o.drafts]
       out.set(o.id, cartTotals(lines, data.items, chargeRowOf(o.charges), true, null)?.total ?? 0)
     }
     return out
-  }, [open, data, outbox.entries])
+  }, [open, orders, data, outbox.entries])
   const count = cart.reduce((sum, l) => sum + l.qty, 0)
 
   // Keranjang berubah: penjualan baru (ID baru), pembayaran diisi ulang.
@@ -549,20 +563,95 @@ export function SaleScreen({
   const online = kind === 'online'
   const adjusted = cart.some(isAdjusted) || orderDiscount !== null
   const drafts = cart.filter(l => !l.locked)
-  const tableKitchen = order ? kitchenEntries(entries, order.id) : []
-  const tableRejected = order ? rejectedKitchen(entries, order.id) : []
+  const tableKitchen = order ? kitchenEntries(entries, activeIds) : []
+  const tableRejected = order ? rejectedKitchen(entries, activeIds) : []
   const dineIn = data.types.find(t => t.order_type === 'dine_in')
 
   /** Ketuk meja di papan: buka pesanannya, pasangkan pesanan yang belum dapat meja, atau aksi meja. */
   function pickTable(table: DiningTable, state: TableState) {
     setSeatMessage('')
+    if (relocate) return relocateTo(table, state)
     if (assigning) {
       if (state === 'free') void assignTo(table, false)
       else setTableSheet({ table, state, join: state !== 'cleaning' })
       return
     }
+    if (state === 'open' && !open.get(table.id)) {
+      // Meja yang digabung: buka tagihan meja utamanya.
+      const main = orders?.find(o => o.id === seats.get(table.id)?.open_table_order_id && o.status === 'open')
+      if (main) return openTable(table, main)
+    }
     if (state === 'free' || state === 'open') openTable(table)
     else setTableSheet({ table, state })
+  }
+
+  /** Mulai pindah atau gabung: pilih meja tujuan di daftar meja. */
+  function startRelocate() {
+    if (!order) return
+    const id = order.id
+    leaveTable()
+    setAssigning(null)
+    setRelocate(id)
+  }
+
+  /** Meja tujuan dipilih: gabung bila meja itu punya tagihan terbuka di tablet ini, selain itu pindah. */
+  function relocateTo(table: DiningTable, state: TableState) {
+    const from = orders?.find(o => o.id === relocate && o.status === 'open')
+    if (!from) return setRelocate(null)
+    if (table.id === from.table_id) return setNotice('Pilih meja lain.')
+    const seat = seats.get(table.id)
+    const into = open.get(table.id) ?? orders?.find(o => o.id === seat?.open_table_order_id && o.status === 'open')
+    if (state === 'open' && into) {
+      if (into.id === from.id) return setNotice('Meja ini sudah bagian dari tagihan yang sama.')
+      return setRelocConfirm({ table, state, into })
+    }
+    if (state === 'billed') return setNotice(`Tagihan Meja ${table.name} dibuka di perangkat kasir lain. Gabung dari perangkat itu.`)
+    if (state === 'free') return void changeTable(from, table)
+    setRelocConfirm({ table, state })
+  }
+
+  /** Kirim perintah meja; bila ditolak server, tablet tidak diubah. */
+  async function sendTableChange(request: Record<string, unknown> | null, meta: TableChangeMeta): Promise<boolean> {
+    if (!request) return true
+    if (pendingEntries(outbox.entries ?? []).length === 0 && shift.synced) {
+      const result = await sendCommand(device, 'table', request)
+      if (result.ok) {
+        outbox.setReachable(true)
+        await outbox.enqueue({ kind: 'table', shift_id: shift.id, payload: request, meta, status: 'sent', result: result.data })
+        return true
+      }
+      if (result.kind === 'rejected') {
+        setNotice(result.message)
+        return false
+      }
+      outbox.setReachable(false)
+    }
+    await outbox.enqueue({ kind: 'table', shift_id: shift.id, payload: request, meta })
+    return true
+  }
+
+  /** Pindah meja, atau gabung bila `into` diisi. */
+  async function changeTable(from: LocalTableOrder, table: DiningTable, into?: LocalTableOrder) {
+    setSeatBusy(true)
+    try {
+      if (into) {
+        const plan = planMerge(orders ?? [], entries, from.id, into.id, new Date())
+        if (!plan) return
+        if (!(await sendTableChange(plan.request, plan.meta))) return
+        saveOrders(() => plan.orders)
+        setNotice(`Tagihan Meja ${plan.from.table_name} digabung ke Meja ${plan.into.table_name}. Bayar dari Meja ${plan.into.table_name}.`)
+      } else {
+        const plan = planMove(from, entries, table)
+        if (!(await sendTableChange(plan.request, plan.meta))) return
+        saveOrders(list => list.map(o => (o.id === from.id ? plan.moved : o)))
+        setNotice(`Meja ${from.table_name} pindah ke Meja ${table.name}.`)
+      }
+      setRelocate(null)
+      setRelocConfirm(null)
+      void seating.refresh()
+    } finally {
+      setSeatBusy(false)
+    }
   }
 
   /** Pasangkan pesanan yang belum dapat meja ke meja ini. */
@@ -593,9 +682,9 @@ export function SaleScreen({
   }
 
   /** Buka meja: kosong jadi pesanan baru di tablet (server baru tahu saat Kirim ke Dapur). */
-  function openTable(table: DiningTable) {
+  function openTable(table: DiningTable, existing?: LocalTableOrder) {
     if (!data) return
-    let target = open.get(table.id)
+    let target = existing ?? open.get(table.id)
     if (!target) {
       if (!dineIn) {
         setNotice('Makan di Tempat tidak aktif di outlet ini, jadi meja tidak bisa dibuka.')
@@ -617,7 +706,7 @@ export function SaleScreen({
     setMessage('')
     if (!activeId) setWalkCart(cart)
     setOrderDiscount(null)
-    setCart([...sentCart(sentLines(entries, target.id)), ...target.drafts])
+    setCart([...sentCart(sentLines(entries, billIds(orders ?? [], target.id))), ...target.drafts])
     setActiveId(target.id)
     setBoard(false)
     setTableSheet(null)
@@ -680,6 +769,13 @@ export function SaleScreen({
       saved ??= await outbox.enqueue({ kind: 'kitchen', shift_id: shift.id, payload: { ...ticket, offline: true }, meta })
       setCart(c => c.filter(l => l.locked))
       printKitchen(saved, timezone)
+      // Meja yang digabung sebelum tagihan ini tercatat di server: kirim gabungnya sekarang.
+      const merges = pendingMerges(orders ?? [], order.id, order.table_name)
+      for (const m of merges) await outbox.enqueue({ kind: 'table', shift_id: shift.id, payload: m.request, meta: m.meta })
+      if (merges.length) {
+        const linked = new Set(merges.map(m => m.id))
+        saveOrders(list => list.map(o => (linked.has(o.id) ? { ...o, linked: true } : o)))
+      }
       void seating.refresh()
     } finally {
       setBusy(false)
@@ -1063,9 +1159,21 @@ export function SaleScreen({
           assigning={assigning?.order_id ?? null}
           onAssign={o => {
             setNotice('')
+            setRelocate(null)
             setAssigning(a => (a?.order_id === o.order_id ? null : o))
           }}
         />
+        {relocating && (
+          <div className="flex items-center justify-between gap-3 rounded-md border border-brand bg-surface-300 px-3 py-2">
+            <p className="small">
+              Ketuk meja tujuan untuk <span className="font-semibold">Meja {relocating.table_name}</span>. Meja yang tagihannya masih terbuka akan
+              digabung.
+            </p>
+            <button type="button" className="btn shrink-0" onClick={() => setRelocate(null)} disabled={seatBusy}>
+              Batal
+            </button>
+          </div>
+        )}
         {assigning && (
           <div className="flex items-center justify-between gap-3 rounded-md border border-brand bg-surface-300 px-3 py-2">
             <p className="small">
@@ -1107,6 +1215,41 @@ export function SaleScreen({
             onAddOrder={() => openTable(tableSheet.table)}
           />
         )}
+        {relocConfirm && relocating && (
+          <Sheet
+            title={relocConfirm.into ? 'Gabung Meja' : 'Pindah Meja'}
+            onClose={() => setRelocConfirm(null)}
+            footer={
+              <div className="grid gap-2">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-block btn-lg"
+                  disabled={seatBusy}
+                  onClick={() => void changeTable(relocating, relocConfirm.table, relocConfirm.into)}
+                >
+                  {relocConfirm.into ? 'Gabung Tagihan' : `Pindah ke Meja ${relocConfirm.table.name}`}
+                </button>
+                <button type="button" className="btn btn-block btn-lg" disabled={seatBusy} onClick={() => setRelocConfirm(null)}>
+                  Batal
+                </button>
+              </div>
+            }
+          >
+            {relocConfirm.into ? (
+              <p>
+                Gabung tagihan Meja {relocating.table_name} ke Meja {relocConfirm.into.table_name}? Tagihannya dibayar sekali, dan kedua meja tetap
+                terisi sampai Pelanggan Pulang.
+              </p>
+            ) : relocConfirm.state === 'cleaning' ? (
+              <p>Meja {relocConfirm.table.name} belum ditandai siap. Pindah ke sana dan anggap sudah dibersihkan?</p>
+            ) : (
+              <p>
+                Meja {relocConfirm.table.name} sedang terisi dan sudah bayar. Pindah ke sana? Pilih ini hanya bila rombongannya sama. Meja{' '}
+                {relocating.table_name} menjadi Perlu Dibersihkan.
+              </p>
+            )}
+          </Sheet>
+        )}
       </main>
     )
   }
@@ -1129,6 +1272,10 @@ export function SaleScreen({
                 Tutup Meja
               </button>
             )}
+            <button type="button" className="btn" onClick={startRelocate}>
+              <ArrowRightLeft className="size-4" />
+              Pindah Meja
+            </button>
             <button type="button" className="btn" onClick={() => leaveTable()}>
               <LayoutGrid className="size-4" />
               Daftar Meja

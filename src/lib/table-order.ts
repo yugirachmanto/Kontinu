@@ -57,8 +57,19 @@ export interface LocalTableOrder {
   charges: TableCharges
   /** Item yang belum dikirim ke dapur. */
   drafts: CartLine[]
-  status: 'open' | 'paid'
+  /** merged: tagihannya digabung ke meja lain (merged_into) dan dibayar dari sana. */
+  status: 'open' | 'paid' | 'merged'
   closed_at?: string
+  merged_into?: string
+  /** Gabungnya sudah dikirim (atau masuk antrean) ke server. */
+  linked?: boolean
+}
+
+/** Pindah atau gabung meja di antrean. */
+export interface TableChangeMeta {
+  action: 'move' | 'merge'
+  from_name: string
+  to_name: string
 }
 
 export interface KitchenMeta {
@@ -97,13 +108,77 @@ export function chargeRowOf(t: TableCharges): ChargeRow {
   }
 }
 
-/** Kiriman ke dapur untuk satu meja, urut waktu. Yang ditolak server tidak dihitung. */
-export const kitchenEntries = (entries: readonly Entry[], tableOrderId: string) =>
-  entries.filter(e => e.kind === 'kitchen' && (e.meta as KitchenMeta | undefined)?.table_order_id === tableOrderId && e.status !== 'failed')
+type Ids = string | readonly string[]
+const ofIds = (entry: Entry, ids: Ids) => {
+  const id = (entry.meta as KitchenMeta | undefined)?.table_order_id
+  return entry.kind === 'kitchen' && id !== undefined && (typeof ids === 'string' ? id === ids : ids.includes(id))
+}
+
+/** Kiriman ke dapur untuk satu tagihan meja (beserta meja yang digabung), urut waktu. Yang ditolak server tidak dihitung. */
+export const kitchenEntries = (entries: readonly Entry[], ids: Ids) => entries.filter(e => ofIds(e, ids) && e.status !== 'failed')
 
 /** Kiriman ke dapur yang ditolak server: perlu tindakan sebelum meja bisa dibayar. */
-export const rejectedKitchen = (entries: readonly Entry[], tableOrderId: string) =>
-  entries.filter(e => e.kind === 'kitchen' && (e.meta as KitchenMeta | undefined)?.table_order_id === tableOrderId && e.status === 'failed')
+export const rejectedKitchen = (entries: readonly Entry[], ids: Ids) => entries.filter(e => ofIds(e, ids) && e.status === 'failed')
+
+/** Tagihan meja dan semua meja yang digabung ke sana. */
+export function billIds(orders: readonly LocalTableOrder[], id: string): string[] {
+  const out = [id]
+  for (let i = 0; i < out.length; i++) {
+    for (const o of orders) if (o.status === 'merged' && o.merged_into === out[i] && !out.includes(o.id)) out.push(o.id)
+  }
+  return out
+}
+
+/** Tagihan meja sudah tercatat di server (atau akan tercatat: kiriman ke dapur di antrean). */
+export const onServer = (entries: readonly Entry[], id: string) => kitchenEntries(entries, id).length > 0
+
+/** Pindah meja: perintah untuk server bila tagihannya sudah tercatat di sana. */
+export function planMove(order: LocalTableOrder, entries: readonly Entry[], table: DiningTable) {
+  const moved: LocalTableOrder = { ...order, table_id: table.id, table_name: table.name }
+  const request = onServer(entries, order.id) ? { action: 'move', table_order_id: order.id, table_id: table.id } : null
+  const meta: TableChangeMeta = { action: 'move', from_name: order.table_name, to_name: table.name }
+  return { moved, request, meta }
+}
+
+/**
+ * Gabung tagihan meja `from` ke meja `into`; item yang belum dikirim ikut pindah. Server perlu
+ * tagihan tujuan: bila hanya tagihan asal yang sudah di server, arahnya dibalik. Bila keduanya
+ * belum di server, gabungnya dikirim saat tagihan tujuan pertama kali dikirim ke dapur.
+ */
+export function planMerge(orders: readonly LocalTableOrder[], entries: readonly Entry[], fromId: string, intoId: string, now: Date) {
+  let from = orders.find(o => o.id === fromId && o.status === 'open')
+  let into = orders.find(o => o.id === intoId && o.status === 'open')
+  if (!from || !into || from.id === into.id) return null
+  const swapped = !onServer(entries, into.id) && onServer(entries, from.id)
+  if (swapped) [from, into] = [into, from]
+  const linked = onServer(entries, into.id)
+  const fromIdFinal = from.id
+  const intoFinal = into
+  const next = orders.map(o => {
+    if (o.id === fromIdFinal)
+      return { ...o, status: 'merged' as const, merged_into: intoFinal.id, drafts: [], closed_at: now.toISOString(), linked }
+    if (o.id === intoFinal.id) return { ...o, drafts: [...o.drafts, ...from!.drafts] }
+    // Meja yang dulu digabung ke meja asal ikut ke meja tujuan.
+    if (o.status === 'merged' && o.merged_into === fromIdFinal) return { ...o, merged_into: intoFinal.id }
+    return o
+  })
+  const meta: TableChangeMeta = { action: 'merge', from_name: from.table_name, to_name: into.table_name }
+  return { orders: next, request: linked ? mergeRequest(from, into.id) : null, meta, from, into, swapped }
+}
+
+const mergeRequest = (from: Pick<LocalTableOrder, 'id' | 'table_id'>, intoId: string) => ({
+  action: 'merge',
+  from_id: from.id,
+  from_table_id: from.table_id,
+  into_id: intoId,
+})
+
+/** Gabung yang belum dikirim ke server, untuk dikirim setelah tagihan tujuan tercatat. */
+export function pendingMerges(orders: readonly LocalTableOrder[], intoId: string, intoName: string) {
+  return orders
+    .filter(o => o.status === 'merged' && o.merged_into === intoId && !o.linked)
+    .map(o => ({ id: o.id, request: mergeRequest(o, intoId), meta: { action: 'merge', from_name: o.table_name, to_name: intoName } as TableChangeMeta }))
+}
 
 /** Isi satu tiket: jawaban server bila sudah terkirim (harga server), selain itu salinan tablet. */
 export function ticketLines(entry: Entry): SentLine[] {
@@ -114,7 +189,7 @@ export function ticketLines(entry: Entry): SentLine[] {
 /** Nomor tiket dari server; kosong selama belum terkirim. */
 export const ticketNumber = (entry: Entry) => (typeof entry.result?.number === 'number' ? entry.result.number : null)
 
-export const sentLines = (entries: readonly Entry[], tableOrderId: string) => kitchenEntries(entries, tableOrderId).flatMap(ticketLines)
+export const sentLines = (entries: readonly Entry[], ids: Ids) => kitchenEntries(entries, ids).flatMap(ticketLines)
 
 const sentKey = (l: SentLine) =>
   [l.menu_item_id, l.unit_price, [...l.modifiers].map(m => `${m.id}:${m.extra_price}`).sort().join(','), (l.note ?? '').trim()].join('|')

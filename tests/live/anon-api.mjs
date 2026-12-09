@@ -64,6 +64,7 @@ const functions = {
   settle_day: { target_day: dummy, cash_note: 'x', confirm_unknown: true },
   reopen_day: { target_day: dummy, reason: 'x' },
   send_to_kitchen: { device_token: 'x', ticket: {} },
+  change_table_order: { device_token: 'x', request: {} },
 }
 
 const results = []

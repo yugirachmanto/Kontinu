@@ -40,6 +40,7 @@ export function TableBoard({
   atCashier?: boolean
   onPick: (table: DiningTable, state: TableState) => void
 }) {
+  const openIds = new Set([...open.values()].map(o => o.id))
   if (tables.length === 0) {
     return <p className="card small text-ink-muted">Belum ada meja di outlet ini. Tambahkan di back office: Outlet, tab Meja.</p>
   }
@@ -56,7 +57,7 @@ export function TableBoard({
                 .map(t => {
                   const order = open.get(t.id)
                   const seat = seats.get(t.id)
-                  const state = tableState(order, seat, localIds)
+                  const state = tableState(order, seat, localIds, openIds)
                   const drafts = order?.drafts.length ?? 0
                   return (
                     <button
@@ -89,7 +90,7 @@ export function TableBoard({
                           <span className={`tag ${state === 'occupied' ? 'tag-ok' : ''}`}>{state === 'occupied' ? 'Sudah Bayar' : 'Belum Bayar'}</span>
                           <span className="block text-ink-muted">
                             {seat && elapsed(seat.seated_at, now)}
-                            {state === 'billed' && atCashier && ' · perangkat lain'}
+                            {seat?.linked_table_name ? ` · Gabung ${seat.linked_table_name}` : state === 'billed' && atCashier && ' · perangkat lain'}
                           </span>
                         </span>
                       )}
@@ -285,6 +286,11 @@ export function TableSheet({
         <p>Meja kosong. Untuk memasangkan pesanan, pilih dulu pesanannya di daftar Belum Dapat Meja.</p>
       ) : (
         <p>Sudah bayar. Tandai Pelanggan Pulang saat mereka meninggalkan meja.</p>
+      )}
+      {seat?.linked_table_name && (
+        <p className="small text-ink-muted">
+          Digabung dengan Meja {seat.linked_table_name}: tagihannya dibayar dari meja itu, dan kedua meja dikosongkan bersama saat Pelanggan Pulang.
+        </p>
       )}
       {seat && seat.orders.length > 0 && (
         <ul className="small space-y-1">
