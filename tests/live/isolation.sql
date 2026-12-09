@@ -151,6 +151,13 @@ insert into public.refunds (business_id, outlet_id, void_id, bill_id, method_id,
   where business_id = '7e570000-0000-4000-8000-0000000000a1' and kind = 'cash';
 insert into public.approver_pins (business_id, user_id, salt, hash, iterations) values
   ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-000000000c02', repeat('a', 32), repeat('b', 64), 150000);
+insert into public.device_queue_status (device_id, business_id, outlet_id, pending, failed) values
+  ('7e570000-0000-4000-8000-0000000000a7', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 0, 0);
+insert into public.settlements (business_id, outlet_id, business_day_id, version, settled_by, checklist, summary) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000a9', 1,
+   '7e570000-0000-4000-8000-000000000c01', '{}', '{}');
+insert into public.outbox_events (business_id, outlet_id, kind, ref_id) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'day_settled', '7e570000-0000-4000-8000-0000000000a9');
 
 -- ---------------------------------------------------------------------------
 -- Pemeriksaan
@@ -179,7 +186,8 @@ declare
     'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
     'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
     'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
-    'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds'];
+    'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds',
+    'settlements', 'device_queue_status', 'outbox_events'];
   t text;
   col text;
   n bigint;
@@ -277,6 +285,11 @@ begin
   perform pg_temp.check('pelayan tidak melihat diskon', waiter_a, 'select count(*) from public.sale_adjustments', 'count=0');
   perform pg_temp.check('pelayan tidak melihat void', waiter_a, 'select count(*) from public.voids', 'count=0');
   perform pg_temp.check('kasir melihat void outletnya', cashier_a, 'select count(*) from public.refunds', 'count=1');
+  perform pg_temp.check('kasir melihat Settlement outletnya', cashier_a, 'select count(*) from public.settlements', 'count=1');
+  perform pg_temp.check('pelayan tidak melihat Settlement', waiter_a, 'select count(*) from public.settlements', 'count=0');
+  perform pg_temp.check('pemilik tidak bisa membaca outbox', owner_a, 'select count(*) from public.outbox_events', 'hidden');
+  perform pg_temp.check('antrean perangkat tidak bisa ditulis langsung', owner_a,
+    'with x as (update public.device_queue_status set pending = 0 returning 1) select count(*) from x', 'deny:permission denied');
   perform pg_temp.check('pemilik B void struk usaha A dari back office: ditolak', owner_b,
     format('select count(*) from (select public.void_sale_office(jsonb_build_object(%L, %L))) s', 'bill_id', '7e570000-0000-4000-8000-0000000000ad'), 'deny:tidak punya izin');
   perform pg_temp.check('pemilik B void dengan token palsu: ditolak', owner_b, 'select count(*) from (select public.void_sale(''palsu'', ''{}''::jsonb)) s', 'deny:belum terpasang');
