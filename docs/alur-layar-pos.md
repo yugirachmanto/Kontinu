@@ -84,16 +84,26 @@ Manager yang masuk dengan akunnya sendiri tidak diminta PIN. Kasir tanpa hak mel
 
 **Batas void dan refund [Disepakati]:**
 - Sebelum Settlement: transaksi bisa di-void; tidak dihitung di total hari itu, tetapi tetap tercatat.
-- Sesudah Settlement: hanya refund, dicatat pada hari refund dilakukan. Laporan hari yang sudah ditutup tidak berubah.
+- Sesudah Settlement: hari terkunci, void ditolak. Void tablet yang terkirim susulan tetap diterima dan ditandai.
+- Bila perlu koreksi, pemilik (izin Buka Ulang Hari) membuka ulang hari itu dengan alasan, lalu void dari back office dan Settlement lagi. Settlement ulang menjadi versi baru; versi lama tetap tersimpan. [Diputuskan 8 Desember 2026, menggantikan "sesudah Settlement hanya refund"]
 
 ## 8. Tutup shift dan Settlement
 
 **Tutup shift:** kasir menghitung uang dan mengisinya → baru sistem menampilkan kas seharusnya dan selisih → catatan → cetak laporan shift.
 
-**Settlement (manager):**
-1. Daftar syarat: semua shift ditutup, tidak ada pesanan terbuka, antrean kasir kosong. Yang belum terpenuhi bisa diketuk untuk diselesaikan.
-2. Ringkasan: penjualan per jenis pesanan, per metode bayar, pajak, service, diskon, void, refund, selisih kas.
-3. Konfirmasi. Hari itu terkunci.
+**Settlement (manager, back office → Operasional → Settlement):**
+1. Pilih outlet dan hari bisnis. Bawaan: hari tertua yang belum di-Settlement atau sedang dibuka ulang.
+2. Daftar syarat, tiap baris bertanda Beres, Perhatikan, atau Menghalangi:
+   - Semua shift ditutup (menghalangi). Shift ditutup dari tablet.
+   - Antrean perangkat terkirim. Tablet yang masih melaporkan kiriman menunggu menghalangi. Tablet yang belum melapor sejak shift terakhirnya ditutup perlu centang konfirmasi.
+   - Kas sesuai. Bila ada selisih, catatan selisih wajib diisi.
+3. Ringkasan sementara: struk, penjualan bersih, total tagihan (layanan dan pajak), diterima, dikembalikan, selisih kas; per metode bayar; per jenis pesanan dan kanal; shift dan kas; void per alasan; compliment dengan HPP; daftar Perlu Diperiksa (Selisih Harga, persetujuan, Bentrok, void setelah Settlement, kiriman ditolak).
+4. Settlement → konfirmasi (catatan selisih dan centang bila perlu). Hari terkunci; shift berikutnya membuka hari bisnis baru.
+5. Riwayat Settlement: setiap versi dengan waktu, pelaku, catatan, dan buka ulang beserta alasannya.
+
+**Buka Ulang Hari (pemilik):** tombol di halaman Settlement, hanya untuk hari terakhir yang sudah di-Settlement di outlet itu, paling lama 7 hari ke belakang, alasan wajib. Selama dibuka ulang, void back office boleh di halaman Penjualan; penjualan baru tetap masuk hari berjalan.
+
+Tablet melaporkan isi antreannya ke server setiap selesai mengirim selama tersambung (saat berubah, atau paling lama tiap 3 menit), sehingga daftar syarat tahu antrean mana yang sudah kosong.
 
 Karena hari berganti pukul 00.00, Settlement boleh dilakukan keesokan harinya.
 
