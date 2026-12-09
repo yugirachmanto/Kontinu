@@ -266,6 +266,7 @@ export default async function SettlementPage({
           title="Shift dan Kas"
           head={['Shift', 'Dibuka', 'Ditutup', 'Modal Awal', 'Kas Seharusnya', 'Kas Dihitung', 'Selisih']}
           empty="Belum ada shift."
+          left={3}
         >
           {sum.shifts.map(s => (
             <tr key={s.shift_id}>
@@ -430,7 +431,8 @@ function Stat({ label, value, sub, alert = false }: { label: string; value: stri
   )
 }
 
-function Table({ title, head, empty, children }: { title: string; head: string[]; empty: string; children: ReactNode }) {
+/** `left`: jumlah kolom awal yang rata kiri; sisanya angka, rata kanan. */
+function Table({ title, head, empty, left = 1, children }: { title: string; head: string[]; empty: string; left?: number; children: ReactNode }) {
   const rows = Children.toArray(children)
   return (
     <div className="space-y-2">
@@ -440,7 +442,7 @@ function Table({ title, head, empty, children }: { title: string; head: string[]
           <thead>
             <tr>
               {head.map((h, i) => (
-                <th key={`${h}-${i}`} scope="col" className={i > 0 ? 'text-right' : undefined}>
+                <th key={`${h}-${i}`} scope="col" className={i >= left ? 'text-right' : undefined}>
                   {h}
                 </th>
               ))}
