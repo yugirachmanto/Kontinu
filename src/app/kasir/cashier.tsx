@@ -1,6 +1,6 @@
 'use client'
 
-import { History, LogOut } from 'lucide-react'
+import { History, LayoutDashboard, LogOut } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { differenceKind, differenceName } from '@/lib/cashier'
@@ -37,7 +37,8 @@ interface CashierInfo {
   /** Shift terbuka di perangkat lain outlet ini (dari server). */
   otherShift: { id: string; number: number; device_number: number; opened_at: string; revoked: boolean } | null
   /** Izin kasir ini sendiri; tanpa izin, diskon dan compliment perlu PIN penyetuju. Salinan lama: tidak ada. */
-  can?: { discount: boolean; compliment: boolean; void?: boolean }
+  /** office: tombol Back Office, hanya untuk yang boleh mengatur perangkat (pemilik, manager). */
+  can?: { discount: boolean; compliment: boolean; void?: boolean; office?: boolean }
   /** Untuk kepala struk. Salinan lama: tidak ada. */
   businessName?: string
   cashierName?: string
@@ -80,7 +81,7 @@ function withTimeout<T>(promise: PromiseLike<T>, ms = 8_000): Promise<T> {
 /** Ambil keadaan outlet dan perangkat dari server; gagal bila tidak tersambung. */
 async function fetchInfo(device: PairedDevice, userId: string) {
   const supabase = browserClient()
-  const [me, outlet, settings, day, shifts, canDiscount, canCompliment, canVoid, business, profile, receipt] = await withTimeout(
+  const [me, outlet, settings, day, shifts, canDiscount, canCompliment, canVoid, canOffice, business, profile, receipt] = await withTimeout(
     Promise.all([
       supabase.from('devices').select('revoked_at, is_primary').eq('id', device.device_id).maybeSingle(),
       supabase.from('outlets').select('timezone, day_cutoff_minutes').eq('id', device.outlet_id).maybeSingle(),
@@ -94,6 +95,7 @@ async function fetchInfo(device: PairedDevice, userId: string) {
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'give_discount' }),
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'give_compliment' }),
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'void_sale' }),
+      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'manage_devices' }),
       supabase.from('businesses').select('name').eq('id', device.business_id).maybeSingle(),
       supabase.from('profiles').select('full_name').eq('user_id', userId).maybeSingle(),
       supabase
@@ -112,7 +114,7 @@ async function fetchInfo(device: PairedDevice, userId: string) {
     day: day.data,
     shifts: shifts.data ?? [],
     // Hanya untuk tampilan; server memeriksa ulang izin saat penjualan dicatat.
-    can: { discount: canDiscount.data === true, compliment: canCompliment.data === true, void: canVoid.data === true },
+    can: { discount: canDiscount.data === true, compliment: canCompliment.data === true, void: canVoid.data === true, office: canOffice.data === true },
     businessName: (business.data?.name as string | undefined) ?? '',
     fullName: (profile.data?.full_name as string | undefined) ?? '',
     // Gagal dibaca (misalnya migrasi belum ada): struk tetap tercetak tanpa kepala outlet.
@@ -396,6 +398,11 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
       <div className="flex shrink-0 items-center gap-2">
         <StatusChip online={outbox.reachable} pending={pending} failed={failed} sending={outbox.sending} onClick={() => setQueueOpen(true)} />
         <span className="tag font-mono">{device.outlet_code}</span>
+        {state.kind === 'ready' && state.info.can?.office && (
+          <Link href={`/usaha/${device.business_id}`} className="btn btn-ghost tip tip-left" data-tip="Back Office" aria-label="Back Office">
+            <LayoutDashboard className="size-4" />
+          </Link>
+        )}
       </div>
     </header>
   )
@@ -437,6 +444,9 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
           <p className="small text-ink-muted">Minta kode pasang di back office: Outlet, tab Perangkat, Tambah Perangkat.</p>
           <Link href="/pasang" className="btn btn-primary btn-block btn-lg">
             Pasang Perangkat
+          </Link>
+          <Link href="/" className="btn btn-block btn-lg">
+            Buka Back Office
           </Link>
         </div>
       </main>
