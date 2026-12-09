@@ -109,6 +109,30 @@ export function nextQueue(entries: readonly Entry[], businessDate: string, serve
 export const pendingEntries = (entries: readonly Entry[]) => entries.filter(e => e.status === 'pending')
 export const failedEntries = (entries: readonly Entry[]) => entries.filter(e => e.status === 'failed')
 
+/** Isi antrean yang dilaporkan ke server untuk daftar syarat Settlement. */
+export interface QueueReport {
+  pending: number
+  failed: number
+}
+
+export const queueReport = (entries: readonly Entry[]): QueueReport => ({
+  pending: pendingEntries(entries).length,
+  failed: failedEntries(entries).length,
+})
+
+/** Jarak paling lama antar laporan antrean selama tersambung. */
+export const reportEveryMs = 3 * 60_000
+
+/**
+ * Perlu melapor bila isi antrean berubah sejak laporan terakhir yang sampai,
+ * atau laporan terakhir sudah lebih lama dari reportEveryMs.
+ */
+export function shouldReport(report: QueueReport, last: { report: QueueReport; at: number } | null, now: number): boolean {
+  if (!last) return true
+  if (last.report.pending !== report.pending || last.report.failed !== report.failed) return true
+  return now - last.at >= reportEveryMs
+}
+
 /**
  * Jawaban server: ditolak (pesan dari fungsi database, P0001) atau coba lagi nanti
  * (tidak tersambung, sesi kedaluwarsa, server sibuk).

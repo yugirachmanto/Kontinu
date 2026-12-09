@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { cashierError } from '@/lib/cashier'
 import type { PairedDevice } from '@/lib/devices'
 import { addEntry, deleteEntry, listEntries, putEntry } from '@/lib/offline-db'
-import { errorKind, pendingEntries, prunable, retryDelay, type Entry, type EntryKind } from '@/lib/outbox'
+import { errorKind, pendingEntries, prunable, queueReport, retryDelay, shouldReport, type Entry, type EntryKind, type QueueReport } from '@/lib/outbox'
 import { browserClient } from '@/lib/supabase/browser'
 
 /** Batas tunggu satu kiriman; jaringan yang hampir putus tidak boleh membuat kasir menunggu lama. */
@@ -36,6 +36,21 @@ export async function sendCommand(device: PairedDevice, kind: EntryKind, payload
 }
 
 /**
+ * Laporkan isi antrean ke server (daftar syarat Settlement). Gagal melapor diabaikan:
+ * laporan berikutnya menyusul, dan tanpa laporan Settlement hanya meminta konfirmasi.
+ */
+async function sendQueueReport(device: PairedDevice, report: QueueReport): Promise<boolean> {
+  try {
+    const { error } = await browserClient()
+      .rpc('report_queue', { device_token: device.token, pending: report.pending, failed: report.failed })
+      .abortSignal(AbortSignal.timeout(timeoutMs))
+    return !error
+  } catch {
+    return false
+  }
+}
+
+/**
  * Antrean tablet: dimuat dari IndexedDB, dikirim berurutan. Kiriman yang ditolak ditandai
  * gagal dan antrean jalan terus; kiriman yang tidak sampai menghentikan antrean dan dicoba lagi.
  */
@@ -46,6 +61,7 @@ export function useOutbox(device: PairedDevice | null) {
   const [storageFailed, setStorageFailed] = useState(false)
   const running = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const lastReport = useRef<{ report: QueueReport; at: number } | null>(null)
 
   const reload = useCallback(async () => {
     const list = await listEntries()
@@ -58,6 +74,8 @@ export function useOutbox(device: PairedDevice | null) {
     running.current = true
     clearTimeout(timer.current)
     setSending(true)
+    // Tersambung sampai akhir antrean: hanya saat itu isi antrean dilaporkan ke server.
+    let connected = true
     try {
       for (const entry of pendingEntries(await listEntries())) {
         const result = await sendCommand(device, entry.kind, entry.payload)
@@ -71,6 +89,7 @@ export function useOutbox(device: PairedDevice | null) {
           const attempts = entry.attempts + 1
           await putEntry({ ...entry, attempts, error: result.message })
           setReachable(false)
+          connected = false
           timer.current = setTimeout(() => void flush(), retryDelay(attempts))
           break
         }
@@ -78,7 +97,13 @@ export function useOutbox(device: PairedDevice | null) {
     } finally {
       running.current = false
       setSending(false)
-      await reload()
+      const list = await reload()
+      if (connected) {
+        const report = queueReport(list)
+        if (shouldReport(report, lastReport.current, Date.now()) && (await sendQueueReport(device, report))) {
+          lastReport.current = { report, at: Date.now() }
+        }
+      }
     }
   }, [device, reload])
 
@@ -126,6 +151,8 @@ export function useOutbox(device: PairedDevice | null) {
 
   useEffect(() => {
     if (!device || storageFailed) return
+    // Perangkat baru (dipasang ulang): laporan pertama selalu dikirim.
+    lastReport.current = null
     void flush()
     const again = () => void flush()
     window.addEventListener('online', again)

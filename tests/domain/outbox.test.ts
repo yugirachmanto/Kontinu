@@ -9,7 +9,10 @@ import {
   nextSeq,
   pendingEntries,
   prunable,
+  queueReport,
+  reportEveryMs,
   retryDelay,
+  shouldReport,
   type Entry,
   type SaleMeta,
 } from '../../src/lib/outbox'
@@ -102,5 +105,23 @@ describe('tanggal bisnis', () => {
     expect(businessDateAt(new Date('2026-12-07T17:30:00Z'), 'Asia/Jakarta', 0)).toBe('2026-12-08')
     expect(businessDateAt(new Date('2026-12-07T17:30:00Z'), 'Asia/Jakarta', 60)).toBe('2026-12-07')
     expect(businessDateAt(new Date('2026-12-07T16:59:00Z'), 'Asia/Makassar', 0)).toBe('2026-12-08')
+  })
+})
+
+describe('laporan antrean untuk Settlement', () => {
+  it('menghitung yang menunggu dan yang perlu tindakan; yang terkirim tidak', () => {
+    const entries = [open('s1', 'sent'), open('s2', 'pending'), open('s3', 'pending'), open('s4', 'failed')]
+    expect(queueReport(entries)).toEqual({ pending: 2, failed: 1 })
+    expect(queueReport([])).toEqual({ pending: 0, failed: 0 })
+  })
+
+  it('melapor saat pertama, saat isi berubah, dan paling lama tiap beberapa menit', () => {
+    const empty = { pending: 0, failed: 0 }
+    expect(shouldReport(empty, null, 0)).toBe(true)
+    const last = { report: empty, at: 1_000 }
+    expect(shouldReport(empty, last, 2_000)).toBe(false)
+    expect(shouldReport({ pending: 1, failed: 0 }, last, 2_000)).toBe(true)
+    expect(shouldReport({ pending: 0, failed: 1 }, last, 2_000)).toBe(true)
+    expect(shouldReport(empty, last, 1_000 + reportEveryMs)).toBe(true)
   })
 })
