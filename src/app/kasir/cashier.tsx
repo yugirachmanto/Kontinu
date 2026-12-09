@@ -36,6 +36,9 @@ interface CashierInfo {
   otherShift: { id: string; number: number; device_number: number; opened_at: string; revoked: boolean } | null
   /** Izin kasir ini sendiri; tanpa izin, diskon dan compliment perlu PIN penyetuju. Salinan lama: tidak ada. */
   can?: { discount: boolean; compliment: boolean; void?: boolean }
+  /** Untuk kepala struk. Salinan lama: tidak ada. */
+  businessName?: string
+  cashierName?: string
 }
 
 interface ClosedSummary {
@@ -71,9 +74,9 @@ function withTimeout<T>(promise: PromiseLike<T>, ms = 8_000): Promise<T> {
 }
 
 /** Ambil keadaan outlet dan perangkat dari server; gagal bila tidak tersambung. */
-async function fetchInfo(device: PairedDevice) {
+async function fetchInfo(device: PairedDevice, userId: string) {
   const supabase = browserClient()
-  const [me, outlet, settings, day, shifts, canDiscount, canCompliment, canVoid] = await withTimeout(
+  const [me, outlet, settings, day, shifts, canDiscount, canCompliment, canVoid, business, profile] = await withTimeout(
     Promise.all([
       supabase.from('devices').select('revoked_at, is_primary').eq('id', device.device_id).maybeSingle(),
       supabase.from('outlets').select('timezone, day_cutoff_minutes').eq('id', device.outlet_id).maybeSingle(),
@@ -87,6 +90,8 @@ async function fetchInfo(device: PairedDevice) {
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'give_discount' }),
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'give_compliment' }),
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'void_sale' }),
+      supabase.from('businesses').select('name').eq('id', device.business_id).maybeSingle(),
+      supabase.from('profiles').select('full_name').eq('user_id', userId).maybeSingle(),
     ]),
   )
   const failed = [me, outlet, settings, day, shifts].find(r => r.error)
@@ -99,6 +104,8 @@ async function fetchInfo(device: PairedDevice) {
     shifts: shifts.data ?? [],
     // Hanya untuk tampilan; server memeriksa ulang izin saat penjualan dicatat.
     can: { discount: canDiscount.data === true, compliment: canCompliment.data === true, void: canVoid.data === true },
+    businessName: (business.data?.name as string | undefined) ?? '',
+    fullName: (profile.data?.full_name as string | undefined) ?? '',
   }
 }
 
@@ -156,7 +163,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
       const cached = await getValue<CashierInfo>(infoKey(d)).catch(() => undefined)
       let server: Awaited<ReturnType<typeof fetchInfo>>
       try {
-        server = await fetchInfo(d)
+        server = await fetchInfo(d, userId)
       } catch {
         // Tidak tersambung: pakai salinan terakhir.
         if (cached) {
@@ -184,6 +191,8 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
           ? { id: other.id, number: other.number, device_number: other.devices?.number ?? 0, opened_at: other.opened_at, revoked: !!other.devices?.revoked_at }
           : null,
         can: server.can,
+        businessName: server.businessName,
+        cashierName: server.fullName.trim() || email.split('@')[0],
       }
       await setValue(infoKey(d), info).catch(() => undefined)
       // Salinan penyetuju dan PIN-nya untuk persetujuan tanpa internet.
@@ -602,6 +611,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         can={info.can ?? { discount: false, compliment: false }}
         outbox={outbox}
         timezone={info.timezone}
+        receiptHead={{ business: info.businessName ?? '', outlet: device.outlet_name, cashier: info.cashierName ?? email.split('@')[0] ?? '' }}
         header={
           <>
             {header}

@@ -4,22 +4,13 @@ import { Printer } from 'lucide-react'
 import { formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
 import type { Entry } from '@/lib/outbox'
-import { rawbtUrl, type RawbtLinkFormat } from '@/lib/printing/escpos'
 import { elapsed, kitchenTicket, ticketLines, ticketNumber, type DiningTable, type KitchenMeta, type LocalTableOrder, type TableArea } from '@/lib/table-order'
-
-/** Bentuk tautan RawBT yang dipilih di halaman Uji Cetak. */
-export function printFormat(): RawbtLinkFormat {
-  try {
-    return localStorage.getItem('kontinu.uji-cetak.format') === 'intent' ? 'intent' : 'rawbt'
-  } catch {
-    return 'rawbt'
-  }
-}
+import { printDocs } from './print'
 
 /** Kirim tiket dapur ke RawBT. Hasil cetak tidak bisa diketahui; kasir yang menandai sudah tercetak. */
 export function printKitchen(entry: Entry, timezone: string) {
   const meta = entry.meta as KitchenMeta
-  window.location.href = rawbtUrl([kitchenTicket({ ...meta, lines: ticketLines(entry) }, ticketNumber(entry), timezone)], printFormat())
+  printDocs([kitchenTicket({ ...meta, lines: ticketLines(entry) }, ticketNumber(entry), timezone)])
 }
 
 /** Daftar meja per area: kosong, atau terisi dengan total sementara dan lama terbuka. */

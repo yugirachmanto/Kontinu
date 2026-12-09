@@ -1,6 +1,6 @@
 'use client'
 
-import { ChefHat, Gift, LayoutGrid, Minus, Percent, Plus, ShoppingBag, Trash2 } from 'lucide-react'
+import { ChefHat, Gift, LayoutGrid, Minus, Percent, Plus, Printer, ShoppingBag, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cashierError } from '@/lib/cashier'
 import type { ChargeRow } from '@/lib/charges'
@@ -50,7 +50,10 @@ import { nextQueue, nextSeq, pendingEntries, type LocalShift, type SaleMeta } fr
 import { browserClient } from '@/lib/supabase/browser'
 import type { RefundOption } from '@/lib/void'
 import { newId } from '@/lib/id'
+import type { PrintDocument } from '@/lib/printing/escpos'
+import { orderKitchenTicket, receiptDocument, type Receipt } from '@/lib/receipt'
 import { AdjustSheet, type Adjustment, type ComplimentType } from './adjust'
+import { printDocs } from './print'
 import { Sheet } from './sheet'
 import { KitchenList, TableBoard, printKitchen } from './tables'
 import { sendCommand, type Outbox } from './use-outbox'
@@ -91,6 +94,8 @@ interface Done {
   /** Tersimpan di tablet, belum terkirim. */
   pending: boolean
   price_mismatch?: boolean
+  /** Struk yang dicetak, untuk Cetak Ulang. */
+  receipt?: PrintDocument
 }
 
 const orderTypes: OrderType[] = ['dine_in', 'takeaway', 'online']
@@ -266,11 +271,14 @@ export function SaleScreen({
   outbox,
   header,
   timezone,
+  receiptHead,
 }: {
   device: PairedDevice
   shift: LocalShift
   userId: string
   timezone: string
+  /** Kepala struk: nama usaha, outlet, dan kasir. */
+  receiptHead: { business: string; outlet: string; cashier: string }
   /** Izin kasir sendiri untuk diskon dan compliment. */
   can: { discount: boolean; compliment: boolean }
   outbox: Outbox
@@ -742,8 +750,57 @@ export function SaleScreen({
       ordered_at: orderedAt,
       item_names: cart.map(l => lineName(data.items.get(l.itemId), l)),
     }
+    // Struk dan, untuk pesanan langsung, tiket dapur: disusun dari keranjang sebelum dikosongkan.
+    const receipt: Omit<Receipt, 'billNumber' | 'pending'> = {
+      ...receiptHead,
+      at: orderedAt,
+      timeZone: timezone,
+      label: meta.label,
+      queueNumber: queue,
+      channelRef: kind === 'online' ? channelRef.trim() : null,
+      lines: cart.map(l => {
+        const item = data.items.get(l.itemId)
+        return {
+          name: lineName(item, l),
+          qty: l.qty,
+          unitPrice: linePrice(item, l, channel),
+          modifiers: lineModifiers(item, l).map(m => m.name),
+          note: l.note || null,
+          discount: totals.lines[l.key]?.discount ?? 0,
+          ...(l.discount ? { discountLabel: discountLabel(l.discount) } : {}),
+          compliment: Boolean(l.compliment),
+        }
+      }),
+      totals,
+      orderDiscount: totals.orderDiscount,
+      ...(orderDiscount ? { orderDiscountLabel: discountLabel(orderDiscount) } : {}),
+      serviceIncluded: sale.charges.service_included,
+      taxIncluded: sale.charges.tax_included,
+      cashRounding: online ? 0 : settlement.rounding,
+      payments: online
+        ? totals.total > 0
+          ? [{ name: channel?.name ?? 'Kanal', amount: totals.total }]
+          : []
+        : [
+            ...Object.entries(nonCash).map(([id, v]) => ({ name: data.methods.find(m => m.id === id)?.name ?? 'Non-Tunai', amount: parsePrice(v) ?? 0 })),
+            ...(settlement.remainder > 0 && (settlement.cashDue > 0 || tenderedValue > 0) ? [{ name: cash?.name ?? 'Tunai', amount: tenderedValue }] : []),
+          ],
+      change: online ? 0 : settlement.change,
+    }
+    // Meja sudah mengirim tiket dapurnya sendiri saat Kirim ke Dapur.
+    const kitchen = order
+      ? null
+      : orderKitchenTicket({
+          heading: queue ? `ANTREAN ${queue}` : meta.label.toUpperCase(),
+          label: kind === 'online' && channelRef.trim() ? `${meta.label} #${channelRef.trim()}` : meta.label,
+          at: orderedAt,
+          timeZone: timezone,
+          lines: receipt.lines.map(({ name, qty, modifiers, note }) => ({ name, qty, modifiers, note })),
+        })
     const finish = (done: Done) => {
-      setDone(done)
+      const doc = receiptDocument({ ...receipt, billNumber: done.bill_number, pending: done.pending })
+      setDone({ ...done, receipt: doc })
+      printDocs(kitchen ? [doc, kitchen] : [doc])
       if (order) {
         const id = order.id
         const closedAt = new Date().toISOString()
@@ -826,7 +883,12 @@ export function SaleScreen({
           {done.pending && (
             <p className="small text-ink-muted">Belum terkirim ke server; dikirim otomatis saat tersambung. Nomor struk bisa berubah bila hari bisnis di server berbeda.</p>
           )}
-          <p className="small text-ink-muted">Cetak struk menyusul setelah cara cetak dipilih.</p>
+          {done.receipt && (
+            <button type="button" className="btn btn-block btn-lg" onClick={() => printDocs([done.receipt!])}>
+              <Printer className="size-5" />
+              Cetak Ulang Struk
+            </button>
+          )}
           <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => setDone(null)}>
             Pesanan Baru
           </button>
