@@ -179,6 +179,11 @@ export default async function SettlementPage({
               ? 'Tidak ada shift terbuka.'
               : chk.open_shifts.map(s => `Shift ${s.number} di ${deviceNumber(s.device_number)}`).join(', ') + ' masih terbuka. Tutup dari perangkat kasir.'}
           </Check>
+          <Check ok={(chk.open_tables ?? []).length === 0} title="Semua Meja Dibayar">
+            {(chk.open_tables ?? []).length === 0
+              ? 'Tidak ada meja terbuka.'
+              : `Meja ${chk.open_tables!.map(t => t.table_name).join(', ')} masih terbuka. Selesaikan pembayarannya di perangkat kasir.`}
+          </Check>
           <Check
             ok={chk.devices.every(d => d.status === 'ok')}
             warn={!chk.devices.some(d => d.status === 'pending')}

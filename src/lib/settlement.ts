@@ -36,6 +36,8 @@ export interface ChecklistDevice {
 
 export interface Checklist {
   open_shifts: { shift_id: string; number: number; device_number: number }[]
+  /** Meja yang masih terbuka di hari itu. Salinan Settlement lama tidak punya. */
+  open_tables?: { table_order_id: string; table_name: string; opened_at: string }[]
   devices: ChecklistDevice[]
   differences: { shift_id: string; number: number; difference: number }[]
   failed: number

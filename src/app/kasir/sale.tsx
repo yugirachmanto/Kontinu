@@ -1,10 +1,10 @@
 'use client'
 
-import { Gift, Minus, Percent, Plus, ShoppingBag, Trash2 } from 'lucide-react'
+import { ChefHat, Gift, LayoutGrid, Minus, Percent, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cashierError } from '@/lib/cashier'
 import type { ChargeRow } from '@/lib/charges'
-import type { PairedDevice } from '@/lib/devices'
+import { formatTime, type PairedDevice } from '@/lib/devices'
 import { formatAmount, formatRupiah, parsePrice } from '@/lib/menu'
 import type { PaymentKind } from '@/lib/payment-methods'
 import {
@@ -13,9 +13,11 @@ import {
   cartTotals,
   discountLabel,
   isAdjusted,
+  lineModifiers,
+  lineName,
   linePrice,
+  lineUnitPrice,
   modifierProblem,
-  modifiersOf,
   orderTypeName,
   quickCash,
   settle,
@@ -25,9 +27,24 @@ import {
   type OrderType,
   type SaleChannel,
   type SellItem,
-  unitPrice,
   withinLimit,
 } from '@/lib/sale'
+import {
+  chargeRowOf,
+  keptOrders,
+  kitchenEntries,
+  kitchenItems,
+  openOrders,
+  rejectedKitchen,
+  sentCart,
+  sentLines,
+  tableCharges,
+  unsellableDrafts,
+  type DiningTable,
+  type KitchenMeta,
+  type LocalTableOrder,
+  type TableArea,
+} from '@/lib/table-order'
 import { getValue, setValue } from '@/lib/offline-db'
 import { nextQueue, nextSeq, pendingEntries, type LocalShift, type SaleMeta } from '@/lib/outbox'
 import { browserClient } from '@/lib/supabase/browser'
@@ -35,6 +52,7 @@ import type { RefundOption } from '@/lib/void'
 import { newId } from '@/lib/id'
 import { AdjustSheet, type Adjustment, type ComplimentType } from './adjust'
 import { Sheet } from './sheet'
+import { KitchenList, TableBoard, printKitchen } from './tables'
 import { sendCommand, type Outbox } from './use-outbox'
 
 interface TypeSetting {
@@ -60,6 +78,8 @@ interface SaleData {
   complimentTypes: ComplimentType[]
   /** Batas diskon tanpa persetujuan di outlet ini, basis poin. */
   discountFreeBps: number
+  areas: TableArea[]
+  tables: DiningTable[]
 }
 
 interface Done {
@@ -103,6 +123,8 @@ async function fetchRaw(device: PairedDevice): Promise<Raw> {
     supabase.from('outlet_payment_methods').select('method_id').eq('outlet_id', o),
     supabase.from('charge_settings').select('*').eq('outlet_id', o).single(),
     supabase.from('compliment_types').select('id, name').eq('business_id', b).eq('active', true).order('name'),
+    supabase.from('table_areas').select('id, name').eq('outlet_id', o).order('name'),
+    supabase.from('dining_tables').select('id, name, area_id').eq('outlet_id', o).eq('active', true).order('name'),
   ]))
   const failed = r.find(x => x.error)
   if (failed?.error) throw failed.error
@@ -155,7 +177,7 @@ async function loadSaleData(device: PairedDevice, shift: LocalShift): Promise<Lo
 }
 
 function buildSaleData(raw: Raw): SaleData {
-  const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges, complimentTypes] =
+  const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges, complimentTypes, areas, tables] =
     raw as [
       { id: string; name: string }[],
       { id: string; category_id: string; name: string; price: number }[],
@@ -172,6 +194,9 @@ function buildSaleData(raw: Raw): SaleData {
       ChargeRow & { discount_free_bps?: number },
       // Salinan lama di tablet belum punya jenis compliment.
       ComplimentType[] | undefined,
+      // Salinan lama di tablet belum punya meja.
+      TableArea[] | undefined,
+      DiningTable[] | undefined,
     ]
 
   // Sama dengan aturan server: kategori aktif, menu aktif, tidak dimatikan di outlet.
@@ -211,8 +236,12 @@ function buildSaleData(raw: Raw): SaleData {
     charges,
     complimentTypes: complimentTypes ?? [],
     discountFreeBps: charges.discount_free_bps ?? 0,
+    areas: areas ?? [],
+    tables: (tables ?? []).sort((a, b) => a.name.localeCompare(b.name, 'id', { numeric: true })),
   }
 }
+
+const tablesKey = (device: PairedDevice) => `tables:${device.device_id}`
 
 /** Panel bawah layar untuk pilihan tambahan, keranjang, dan bayar. */
 function Qty({ value, onChange, min = 1 }: { value: number; onChange: (n: number) => void; min?: number }) {
@@ -236,10 +265,12 @@ export function SaleScreen({
   can,
   outbox,
   header,
+  timezone,
 }: {
   device: PairedDevice
   shift: LocalShift
   userId: string
+  timezone: string
   /** Izin kasir sendiri untuk diskon dan compliment. */
   can: { discount: boolean; compliment: boolean }
   outbox: Outbox
@@ -266,6 +297,12 @@ export function SaleScreen({
   const [orderDiscount, setOrderDiscount] = useState<DiscountInput | null>(null)
   const [adjusting, setAdjusting] = useState<{ line: string } | 'order' | null>(null)
   const [notice, setNotice] = useState('')
+  // Meja: daftar pesanan meja di tablet, tampilan Meja, dan meja yang sedang dibuka.
+  const [orders, setOrders] = useState<LocalTableOrder[] | null>(null)
+  const [board, setBoard] = useState(false)
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [walkCart, setWalkCart] = useState<CartLine[]>([])
+  const [now, setNow] = useState(() => new Date())
 
   const load = useCallback(async () => {
     setLoadError('')
@@ -288,25 +325,108 @@ export function SaleScreen({
     void load()
   }, [load])
 
-  const typeSetting = data?.types.find(t => t.order_type === orderType)
-  const channel = orderType === 'online' ? (data?.channels.find(c => c.id === channelId) ?? null) : null
-  const totals = useMemo(
-    () => (data ? cartTotals(cart, data.items, data.charges, typeSetting?.service_charge ?? false, channel, orderDiscount) : null),
-    [cart, data, typeSetting, channel, orderDiscount],
+  // Pesanan meja di tablet.
+  useEffect(() => {
+    let alive = true
+    void getValue<LocalTableOrder[]>(tablesKey(device))
+      .catch(() => undefined)
+      .then(list => {
+        if (!alive) return
+        const kept = keptOrders(list ?? [], new Date())
+        setOrders(kept)
+        if (list && kept.length !== list.length) void setValue(tablesKey(device), kept).catch(() => undefined)
+      })
+    return () => {
+      alive = false
+    }
+  }, [device])
+
+  // Lama meja terbuka diperbarui tiap menit.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const saveOrders = useCallback(
+    (update: (list: LocalTableOrder[]) => LocalTableOrder[]) => {
+      setOrders(current => {
+        const next = update(current ?? [])
+        void setValue(tablesKey(device), next).catch(() => undefined)
+        return next
+      })
+    },
+    [device],
   )
+
+  const order = activeId ? (orders?.find(o => o.id === activeId && o.status === 'open') ?? null) : null
+  const entries = outbox.entries ?? []
+  const sent = useMemo(() => (activeId ? sentCart(sentLines(outbox.entries ?? [], activeId)) : []), [outbox.entries, activeId])
+
+  // Item meja yang terkirim berubah (kiriman baru, atau harga dari server): perbarui baris terkunci.
+  // Diskon dan compliment pada baris yang tidak berubah tetap dipertahankan.
+  useEffect(() => {
+    if (!activeId) return
+    setCart(current => {
+      const old = new Map(current.filter(l => l.locked).map(l => [l.key, l]))
+      const same = sent.length === old.size && sent.every(l => old.get(l.key)?.qty === l.qty)
+      if (same) return current
+      return [
+        ...sent.map(l => {
+          const prev = old.get(l.key)
+          return prev && prev.qty === l.qty ? { ...l, discount: prev.discount, compliment: prev.compliment } : l
+        }),
+        ...current.filter(l => !l.locked),
+      ]
+    })
+  }, [sent, activeId])
+
+  // Item meja yang belum dikirim disimpan di tablet setiap berubah.
+  useEffect(() => {
+    if (!activeId) return
+    const drafts = cart.filter(l => !l.locked).map(({ discount: _d, compliment: _c, ...l }) => l)
+    saveOrders(list => {
+      const target = list.find(o => o.id === activeId)
+      if (!target || JSON.stringify(target.drafts) === JSON.stringify(drafts)) return list
+      return list.map(o => (o.id === activeId ? { ...o, drafts } : o))
+    })
+  }, [cart, activeId, saveOrders])
+
+  const kind: OrderType = order ? 'dine_in' : orderType
+  const typeSetting = data?.types.find(t => t.order_type === kind)
+  const channel = kind === 'online' ? (data?.channels.find(c => c.id === channelId) ?? null) : null
+  const chargeRow = order ? chargeRowOf(order.charges) : data?.charges
+  const freeBps = order ? order.charges.discount_free_bps : (data?.discountFreeBps ?? 0)
+  const totals = useMemo(
+    () =>
+      data && chargeRow
+        ? cartTotals(cart, data.items, chargeRow, order ? true : (typeSetting?.service_charge ?? false), channel, orderDiscount)
+        : null,
+    [cart, data, chargeRow, order, typeSetting, channel, orderDiscount],
+  )
+  const open = useMemo(() => openOrders(orders ?? []), [orders])
+  // Total sementara tiap meja terbuka (terkirim dan belum dikirim), untuk daftar meja.
+  const tableTotals = useMemo(() => {
+    const out = new Map<string, number>()
+    if (!data) return out
+    for (const o of open.values()) {
+      const lines = [...sentCart(sentLines(outbox.entries ?? [], o.id)), ...o.drafts]
+      out.set(o.id, cartTotals(lines, data.items, chargeRowOf(o.charges), true, null)?.total ?? 0)
+    }
+    return out
+  }, [open, data, outbox.entries])
   const count = cart.reduce((sum, l) => sum + l.qty, 0)
 
   // Keranjang berubah: penjualan baru (ID baru), pembayaran diisi ulang.
   useEffect(() => {
     setSaleId('')
-  }, [cart, orderType, channelId, orderDiscount])
+  }, [cart, orderType, channelId, orderDiscount, activeId])
 
   // Pesanan berubah setelah diskon pesanan diberikan: diskon yang tidak lagi sah dihapus,
   // termasuk yang semula dalam batas outlet tetapi kini melebihinya.
   useEffect(() => {
     if (!orderDiscount || !totals || !data) return
     const gone = totals.orderBase === 0 || totals.orderDiscount <= 0
-    const overLimit = orderDiscount.approval.by === 'limit' && !withinLimit(totals.orderDiscount, totals.orderBase, data.discountFreeBps)
+    const overLimit = orderDiscount.approval.by === 'limit' && !withinLimit(totals.orderDiscount, totals.orderBase, freeBps)
     if (gone || overLimit) {
       setOrderDiscount(null)
       setNotice(
@@ -315,7 +435,7 @@ export function SaleScreen({
           : 'Diskon pesanan dihapus karena pesanan berubah dan diskonnya melebihi batas tanpa persetujuan. Beri ulang bila perlu.',
       )
     }
-  }, [totals, orderDiscount, data])
+  }, [totals, orderDiscount, data, freeBps])
 
   if (loadError) {
     return (
@@ -330,7 +450,7 @@ export function SaleScreen({
       </main>
     )
   }
-  if (!data) {
+  if (!data || !orders) {
     return (
       <main className="page space-y-4">
         {header}
@@ -380,8 +500,104 @@ export function SaleScreen({
     if (!next.length) setOrderDiscount(null)
   }
 
-  const online = orderType === 'online'
+  const online = kind === 'online'
   const adjusted = cart.some(isAdjusted) || orderDiscount !== null
+  const drafts = cart.filter(l => !l.locked)
+  const tableKitchen = order ? kitchenEntries(entries, order.id) : []
+  const tableRejected = order ? rejectedKitchen(entries, order.id) : []
+  const dineIn = data.types.find(t => t.order_type === 'dine_in')
+
+  /** Buka meja: kosong jadi pesanan baru di tablet (server baru tahu saat Kirim ke Dapur). */
+  function pickTable(table: DiningTable) {
+    if (!data) return
+    let target = open.get(table.id)
+    if (!target) {
+      if (!dineIn) {
+        setNotice('Makan di Tempat tidak aktif di outlet ini, jadi meja tidak bisa dibuka.')
+        return
+      }
+      target = {
+        id: newId(),
+        table_id: table.id,
+        table_name: table.name,
+        opened_at: new Date().toISOString(),
+        charges: tableCharges(data.charges, dineIn.service_charge, data.discountFreeBps),
+        drafts: [],
+        status: 'open',
+      }
+      const created = target
+      saveOrders(list => [...list, created])
+    }
+    setNotice('')
+    setMessage('')
+    if (!activeId) setWalkCart(cart)
+    setOrderDiscount(null)
+    setCart([...sentCart(sentLines(entries, target.id)), ...target.drafts])
+    setActiveId(target.id)
+    setBoard(false)
+    setView('menu')
+  }
+
+  /** Kembali ke daftar meja; isi meja tetap tersimpan di tablet. */
+  function leaveTable(toBoard = true) {
+    setActiveId(null)
+    setCart(walkCart)
+    setWalkCart([])
+    setOrderDiscount(null)
+    setMessage('')
+    setView('menu')
+    setBoard(toBoard)
+  }
+
+  /** Meja yang belum pernah dikirim ke dapur boleh ditutup tanpa bayar. */
+  function closeEmptyTable() {
+    if (!order || tableKitchen.length > 0) return
+    const id = order.id
+    saveOrders(list => list.filter(o => o.id !== id))
+    leaveTable()
+  }
+
+  async function sendKitchen() {
+    if (!order || !data) return
+    setMessage('')
+    const gone = unsellableDrafts(drafts, data.items)
+    if (gone.length) return setMessage('Ada menu yang sudah tidak dijual. Hapus dulu dari pesanan.')
+    const { payload, lines } = kitchenItems(drafts, data.items)
+    if (!payload.length) return
+    const sentAt = new Date().toISOString()
+    const ticket = {
+      id: newId(),
+      shift_id: shift.id,
+      cashier_id: userId,
+      sent_at: sentAt,
+      table_order: { id: order.id, table_id: order.table_id, opened_at: order.opened_at, charges: order.charges },
+      items: payload,
+    }
+    const meta: KitchenMeta = { table_order_id: order.id, table_name: order.table_name, lines, sent_at: sentAt, printed: false }
+    setBusy(true)
+    try {
+      let saved
+      if (pendingEntries(outbox.entries ?? []).length === 0 && shift.synced) {
+        const result = await sendCommand(device, 'kitchen', ticket)
+        if (result.ok) {
+          outbox.setReachable(true)
+          saved = await outbox.enqueue({ kind: 'kitchen', shift_id: shift.id, payload: ticket, meta, status: 'sent', result: result.data })
+        } else if (result.kind === 'rejected') {
+          setMessage(result.message)
+          if (/Muat ulang/.test(result.message)) void load()
+          return
+        } else {
+          outbox.setReachable(false)
+        }
+      }
+      // Tidak tersambung: simpan di tablet, kirim nanti. Tiket tetap bisa dicetak sekarang.
+      saved ??= await outbox.enqueue({ kind: 'kitchen', shift_id: shift.id, payload: { ...ticket, offline: true }, meta })
+      setCart(c => c.filter(l => l.locked))
+      printKitchen(saved, timezone)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   function clearAdjustments() {
     setCart(c => c.map(({ discount: _d, compliment: _c, ...l }) => l))
@@ -415,6 +631,7 @@ export function SaleScreen({
   function openPay() {
     if (!totals) return
     if (totals.problem) return
+    if (order && (drafts.length > 0 || tableRejected.length > 0)) return
     if (online && adjusted) return
     setMessage('')
     setNonCash({})
@@ -441,9 +658,9 @@ export function SaleScreen({
   }
 
   async function submit() {
-    if (!totals || !settlement || !data || !typeSetting) return
+    if (!totals || !settlement || !data || !chargeRow || (!typeSetting && !order)) return
     setMessage('')
-    if (orderType === 'online') {
+    if (kind === 'online') {
       if (!channel) return setMessage('Pilih kanal online.')
       if (!channelRef.trim()) return setMessage('Isi nomor pesanan dari aplikasi kanal.')
     } else {
@@ -453,10 +670,11 @@ export function SaleScreen({
     }
     const entries = outbox.entries ?? []
     const seq = nextSeq(entries, shift.business_date, server.seq)
-    const queue = typeSetting.queue_number ? nextQueue(entries, shift.business_date, server.queue) : null
+    // Pesanan meja tidak memakai nomor antrean: nama meja yang tercetak.
+    const queue = !order && typeSetting?.queue_number ? nextQueue(entries, shift.business_date, server.queue) : null
     const cash = data.methods.find(m => m.kind === 'cash')
     const payments =
-      orderType === 'online'
+      kind === 'online'
         ? []
         : [
             ...Object.entries(nonCash).map(([method_id, v]) => ({ method_id, amount: parsePrice(v) })),
@@ -465,28 +683,29 @@ export function SaleScreen({
               : []),
           ]
     const c = data.charges
-    const service = c.service_enabled && typeSetting.service_charge
+    const service = c.service_enabled && Boolean(typeSetting?.service_charge)
     const orderedAt = new Date().toISOString()
     // Harga dan pengaturan saat transaksi ikut dikirim; dipakai server bila penjualan ini terkirim susulan.
     const sale = {
       id: saleId,
       shift_id: shift.id,
       cashier_id: userId,
-      ordered_at: orderedAt,
-      order_type: orderType,
+      ordered_at: order ? order.opened_at : orderedAt,
+      ...(order ? { table_order_id: order.id, paid_at: orderedAt } : {}),
+      order_type: kind,
       receipt_seq: seq,
       queue_number: queue,
       channel_id: channel?.id ?? null,
-      channel_order_ref: orderType === 'online' ? channelRef.trim() : null,
+      channel_order_ref: kind === 'online' ? channelRef.trim() : null,
       items: cart.map(l => {
-        const item = data.items.get(l.itemId)!
+        const item = data.items.get(l.itemId)
         return {
           menu_item_id: l.itemId,
           qty: l.qty,
           modifiers: l.modifierIds,
           note: l.note || null,
-          unit_price: unitPrice(item, channel),
-          modifier_prices: Object.fromEntries(modifiersOf(item, l.modifierIds).map(m => [m.id, m.extra_price])),
+          unit_price: lineUnitPrice(item, l, channel),
+          modifier_prices: Object.fromEntries(lineModifiers(item, l).map(m => [m.id, m.extra_price])),
           ...(l.discount ? { discount: l.discount } : {}),
           ...(l.compliment ? { compliment: l.compliment } : {}),
         }
@@ -494,7 +713,7 @@ export function SaleScreen({
       ...(orderDiscount ? { order_discount: orderDiscount } : {}),
       payments,
       expected_total: totals.total,
-      charges: {
+      charges: order ? order.charges : {
         tax_bps: c.tax_enabled ? c.tax_bps : 0,
         tax_included: c.tax_enabled && c.tax_included,
         service_bps: service ? c.service_bps : 0,
@@ -513,7 +732,7 @@ export function SaleScreen({
       cash: online ? 0 : settlement.cashDue,
       change: online ? 0 : settlement.change,
       cash_rounding: online ? 0 : settlement.rounding,
-      label: online && channel ? channel.name : orderTypeName[orderType],
+      label: order ? `Meja ${order.table_name}` : online && channel ? channel.name : orderTypeName[kind],
       payment: online
         ? (channel?.name ?? 'Kanal')
         : [
@@ -521,11 +740,21 @@ export function SaleScreen({
             ...(settlement.cashDue > 0 ? [cash?.name ?? 'Tunai'] : []),
           ].join(' + ') || 'Tanpa Bayar',
       ordered_at: orderedAt,
-      item_names: cart.map(l => data.items.get(l.itemId)!.name),
+      item_names: cart.map(l => lineName(data.items.get(l.itemId), l)),
     }
     const finish = (done: Done) => {
       setDone(done)
-      setCart([])
+      if (order) {
+        const id = order.id
+        const closedAt = new Date().toISOString()
+        saveOrders(list => list.map(o => (o.id === id ? { ...o, status: 'paid', drafts: [], closed_at: closedAt } : o)))
+        setActiveId(null)
+        setCart(walkCart)
+        setWalkCart([])
+        setBoard(true)
+      } else {
+        setCart([])
+      }
       setOrderDiscount(null)
       setNotice('')
       setChannelRef('')
@@ -546,6 +775,12 @@ export function SaleScreen({
           setMessage(result.message)
           // Nomor struk atau antrean bentrok, atau menu berubah: muat ulang agar angka segar.
           if (/sudah dipakai|Muat ulang/.test(result.message)) void load()
+          // Meja sudah dibayar di server (misalnya dari kiriman sebelumnya): tandai lunas di tablet.
+          if (order && /sudah dibayar/.test(result.message)) {
+            const id = order.id
+            saveOrders(list => list.map(o => (o.id === id ? { ...o, status: 'paid', closed_at: new Date().toISOString() } : o)))
+            leaveTable()
+          }
           return
         }
         outbox.setReachable(false)
@@ -600,13 +835,63 @@ export function SaleScreen({
     )
   }
 
+  const tabs = data.tables.length > 0 && !order && (
+    <div className="flex gap-2" role="tablist" aria-label="Cara Berjualan">
+      <button type="button" role="tab" aria-selected={!board} className={`btn flex-1 ${!board ? 'btn-primary' : ''}`} onClick={() => setBoard(false)}>
+        <ShoppingBag className="size-4" />
+        Pesanan Langsung
+      </button>
+      <button type="button" role="tab" aria-selected={board} className={`btn flex-1 ${board ? 'btn-primary' : ''}`} onClick={() => setBoard(true)}>
+        <LayoutGrid className="size-4" />
+        Meja{open.size > 0 ? ` · ${open.size} Terisi` : ''}
+      </button>
+    </div>
+  )
+  const cachedNote = cachedData && (
+    <p className="small -mt-2 text-ink-muted">Menu dan harga dari salinan terakhir di tablet; disegarkan saat tersambung.</p>
+  )
+
+  if (board && !order) {
+    return (
+      <main className="page space-y-4">
+        {header}
+        {cachedNote}
+        {tabs}
+        {notice && (
+          <p role="status" className="small rounded-md border border-line bg-surface-200 px-3 py-2">
+            {notice}
+          </p>
+        )}
+        <TableBoard areas={data.areas} tables={data.tables} open={open} totals={tableTotals} now={now} onPick={pickTable} />
+      </main>
+    )
+  }
+
   return (
     <main className="page space-y-4 pb-28">
       {header}
-      {cachedData && (
-        <p className="small -mt-2 text-ink-muted">Menu dan harga dari salinan terakhir di tablet; disegarkan saat tersambung.</p>
-      )}
+      {cachedNote}
+      {tabs}
 
+      {order ? (
+        <div className="flex items-center justify-between gap-3 rounded-md border border-brand bg-surface-300 px-3 py-2">
+          <p>
+            <span className="text-lg font-semibold">Meja {order.table_name}</span>
+            <span className="small text-ink-muted"> · dibuka {formatTime(order.opened_at, timezone)}</span>
+          </p>
+          <div className="flex shrink-0 gap-2">
+            {tableKitchen.length === 0 && drafts.length === 0 && (
+              <button type="button" className="btn" onClick={closeEmptyTable}>
+                Tutup Meja
+              </button>
+            )}
+            <button type="button" className="btn" onClick={() => leaveTable()}>
+              <LayoutGrid className="size-4" />
+              Daftar Meja
+            </button>
+          </div>
+        </div>
+      ) : (
       <div className="flex gap-2" role="radiogroup" aria-label="Jenis Pesanan">
         {data.types.map(t => (
           <button
@@ -621,8 +906,9 @@ export function SaleScreen({
           </button>
         ))}
       </div>
+      )}
 
-      {orderType === 'online' && (
+      {kind === 'online' && (
         <div className="card space-y-3">
           {data.channels.length === 0 ? (
             <p className="small text-error">Belum ada kanal online yang aktif di outlet ini.</p>
@@ -687,7 +973,9 @@ export function SaleScreen({
           <button type="button" className="btn btn-primary btn-lg mx-auto flex w-full max-w-md justify-between" onClick={() => setView('cart')}>
             <span className="flex items-center gap-2">
               <ShoppingBag className="size-5" />
+              {order ? `Meja ${order.table_name} · ` : ''}
               {count} Item
+              {order && drafts.length > 0 && <span className="tag">Belum Dikirim</span>}
             </span>
             <span className="font-mono">{formatRupiah(totals.total)}</span>
           </button>
@@ -753,7 +1041,7 @@ export function SaleScreen({
 
       {view === 'cart' && totals && !adjusting && (
         <Sheet
-          title={`Pesanan · ${orderTypeName[orderType]}${channel ? ` ${channel.name}` : ''}`}
+          title={order ? `Meja ${order.table_name}` : `Pesanan · ${orderTypeName[kind]}${channel ? ` ${channel.name}` : ''}`}
           onClose={() => setView('menu')}
           footer={
             <div className="space-y-2">
@@ -770,14 +1058,31 @@ export function SaleScreen({
                   </button>
                 </div>
               )}
-              <button
-                type="button"
-                className="btn btn-primary btn-block btn-lg"
-                onClick={openPay}
-                disabled={Boolean(totals.problem) || (online && adjusted)}
-              >
-                {totals.total === 0 ? 'Lanjut, Tanpa Bayar' : `Bayar ${formatRupiah(totals.total)}`}
-              </button>
+              {order && message && (
+                <p role="alert" className="small text-error">
+                  {message}
+                </p>
+              )}
+              {order && drafts.length > 0 ? (
+                <>
+                  <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => void sendKitchen()} disabled={busy}>
+                    <ChefHat className="size-5" />
+                    {busy ? 'Mengirim…' : `Kirim ke Dapur · ${drafts.reduce((sum, l) => sum + l.qty, 0)} Item`}
+                  </button>
+                  <p className="small text-center text-ink-muted">Bayar setelah semua item dikirim ke dapur.</p>
+                </>
+              ) : order && tableRejected.length > 0 ? (
+                <p className="small text-error">Ada kiriman ke dapur yang ditolak server. Bereskan di antrean sebelum meja dibayar.</p>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-block btn-lg"
+                  onClick={openPay}
+                  disabled={Boolean(totals.problem) || (online && adjusted)}
+                >
+                  {totals.total === 0 ? 'Lanjut, Tanpa Bayar' : `Bayar ${formatRupiah(totals.total)}`}
+                </button>
+              )}
             </div>
           }
         >
@@ -789,16 +1094,19 @@ export function SaleScreen({
           <ul className="divide-y divide-line">
             {cart.map(l => {
               const item = data.items.get(l.itemId)
-              if (!item) return null
-              const mods = modifiersOf(item, l.modifierIds)
+              if (!item && !l.locked) return null
+              const name = lineName(item, l)
+              const mods = lineModifiers(item, l)
               const line = totals.lines[l.key]
               const locked = isAdjusted(l)
+              const fixedQty = locked || Boolean(l.locked)
               return (
                 <li key={l.key} className="flex items-start gap-3 py-3">
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">
-                      {item.name}
-                      {locked && <span className="font-normal text-ink-muted"> ×{l.qty}</span>}
+                      {name}
+                      {fixedQty && <span className="font-normal text-ink-muted"> ×{l.qty}</span>}
+                      {order && (l.locked ? <span className="tag ml-2 font-normal">Terkirim</span> : <span className="tag ml-2 font-normal">Belum Dikirim</span>)}
                     </p>
                     {mods.length > 0 && <p className="small text-ink-muted">{mods.map(m => m.name).join(', ')}</p>}
                     {l.note && <p className="small italic text-ink-muted">{l.note}</p>}
@@ -826,29 +1134,29 @@ export function SaleScreen({
                     )}
                   </div>
                   <div className="flex items-center gap-1">
-                    {!online && (
+                    {!online && (!order || l.locked) && (
                       <button
                         type="button"
                         className={`btn btn-icon tip tip-left ${locked ? 'btn-primary' : ''}`}
                         data-tip={locked ? 'Ubah Diskon atau Compliment' : 'Diskon atau Compliment'}
-                        aria-label={`Diskon atau compliment ${item.name}`}
+                        aria-label={`Diskon atau compliment ${name}`}
                         onClick={() => setAdjusting({ line: l.key })}
                       >
                         <Percent className="size-4" />
                       </button>
                     )}
-                    {l.qty === 1 || locked ? (
+                    {!l.locked && (l.qty === 1 || locked) ? (
                       <button
                         type="button"
                         className="btn btn-icon tip tip-left text-error"
                         data-tip="Hapus Item"
                         onClick={() => setQty(l.key, 0)}
-                        aria-label={`Hapus ${item.name}`}
+                        aria-label={`Hapus ${name}`}
                       >
                         <Trash2 className="size-4" />
                       </button>
                     ) : null}
-                    {!locked && <Qty value={l.qty} onChange={qty => setQty(l.key, qty)} min={1} />}
+                    {!fixedQty && <Qty value={l.qty} onChange={qty => setQty(l.key, qty)} min={1} />}
                   </div>
                 </li>
               )
@@ -856,6 +1164,9 @@ export function SaleScreen({
           </ul>
           {cart.some(isAdjusted) && (
             <p className="small text-ink-muted">Jumlah item yang sudah diberi diskon atau compliment dikunci. Hapus potongannya untuk mengubah jumlah.</p>
+          )}
+          {order && sent.length > 0 && (
+            <p className="small text-ink-muted">Item yang sudah dikirim ke dapur tidak bisa dihapus atau diubah jumlahnya.</p>
           )}
           {!online && (
             <button type="button" className="btn btn-block" onClick={() => setAdjusting('order')}>
@@ -878,7 +1189,7 @@ export function SaleScreen({
               </div>
             ))}
             <div className="flex justify-between font-semibold">
-              <dt>Total</dt>
+              <dt>{order && drafts.length > 0 ? 'Total Sementara' : 'Total'}</dt>
               <dd className="font-mono">{formatRupiah(totals.total)}</dd>
             </div>
             {totals.complimentValue > 0 && (
@@ -888,6 +1199,14 @@ export function SaleScreen({
               </div>
             )}
           </dl>
+          {order && (
+            <KitchenList
+              entries={tableKitchen.concat(tableRejected)}
+              timezone={timezone}
+              onPrint={e => printKitchen(e, timezone)}
+              onMarkPrinted={e => void outbox.annotate(e, { ...(e.meta as KitchenMeta), printed: true })}
+            />
+          )}
         </Sheet>
       )}
 
@@ -902,7 +1221,7 @@ export function SaleScreen({
               allowCompliment
               complimentHint="Semua item di pesanan ini jadi compliment; diskon yang sudah ada dilepas."
               types={data.complimentTypes}
-              freeBps={data.discountFreeBps}
+              freeBps={freeBps}
               can={can}
               onApply={applyOrder}
               onClose={() => setAdjusting(null)}
@@ -910,17 +1229,17 @@ export function SaleScreen({
           )
         }
         const l = cart.find(x => x.key === adjusting.line)
-        const item = l && data.items.get(l.itemId)
-        if (!l || !item) return null
+        if (!l) return null
+        const item = data.items.get(l.itemId)
         return (
           <AdjustSheet
             device={device}
-            title={`${item.name} ×${l.qty}`}
+            title={`${lineName(item, l)} ×${l.qty}`}
             base={totals.lines[l.key]?.value ?? 0}
             current={l.discount ? { discount: l.discount } : l.compliment ? { compliment: l.compliment } : null}
             allowCompliment
             types={data.complimentTypes}
-            freeBps={data.discountFreeBps}
+            freeBps={freeBps}
             can={can}
             onApply={a => applyLine(l.key, a)}
             onClose={() => setAdjusting(null)}
@@ -941,7 +1260,7 @@ export function SaleScreen({
             </div>
           }
         >
-          {orderType === 'online' ? (
+          {kind === 'online' ? (
             <p>
               Dibayar lewat <span className="font-semibold">{channel?.name ?? 'kanal'}</span>. Tidak masuk kas laci.
             </p>

@@ -1,4 +1,4 @@
-import { ChevronRight, LogOut, ShieldCheck } from 'lucide-react'
+import { Calculator, ChevronRight, LogOut, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { roleName, type Role } from '@/lib/roles'
@@ -72,6 +72,16 @@ export default async function Home() {
             )
           )}
         </section>
+
+        {businesses.data.length > 0 && (
+          <section className="space-y-2">
+            <Link href="/kasir" className="btn btn-primary btn-block btn-lg">
+              <Calculator className="size-5" />
+              Buka Kasir
+            </Link>
+            <p className="small text-center text-ink-muted">Untuk tablet atau HP kasir yang sudah dipasang di outlet.</p>
+          </section>
+        )}
 
         {isAdmin.data === true && (
           <Link href="/admin" className="btn">

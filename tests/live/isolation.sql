@@ -109,8 +109,8 @@ insert into public.channel_item_prices (business_id, channel_id, menu_item_id, p
   where business_id = '7e570000-0000-4000-8000-0000000000a1' and logo = 'gofood';
 insert into public.table_areas (id, business_id, outlet_id, name) values
   ('7e570000-0000-4000-8000-0000000000a8', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'Teras Uji');
-insert into public.dining_tables (business_id, outlet_id, area_id, name) values
-  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000a8', 'A1');
+insert into public.dining_tables (id, business_id, outlet_id, area_id, name) values
+  ('7e570000-0000-4000-8000-0000000000f1', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000a8', 'A1');
 insert into public.devices (id, business_id, outlet_id, number, name) values
   ('7e570000-0000-4000-8000-0000000000a7', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 1, 'Kasir 1');
 insert into public.device_pair_codes (device_id, business_id, outlet_id, code, expires_at) values
@@ -158,6 +158,10 @@ insert into public.settlements (business_id, outlet_id, business_day_id, version
    '7e570000-0000-4000-8000-000000000c01', '{}', '{}');
 insert into public.outbox_events (business_id, outlet_id, kind, ref_id) values
   ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'day_settled', '7e570000-0000-4000-8000-0000000000a9');
+insert into public.table_orders (id, business_id, outlet_id, business_day_id, table_id, table_name, device_id, opened_at, opened_by, charges) values
+  ('7e570000-0000-4000-8000-0000000000f2', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000a9', '7e570000-0000-4000-8000-0000000000f1', 'A1', '7e570000-0000-4000-8000-0000000000a7', now(), '7e570000-0000-4000-8000-000000000c01', '{}');
+insert into public.kitchen_tickets (id, business_id, outlet_id, table_order_id, number, device_id, shift_id, sent_at, sent_by, items) values
+  ('7e570000-0000-4000-8000-0000000000f3', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000f2', 1, '7e570000-0000-4000-8000-0000000000a7', '7e570000-0000-4000-8000-0000000000aa', now(), '7e570000-0000-4000-8000-000000000c01', '[{"name": "Es Teh", "qty": 1}]');
 
 -- ---------------------------------------------------------------------------
 -- Pemeriksaan
@@ -187,7 +191,7 @@ declare
     'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
     'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
     'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds',
-    'settlements', 'device_queue_status', 'outbox_events'];
+    'settlements', 'device_queue_status', 'outbox_events', 'table_orders', 'kitchen_tickets'];
   t text;
   col text;
   n bigint;
@@ -287,6 +291,10 @@ begin
   perform pg_temp.check('kasir melihat void outletnya', cashier_a, 'select count(*) from public.refunds', 'count=1');
   perform pg_temp.check('kasir melihat Settlement outletnya', cashier_a, 'select count(*) from public.settlements', 'count=1');
   perform pg_temp.check('pelayan tidak melihat Settlement', waiter_a, 'select count(*) from public.settlements', 'count=0');
+  perform pg_temp.check('kasir melihat meja terbuka outletnya', cashier_a, 'select count(*) from public.kitchen_tickets', 'count=1');
+  perform pg_temp.check('pelayan belum melihat meja terbuka', waiter_a, 'select count(*) from public.table_orders', 'count=0');
+  perform pg_temp.check('meja tidak bisa ditandai lunas langsung', owner_a,
+    'with x as (update public.table_orders set status = ''paid'' returning 1) select count(*) from x', 'deny:permission denied');
   perform pg_temp.check('pemilik tidak bisa membaca outbox', owner_a, 'select count(*) from public.outbox_events', 'hidden');
   perform pg_temp.check('antrean perangkat tidak bisa ditulis langsung', owner_a,
     'with x as (update public.device_queue_status set pending = 0 returning 1) select count(*) from x', 'deny:permission denied');

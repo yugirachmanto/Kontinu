@@ -3,10 +3,11 @@
 import { formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
 import { failedEntries, pendingEntries, type Entry, type SaleMeta } from '@/lib/outbox'
+import type { KitchenMeta } from '@/lib/table-order'
 import { isVoidMeta, voidReasonName } from '@/lib/void'
 import { Sheet } from './sheet'
 
-const kindName: Record<Entry['kind'], string> = { open_shift: 'Buka Shift', sale: 'Penjualan', void: 'Void', close_shift: 'Tutup Shift' }
+const kindName: Record<Entry['kind'], string> = { open_shift: 'Buka Shift', sale: 'Penjualan', void: 'Void', close_shift: 'Tutup Shift', kitchen: 'Kirim ke Dapur' }
 
 /** Penanda di kepala layar: Online, Offline dengan jumlah menunggu, atau Perlu Tindakan. */
 export function StatusChip({
@@ -49,6 +50,11 @@ function describe(entry: Entry, timezone: string) {
     const m = entry.meta
     const what = m.kind === 'full' ? 'Struk utuh' : 'Sebagian'
     return `${m.bill_number} · ${formatTime(m.voided_at, timezone)} · ${what} · ${voidReasonName[m.reason]} · Kembali ${formatRupiah(m.refund)} ${m.method}`
+  }
+  if (entry.kind === 'kitchen' && entry.meta) {
+    const m = entry.meta as KitchenMeta
+    const count = m.lines.reduce((sum, l) => sum + l.qty, 0)
+    return `Meja ${m.table_name} · ${formatTime(m.sent_at, timezone)} · ${count} item`
   }
   return formatTime(entry.created_at, timezone)
 }

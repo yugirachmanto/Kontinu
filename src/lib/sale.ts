@@ -69,6 +69,13 @@ export interface ComplimentInput {
   approval: Approval
 }
 
+/** Harga yang dikunci saat item meja dikirim ke dapur; tidak ikut berubah bila menu berubah. */
+export interface LockedPrice {
+  name: string
+  unit_price: number
+  modifiers: (ModifierOption & { group: string })[]
+}
+
 export interface CartLine {
   key: string
   itemId: string
@@ -77,6 +84,8 @@ export interface CartLine {
   note: string
   discount?: DiscountInput
   compliment?: ComplimentInput
+  /** Item meja yang sudah dikirim ke dapur: harga terkunci, jumlah tidak bisa diubah. */
+  locked?: LockedPrice
 }
 
 export const isAdjusted = (line: Pick<CartLine, 'discount' | 'compliment'>) => Boolean(line.discount || line.compliment)
@@ -106,8 +115,22 @@ export function modifiersOf(item: SellItem, ids: readonly string[]): (ModifierOp
   return item.groups.flatMap(g => g.modifiers.filter(m => ids.includes(m.id)).map(m => ({ ...m, group: g.name })))
 }
 
-export function linePrice(item: SellItem, line: Pick<CartLine, 'modifierIds'>, channel: SaleChannel | null): number {
-  return unitPrice(item, channel) + modifiersOf(item, line.modifierIds).reduce((sum, m) => sum + m.extra_price, 0)
+/** Pilihan tambahan sebuah baris: yang terkunci, atau dari menu saat ini. */
+export function lineModifiers(item: SellItem | undefined, line: Pick<CartLine, 'modifierIds' | 'locked'>): (ModifierOption & { group: string })[] {
+  if (line.locked) return line.locked.modifiers
+  return item ? modifiersOf(item, line.modifierIds) : []
+}
+
+/** Harga satu porsi baris tanpa pilihan tambahan: yang terkunci, atau menurut jenis pesanan. */
+export function lineUnitPrice(item: SellItem | undefined, line: Pick<CartLine, 'locked'>, channel: SaleChannel | null): number {
+  if (line.locked) return line.locked.unit_price
+  return item ? unitPrice(item, channel) : 0
+}
+
+export const lineName = (item: SellItem | undefined, line: Pick<CartLine, 'locked'>) => line.locked?.name ?? item?.name ?? 'Menu'
+
+export function linePrice(item: SellItem | undefined, line: Pick<CartLine, 'modifierIds'> & { locked?: LockedPrice }, channel: SaleChannel | null): number {
+  return lineUnitPrice(item, line, channel) + lineModifiers(item, line).reduce((sum, m) => sum + m.extra_price, 0)
 }
 
 /** Pesan bila pilihan belum sesuai aturan grup; kosong bila sudah benar. */
@@ -127,7 +150,7 @@ export const lineKey = (itemId: string, modifierIds: readonly string[], note: st
 /** Baris yang sudah diberi diskon atau compliment tidak digabung; menu yang sama jadi baris baru. */
 export function addLine(cart: readonly CartLine[], line: Omit<CartLine, 'key' | 'discount' | 'compliment'>): CartLine[] {
   const base = lineKey(line.itemId, line.modifierIds, line.note)
-  const existing = cart.find(l => l.key.split('#')[0] === base && !isAdjusted(l))
+  const existing = cart.find(l => l.key.split('#')[0] === base && !isAdjusted(l) && !l.locked)
   if (existing) return cart.map(l => (l === existing ? { ...l, qty: Math.min(999, l.qty + line.qty) } : l))
   let key = base
   for (let n = 2; cart.some(l => l.key === key); n++) key = `${base}#${n}`
@@ -161,7 +184,7 @@ export function cartTotals(
   let problem = ''
   for (const l of cart) {
     const item = items.get(l.itemId)
-    if (!item) continue
+    if (!item && !l.locked) continue
     const price = linePrice(item, l, channel)
     const value = price * l.qty
     if (l.compliment) {
@@ -171,7 +194,7 @@ export function cartTotals(
     }
     let discount = l.discount ? discountAmount(value, l.discount) : 0
     if (discount > value) {
-      problem = `Diskon ${item.name} melebihi harganya.`
+      problem = `Diskon ${lineName(item, l)} melebihi harganya.`
       discount = value
     }
     lines[l.key] = { value, discount }

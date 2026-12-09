@@ -14,8 +14,8 @@ export type SendResult =
   | { ok: true; data: Record<string, unknown> }
   | { ok: false; kind: 'rejected' | 'retry'; message: string }
 
-const rpcName: Record<EntryKind, string> = { open_shift: 'open_shift', sale: 'record_sale', void: 'void_sale', close_shift: 'close_shift' }
-const argName: Record<EntryKind, string> = { open_shift: 'shift', sale: 'sale', void: 'request', close_shift: 'shift' }
+const rpcName: Record<EntryKind, string> = { open_shift: 'open_shift', sale: 'record_sale', void: 'void_sale', close_shift: 'close_shift', kitchen: 'send_to_kitchen' }
+const argName: Record<EntryKind, string> = { open_shift: 'shift', sale: 'sale', void: 'request', close_shift: 'shift', kitchen: 'ticket' }
 
 /** Kirim satu perintah kasir ke server. Tidak tersambung atau terlalu lama dianggap "coba lagi". */
 export async function sendCommand(device: PairedDevice, kind: EntryKind, payload: Record<string, unknown>): Promise<SendResult> {
@@ -118,6 +118,16 @@ export function useOutbox(device: PairedDevice | null) {
     [flush, reload],
   )
 
+  /** Ubah catatan tablet pada entri (misalnya tanda tiket dapur sudah tercetak); status kirim tidak berubah. */
+  const annotate = useCallback(
+    async (entry: Entry, meta: Entry['meta']) => {
+      const current = (await listEntries()).find(e => e.key === entry.key)
+      if (current) await putEntry({ ...current, meta })
+      await reload()
+    },
+    [reload],
+  )
+
   /** Kirim ulang entri yang ditolak (misalnya setelah izin atau langganan dibereskan). */
   const retry = useCallback(
     async (entry: Entry) => {
@@ -165,7 +175,7 @@ export function useOutbox(device: PairedDevice | null) {
     }
   }, [device, flush, storageFailed])
 
-  return { entries, reachable, sending, storageFailed, setReachable, flush, enqueue, retry, reload }
+  return { entries, reachable, sending, storageFailed, setReachable, flush, enqueue, retry, reload, annotate }
 }
 
 export type Outbox = ReturnType<typeof useOutbox>

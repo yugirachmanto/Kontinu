@@ -42,8 +42,9 @@ Penjualan tunai satu menu tanpa pilihan: **ketuk menu → Bayar → Uang pas →
 
 | Layar | Isi dan aksi |
 |---|---|
-| Daftar meja | Kosong atau terisi, total sementara, lama terbuka |
-| Pesanan meja | Item terkirim dan belum terkirim, tambah item, **Kirim ke dapur**, tagihan sementara, bayar |
+| Daftar meja | Tab **Meja** di kasir (muncul bila outlet punya meja), per area: kosong atau terisi, total sementara, lama terbuka, tanda Belum Dikirim. Ketuk meja kosong untuk membukanya |
+| Pesanan meja | Item **Terkirim** (terkunci, tidak bisa dihapus) dan **Belum Dikirim**, tambah item, **Kirim ke Dapur**, total sementara, bayar. Bayar baru bisa setelah semua item dikirim. Diskon dan compliment hanya pada item terkirim. **Tutup Meja** hanya untuk meja yang belum pernah dikirim ke dapur. Tanpa internet: kiriman masuk antrean dan tiket tetap dicetak |
+| Tiket dapur | Dicetak lewat RawBT saat Kirim ke Dapur, hanya item baru, tanpa harga. Selama printer belum pasti jalan, setiap tiket bertanda **Belum Tercetak** sampai kasir menekan Sudah Tercetak; tombol Cetak untuk mencoba lagi |
 | Pindah meja | Pilih meja kosong |
 | Gabung meja | Pilih meja terisi, lihat ringkasan, konfirmasi. Ditolak bila sudah ada pembayaran |
 | Pisah bill | Pilih cara: per item, bagi rata, nominal bebas |
@@ -95,6 +96,7 @@ Manager yang masuk dengan akunnya sendiri tidak diminta PIN. Kasir tanpa hak mel
 1. Pilih outlet dan hari bisnis. Bawaan: hari tertua yang belum di-Settlement atau sedang dibuka ulang.
 2. Daftar syarat, tiap baris bertanda Beres, Perhatikan, atau Menghalangi:
    - Semua shift ditutup (menghalangi). Shift ditutup dari tablet.
+   - Tidak ada meja terbuka (menghalangi). Meja yang terbuka dibayar dulu di tablet.
    - Antrean perangkat terkirim. Tablet yang masih melaporkan kiriman menunggu menghalangi. Tablet yang belum melapor sejak shift terakhirnya ditutup perlu centang konfirmasi.
    - Kas sesuai. Bila ada selisih, catatan selisih wajib diisi.
 3. Ringkasan sementara: struk, penjualan bersih, total tagihan (layanan dan pajak), diterima, dikembalikan, selisih kas; per metode bayar; per jenis pesanan dan kanal; shift dan kas; void per alasan; compliment dengan HPP; daftar Perlu Diperiksa (Selisih Harga, persetujuan, Bentrok, void setelah Settlement, kiriman ditolak).

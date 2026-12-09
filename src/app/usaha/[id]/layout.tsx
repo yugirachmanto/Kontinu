@@ -9,10 +9,12 @@ import { signOut } from '../../masuk/actions'
 export default async function BusinessLayout({ children, params }: { children: ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params
   const { supabase, user } = await requireUser()
-  const [business, me, canSettle, ...approve] = await Promise.all([
+  const [business, me, canSettle, canSell, canShift, ...approve] = await Promise.all([
     supabase.from('businesses').select('id, name').eq('id', id).maybeSingle(),
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
     supabase.rpc('can_i', { target_business: id, target_permission: 'close_day' }),
+    supabase.rpc('can_i', { target_business: id, target_permission: 'take_payment' }),
+    supabase.rpc('can_i', { target_business: id, target_permission: 'run_shift' }),
     ...approvalPermissions.map(p => supabase.rpc('can_i', { target_business: id, target_permission: p })),
   ])
   const canApprove = approve.some(r => r.data === true)
@@ -27,6 +29,7 @@ export default async function BusinessLayout({ children, params }: { children: R
     {
       label: 'Operasional',
       items: [
+        ...(canSell.data === true || canShift.data === true ? [{ href: '/kasir', label: 'Buka Kasir', icon: 'cashier' as const }] : []),
         { href: `${base}/penjualan`, label: 'Penjualan', icon: 'sales' },
         { href: `${base}/shift`, label: 'Shift', icon: 'shift' },
         ...(canSettle.data === true ? [{ href: `${base}/settlement`, label: 'Settlement', icon: 'settlement' as const }] : []),

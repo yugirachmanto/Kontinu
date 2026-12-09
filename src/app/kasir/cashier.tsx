@@ -601,6 +601,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         userId={userId}
         can={info.can ?? { discount: false, compliment: false }}
         outbox={outbox}
+        timezone={info.timezone}
         header={
           <>
             {header}

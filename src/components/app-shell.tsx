@@ -2,6 +2,7 @@
 
 import {
   Bike,
+  Calculator,
   ChevronLeft,
   ClipboardCheck,
   CreditCard,
@@ -38,6 +39,7 @@ const icons = {
   sales: Receipt,
   shift: Clock,
   settlement: ClipboardCheck,
+  cashier: Calculator,
   member: Users,
   permission: ShieldCheck,
   pin: KeyRound,
