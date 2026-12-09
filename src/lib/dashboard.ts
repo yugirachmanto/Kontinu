@@ -13,12 +13,22 @@ export interface DashboardTotals {
   refund: number
 }
 
+export interface DashboardBreakdown {
+  by_method: { name: string; kind: string; amount: number }[]
+  by_category: { name: string; qty: number; value: number }[]
+  by_order_type: { order_type: string; receipts: number; net: number }[]
+  by_channel: { name: string; logo: string | null; receipts: number; net: number }[]
+  /** Pesanan Online aktif dan ada kanal terpasang di salah satu outlet. */
+  channels_active: boolean
+}
+
 export interface DashboardData {
   from: string
   to: string
   outlets: number
   current: DashboardTotals
   previous: DashboardTotals
+  breakdown: DashboardBreakdown
   by_day: { date: string; net: number; receipts: number }[]
   by_hour: { hour: number; net: number; receipts: number }[]
 }

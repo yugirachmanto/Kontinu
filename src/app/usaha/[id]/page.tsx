@@ -2,6 +2,8 @@ import { ArrowDownRight, ArrowUpRight, ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
+import { BreakdownList } from '@/components/breakdown-list'
+import { ChannelLogo } from '@/components/channel-logo'
 import { SalesChart, type ChartBar } from '@/components/sales-chart'
 import {
   average,
@@ -16,6 +18,8 @@ import {
   type DashboardData,
 } from '@/lib/dashboard'
 import { formatRupiah } from '@/lib/menu'
+import { orderTypeName, type OrderType } from '@/lib/order-types'
+import { paymentKindName, type PaymentKind } from '@/lib/payment-methods'
 import { roleName, type Role } from '@/lib/roles'
 import { formatBusinessDate } from '@/lib/shifts'
 import { chosenOutlet } from '@/lib/supabase/outlet'
@@ -243,6 +247,49 @@ export default async function OverviewPage({ params, searchParams }: { params: P
               <SalesChart bars={bars} caption={`Penjualan bersih ${rangeLabel}`} labelEvery={labelEvery} />
             )}
           </div>
+
+          {/* Rincian periode yang sama. Kanal hanya tampil bila dipakai. Kosong bila database belum diperbarui. */}
+          {data.breakdown && (
+            <div className="grid gap-4 md:grid-cols-2">
+              <BreakdownList
+                title="Metode Bayar"
+                note="Uang diterima, sesudah refund."
+                rows={data.breakdown.by_method.map(m => ({
+                  key: `${m.kind}-${m.name}`,
+                  label: m.name,
+                  value: m.amount,
+                  // Jenis metode hanya ditulis bila berbeda dari namanya.
+                  detail: paymentKindName[m.kind as PaymentKind] === m.name ? undefined : paymentKindName[m.kind as PaymentKind],
+                }))}
+              />
+              <BreakdownList
+                title="Kategori"
+                note="Nilai menu sesudah void, sebelum diskon pesanan."
+                rows={data.breakdown.by_category.map(c => ({ key: c.name, label: c.name, value: c.value, detail: `${c.qty} porsi` }))}
+              />
+              <BreakdownList
+                title="Jenis Pesanan"
+                rows={data.breakdown.by_order_type.map(t => ({
+                  key: t.order_type,
+                  label: orderTypeName[t.order_type as OrderType] ?? t.order_type,
+                  value: t.net,
+                  detail: `${t.receipts} transaksi`,
+                }))}
+              />
+              {(data.breakdown.channels_active || data.breakdown.by_channel.length > 0) && (
+                <BreakdownList
+                  title="Kanal"
+                  rows={data.breakdown.by_channel.map(c => ({
+                    key: c.name,
+                    label: c.name,
+                    value: c.net,
+                    detail: `${c.receipts} transaksi`,
+                    icon: <ChannelLogo logo={c.logo} name={c.name} size={20} />,
+                  }))}
+                />
+              )}
+            </div>
+          )}
         </section>
       )}
 

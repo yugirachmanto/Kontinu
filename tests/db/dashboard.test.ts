@@ -93,7 +93,14 @@ beforeAll(async () => {
 afterAll(() => db.close())
 
 type Totals = { receipts: number; gross: number; discount: number; net: number; tax: number; total: number; compliment: number; voids: number; refund: number }
-type Dash = { outlets: number; current: Totals; previous: Totals; by_day: { date: string; net: number; receipts: number }[]; by_hour: { hour: number; net: number }[] }
+type Breakdown = {
+  by_method: { name: string; kind: string; amount: number }[]
+  by_category: { name: string; qty: number; value: number }[]
+  by_order_type: { order_type: string; receipts: number; net: number }[]
+  by_channel: { name: string; receipts: number; net: number }[]
+  channels_active: boolean
+}
+type Dash = { outlets: number; current: Totals; previous: Totals; breakdown: Breakdown; by_day: { date: string; net: number; receipts: number }[]; by_hour: { hour: number; net: number }[] }
 
 const today = async () => (await db.query<{ d: string }>(`select business_date::text as d from business_days limit 1`)).rows[0]!.d
 const dash = async (user: string, outletId: string | null, from: string, to: string) =>
@@ -129,6 +136,28 @@ describe('ringkasan penjualan', () => {
     await expect(dash(users.waiter, null, d, d)).rejects.toThrow(/tidak punya izin Lihat Penjualan/)
     await expect(dash(users.otherOwner, null, d, d)).rejects.toThrow(/tidak punya izin Lihat Penjualan/)
     await expect(dash(users.otherOwner, outlet, d, d)).rejects.toThrow(/tidak punya izin/)
+  })
+
+  it('rincian metode bayar, kategori, jenis pesanan; kanal hanya bila aktif', async () => {
+    const d = await today()
+    const b = (await dash(users.owner, null, d, d)).breakdown
+    // Tunai 13.000 + 11.000 + 16.500, dikurangi refund 11.000; total sama dengan Total penjualan.
+    expect(b.by_method.map(m => [m.kind, m.amount])).toEqual([
+      ['cash', 29500],
+      ['qris', 20000],
+    ])
+    // Kopi 3 + Es Teh compliment 1 (bernilai nol); Es Teh yang di-void tidak dihitung.
+    expect(b.by_category).toEqual([{ name: 'Minuman', qty: 4, value: 45000 }])
+    expect(b.by_order_type).toEqual([{ order_type: 'dine_in', receipts: 2, net: 45000 }])
+    expect(b.by_channel).toEqual([])
+    expect(b.channels_active).toBe(false)
+
+    // Pesanan Online aktif dan satu kanal dipasang di outlet: rincian kanal ditampilkan.
+    const channel = (await db.query<{ id: string }>(`select id from sales_channels where business_id = '${business}' limit 1`)).rows[0]!.id
+    await db.query(`insert into outlet_sales_channels (business_id, outlet_id, channel_id) values ('${business}', '${outlet}', '${channel}') on conflict do nothing`)
+    await db.query(`update order_type_settings set enabled = true where outlet_id = '${outlet}' and order_type = 'online'`)
+    expect((await dash(users.owner, null, d, d)).breakdown.channels_active).toBe(true)
+    await db.query(`update order_type_settings set enabled = false where outlet_id = '${outlet}' and order_type = 'online'`)
   })
 
   it('rentang tidak valid ditolak', async () => {
