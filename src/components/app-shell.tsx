@@ -3,6 +3,7 @@
 import {
   Bike,
   ChevronLeft,
+  ClipboardCheck,
   CreditCard,
   Gift,
   ListChecks,
@@ -36,6 +37,7 @@ const icons = {
   compliment: Gift,
   sales: Receipt,
   shift: Clock,
+  settlement: ClipboardCheck,
   member: Users,
   permission: ShieldCheck,
   pin: KeyRound,

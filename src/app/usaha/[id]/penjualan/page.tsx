@@ -18,6 +18,7 @@ import {
   toSaleBill,
   voidStatusName,
 } from '@/lib/sales-history'
+import { canVoidOn, dayState, dayStateName } from '@/lib/settlement'
 import { formatBusinessDate } from '@/lib/shifts'
 import { requireUser } from '@/lib/supabase/server'
 import { remaining } from '@/lib/void'
@@ -63,7 +64,7 @@ export default async function SalesPage({
 
   const days = await supabase
     .from('business_days')
-    .select('id, business_date, closed_at')
+    .select('id, business_date, closed_at, reopened_at')
     .eq('outlet_id', outletId)
     .order('business_date', { ascending: false })
     .limit(60)
@@ -126,7 +127,7 @@ export default async function SalesPage({
             options={days.data.map(d => ({
               value: d.id as string,
               label: formatBusinessDate(d.business_date as string),
-              hint: d.closed_at ? undefined : 'Masih terbuka',
+              hint: dayState(d) === 'settled' ? undefined : dayStateName[dayState(d)],
             }))}
           />
         </div>
@@ -219,7 +220,7 @@ export default async function SalesPage({
 
       {open && (
         <Drawer title={search.void === '1' && voidable ? `Void Struk ${open.number}` : `Struk ${open.number}`} closeHref={listHref}>
-          {search.void === '1' && voidable && openSrc && canVoid.data === true && !day.closed_at ? (
+          {search.void === '1' && voidable && openSrc && canVoid.data === true && canVoidOn(day) ? (
             <VoidForm
               business={id}
               src={openSrc}
@@ -232,8 +233,10 @@ export default async function SalesPage({
               {voidable && (
                 <div className="space-y-2 border-t border-line pt-6">
                   <h3 className="font-semibold">Void</h3>
-                  {day.closed_at ? (
-                    <p className="small text-ink-muted">Hari bisnis ini sudah ditutup. Void tidak bisa lagi.</p>
+                  {!canVoidOn(day) ? (
+                    <p className="small text-ink-muted">
+                      Hari bisnis ini sudah di-Settlement. Void hanya bisa setelah hari ini dibuka ulang di halaman Settlement.
+                    </p>
                   ) : canVoid.data !== true ? (
                     <p className="small text-ink-muted">Void perlu izin Void Penjualan. Izin ini diberikan pemilik usaha di halaman Izin.</p>
                   ) : (

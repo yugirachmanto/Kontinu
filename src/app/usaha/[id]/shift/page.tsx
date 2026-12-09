@@ -1,12 +1,9 @@
 import Link from 'next/link'
-import { ActionForm } from '@/components/action-form'
 import { OutletPicker, pickOutlet, type PickerOutlet } from '@/components/outlet-picker'
-import { CancelLink, Confirm } from '@/components/overlay'
 import { deviceNumber, formatDateTime, formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
 import { cashDifference, formatBusinessDate, type ShiftRow } from '@/lib/shifts'
 import { requireUser } from '@/lib/supabase/server'
-import { closeBusinessDay } from './actions'
 
 /** Shift: hari bisnis yang sedang terbuka dan riwayat shift per outlet. Shift dibuka dan ditutup dari perangkat kasir. */
 export default async function ShiftPage({
@@ -14,7 +11,7 @@ export default async function ShiftPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ outlet?: string; tutup?: string }>
+  searchParams: Promise<{ outlet?: string }>
 }) {
   const { id } = await params
   const search = await searchParams
@@ -71,8 +68,7 @@ export default async function ShiftPage({
 
   const openDay = days.data.find(d => !d.closed_at)
   const openShift = all.find(s => !s.closed_at)
-  const editable = canClose.data === true
-  const base = `/usaha/${id}/shift?outlet=${outletId}`
+  const canSettle = canClose.data === true
 
   return (
     <div className="space-y-6">
@@ -88,12 +84,12 @@ export default async function ShiftPage({
             </p>
             <p className="small text-ink-muted">
               {openShift
-                ? `Shift ${openShift.number} masih terbuka di perangkat ${deviceNumber(deviceOf.get(openShift.device_id) ?? 0)}. Hari bisa ditutup setelah shift ditutup dari perangkat kasir.`
-                : 'Tidak ada shift terbuka. Penjualan berikutnya tetap masuk tanggal ini sampai hari ditutup.'}
+                ? `Shift ${openShift.number} masih terbuka di perangkat ${deviceNumber(deviceOf.get(openShift.device_id) ?? 0)}. Settlement bisa setelah shift ditutup dari perangkat kasir.`
+                : 'Tidak ada shift terbuka. Penjualan berikutnya tetap masuk tanggal ini sampai hari ini di-Settlement.'}
             </p>
-            {editable && !openShift && (
-              <Link href={`${base}&tutup=1`} scroll={false} className="btn">
-                Tutup Hari
+            {canSettle && (
+              <Link href={`/usaha/${id}/settlement?outlet=${outletId}&hari=${openDay.id}`} className="btn">
+                Buka Settlement
               </Link>
             )}
           </>
@@ -127,7 +123,7 @@ export default async function ShiftPage({
                   <td className="whitespace-nowrap">
                     {date ? formatBusinessDate(date) : '—'}
                     {lateDays.has(shift.business_day_id) && (
-                      <span className="tag mt-1 block w-fit" title="Ada shift atau penjualan yang masuk setelah hari ini ditutup.">
+                      <span className="tag mt-1 block w-fit" title="Ada shift atau penjualan yang masuk setelah hari ini di-Settlement.">
                         Ada Data Susulan
                       </span>
                     )}
@@ -180,18 +176,6 @@ export default async function ShiftPage({
         </table>
       </div>
 
-      {editable && openDay && !openShift && search.tutup === '1' && (
-        <Confirm title={`Tutup hari ${formatBusinessDate(openDay.business_date)}?`} closeHref={base}>
-          <p className="text-ink-muted">
-            Shift berikutnya akan membuka hari bisnis baru. Hari yang sudah ditutup tidak bisa dibuka lagi. Laporan Settlement
-            menyusul.
-          </p>
-          <ActionForm action={closeBusinessDay} submit="Tutup Hari" extra={<CancelLink href={base} />}>
-            <input type="hidden" name="business" value={id} />
-            <input type="hidden" name="outlet" value={outletId} />
-          </ActionForm>
-        </Confirm>
-      )}
     </div>
   )
 }

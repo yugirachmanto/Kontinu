@@ -9,9 +9,10 @@ import { signOut } from '../../masuk/actions'
 export default async function BusinessLayout({ children, params }: { children: ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params
   const { supabase, user } = await requireUser()
-  const [business, me, ...approve] = await Promise.all([
+  const [business, me, canSettle, ...approve] = await Promise.all([
     supabase.from('businesses').select('id, name').eq('id', id).maybeSingle(),
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
+    supabase.rpc('can_i', { target_business: id, target_permission: 'close_day' }),
     ...approvalPermissions.map(p => supabase.rpc('can_i', { target_business: id, target_permission: p })),
   ])
   const canApprove = approve.some(r => r.data === true)
@@ -28,6 +29,7 @@ export default async function BusinessLayout({ children, params }: { children: R
       items: [
         { href: `${base}/penjualan`, label: 'Penjualan', icon: 'sales' },
         { href: `${base}/shift`, label: 'Shift', icon: 'shift' },
+        ...(canSettle.data === true ? [{ href: `${base}/settlement`, label: 'Settlement', icon: 'settlement' as const }] : []),
       ],
     },
     {
