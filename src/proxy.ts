@@ -26,6 +26,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Logo kanal di /public/kanal dan service worker kasir adalah berkas statis; tidak perlu pemeriksaan sesi.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|kanal/|sw\\.js).*)'],
+  // Logo kanal, ikon aplikasi, manifest, dan service worker kasir adalah berkas statis; tidak perlu
+  // pemeriksaan sesi. Manifest dan ikon juga dibaca browser tanpa cookie saat aplikasi dipasang.
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|kanal/|ikon/|icon\\.svg|apple-icon\\.png|manifest\\.webmanifest|sw\\.js).*)'],
 }
