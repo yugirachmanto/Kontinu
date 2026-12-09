@@ -7,6 +7,7 @@ import type { Entry } from '@/lib/outbox'
 import { elapsed, kitchenTicket, ticketLines, ticketNumber, type DiningTable, type KitchenMeta, type LocalTableOrder, type TableArea } from '@/lib/table-order'
 import { orderTag, tableState, type Seating, type TableState, type Unseated } from '@/lib/seating'
 import { printDocs } from './print'
+import { Sheet } from './sheet'
 
 /** Kirim tiket dapur ke RawBT. Hasil cetak tidak bisa diketahui; kasir yang menandai sudah tercetak. */
 export function printKitchen(entry: Entry, timezone: string) {
@@ -23,6 +24,7 @@ export function TableBoard({
   now,
   seats,
   localIds,
+  atCashier = true,
   onPick,
 }: {
   areas: TableArea[]
@@ -34,6 +36,8 @@ export function TableBoard({
   seats: Map<string, Seating>
   /** Semua pesanan meja di tablet ini (terbuka dan sudah dibayar). */
   localIds: Set<string>
+  /** Tagihan yang terbuka di kasir disebut "perangkat lain" hanya di tablet kasir. */
+  atCashier?: boolean
   onPick: (table: DiningTable, state: TableState) => void
 }) {
   if (tables.length === 0) {
@@ -85,7 +89,7 @@ export function TableBoard({
                           <span className={`tag ${state === 'occupied' ? 'tag-ok' : ''}`}>{state === 'occupied' ? 'Sudah Bayar' : 'Belum Bayar'}</span>
                           <span className="block text-ink-muted">
                             {seat && elapsed(seat.seated_at, now)}
-                            {state === 'billed' && ' · perangkat lain'}
+                            {state === 'billed' && atCashier && ' · perangkat lain'}
                           </span>
                         </span>
                       )}
@@ -192,5 +196,106 @@ export function KitchenList({
         <p className="small text-error">Kiriman yang ditolak tidak masuk tagihan. Buka antrean untuk melihat alasannya, lalu kirim ulang.</p>
       )}
     </section>
+  )
+}
+
+/** Panel aksi satu meja: gabungkan pesanan, Pelanggan Pulang, Meja Siap. Dipakai tablet kasir dan HP pelayan. */
+export function TableSheet({
+  table,
+  state,
+  seat,
+  assigning,
+  join,
+  busy,
+  message,
+  timezone,
+  atCashier,
+  onClose,
+  onJoin,
+  onLeave,
+  onReady,
+  onAddOrder,
+}: {
+  table: DiningTable
+  state: TableState
+  seat: Seating | undefined
+  assigning: Unseated | null
+  /** Meja terisi dipilih untuk pesanan yang sedang dipasangkan: tanya gabung. */
+  join: boolean
+  busy: boolean
+  message: string
+  timezone: string
+  atCashier: boolean
+  onClose: () => void
+  onJoin: () => void
+  onLeave: () => void
+  onReady: () => void
+  /** Hanya di tablet kasir: buka pesanan meja baru untuk rombongan yang sama. */
+  onAddOrder?: () => void
+}) {
+  const joining = join && assigning
+  return (
+    <Sheet
+      title={`Meja ${table.name}`}
+      onClose={onClose}
+      footer={
+        <div className="space-y-2">
+          {message && <p role="alert" className="small text-error">{message}</p>}
+          {joining ? (
+            <button type="button" className="btn btn-primary btn-block btn-lg" disabled={busy} onClick={onJoin}>
+              Gabung ke Meja Ini
+            </button>
+          ) : state === 'cleaning' ? (
+            <button type="button" className="btn btn-primary btn-block btn-lg" disabled={busy} onClick={onReady}>
+              Meja Siap
+            </button>
+          ) : state === 'occupied' ? (
+            <div className="grid gap-2">
+              <button type="button" className="btn btn-primary btn-block btn-lg" disabled={busy} onClick={onLeave}>
+                Pelanggan Pulang
+              </button>
+              {onAddOrder && (
+                <button type="button" className="btn btn-block btn-lg" disabled={busy} onClick={onAddOrder}>
+                  Tambah Pesanan (Bayar di Akhir)
+                </button>
+              )}
+            </div>
+          ) : (
+            <button type="button" className="btn btn-block btn-lg" onClick={onClose}>
+              Tutup
+            </button>
+          )}
+        </div>
+      }
+    >
+      {joining ? (
+        <p>
+          Meja {table.name} sedang terisi. Gabung <span className="font-semibold">{orderTag(assigning)}</span> ke meja ini? Pilih ini hanya bila
+          rombongannya sama.
+        </p>
+      ) : state === 'cleaning' ? (
+        <p>Pelanggan sudah pulang. Tandai Meja Siap setelah meja dibersihkan; sampai itu meja tidak bisa dipilih.</p>
+      ) : state === 'billed' || state === 'open' ? (
+        <p>
+          {atCashier
+            ? 'Tagihan meja ini dibuka di perangkat kasir lain. Bayar di perangkat itu, lalu tandai Pelanggan Pulang.'
+            : 'Tagihan meja ini belum dibayar. Pelanggan Pulang bisa ditandai setelah dibayar di kasir.'}
+        </p>
+      ) : state === 'free' ? (
+        <p>Meja kosong. Untuk memasangkan pesanan, pilih dulu pesanannya di daftar Belum Dapat Meja.</p>
+      ) : (
+        <p>Sudah bayar. Tandai Pelanggan Pulang saat mereka meninggalkan meja.</p>
+      )}
+      {seat && seat.orders.length > 0 && (
+        <ul className="small space-y-1">
+          {seat.orders.map(o => (
+            <li key={o.order_id} className="rounded-md border border-line bg-surface-200 px-3 py-2">
+              {orderTag(o)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {seat && <p className="small text-ink-muted">Duduk sejak {formatTime(seat.seated_at, timezone)}.</p>}
+    </Sheet>
   )
 }

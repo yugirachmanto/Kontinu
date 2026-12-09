@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { cashierError } from '@/lib/cashier'
-import type { PairedDevice } from '@/lib/devices'
 import { getValue, setValue } from '@/lib/offline-db'
 import type { SeatingBoard } from '@/lib/seating'
 import { browserClient } from '@/lib/supabase/browser'
@@ -29,8 +28,7 @@ export interface SeatingState {
 }
 
 /** Status meja bersama dari server, disegarkan tiap 15 detik selama layar terlihat. */
-export function useSeating(device: PairedDevice, enabled: boolean): SeatingState {
-  const key = `seating:${device.device_id}`
+export function useSeating(outletId: string, enabled: boolean, key: string): SeatingState {
   const [board, setBoard] = useState<SeatingBoard | null>(null)
   const [at, setAt] = useState<string | null>(null)
   const [stale, setStale] = useState(false)
@@ -42,7 +40,7 @@ export function useSeating(device: PairedDevice, enabled: boolean): SeatingState
     busy.current = true
     try {
       const { data, error } = await browserClient()
-        .rpc('seating_board', { target_outlet: device.outlet_id })
+        .rpc('seating_board', { target_outlet: outletId })
         .abortSignal(AbortSignal.timeout(8_000))
       if (error) {
         if (/tidak punya izin/.test(error.message)) {
@@ -64,7 +62,7 @@ export function useSeating(device: PairedDevice, enabled: boolean): SeatingState
     } finally {
       busy.current = false
     }
-  }, [device.outlet_id, enabled, key])
+  }, [outletId, enabled, key])
 
   useEffect(() => {
     if (!enabled) return

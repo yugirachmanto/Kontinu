@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  Armchair,
   Bike,
   Calculator,
   ChevronLeft,
@@ -44,6 +45,7 @@ const icons = {
   permission: ShieldCheck,
   pin: KeyRound,
   business: Building2,
+  seating: Armchair,
 } satisfies Record<string, LucideIcon>
 export type IconName = keyof typeof icons
 

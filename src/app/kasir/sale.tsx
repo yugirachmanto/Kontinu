@@ -57,7 +57,7 @@ import { kitchenDocument, receiptDocument, type OrderKitchen, type Receipt, type
 import { AdjustSheet, type Adjustment, type ComplimentType } from './adjust'
 import { printDocs } from './print'
 import { Sheet } from './sheet'
-import { KitchenList, TableBoard, UnseatedList, printKitchen } from './tables'
+import { KitchenList, TableBoard, TableSheet, UnseatedList, printKitchen } from './tables'
 import { useSeating } from './seating'
 import { sendCommand, type Outbox } from './use-outbox'
 
@@ -328,7 +328,7 @@ export function SaleScreen({
   const [walkCart, setWalkCart] = useState<CartLine[]>([])
   const [now, setNow] = useState(() => new Date())
   // Tempat duduk: status meja dari server, pasangkan pesanan ke meja, dan meja pilihan saat bayar.
-  const seating = useSeating(device, Boolean(data && data.tables.length > 0))
+  const seating = useSeating(device.outlet_id, Boolean(data && data.tables.length > 0), `seating:${device.device_id}`)
   const [assigning, setAssigning] = useState<Unseated | null>(null)
   const [tableSheet, setTableSheet] = useState<{ table: DiningTable; state: TableState; join?: boolean } | null>(null)
   const [seatMessage, setSeatMessage] = useState('')
@@ -1086,69 +1086,27 @@ export function SaleScreen({
           localIds={localIds}
           onPick={pickTable}
         />
-        {tableSheet && (() => {
-          const { table, state, join } = tableSheet
-          const seat = seats.get(table.id)
-          const close = () => {
-            setTableSheet(null)
-            setSeatMessage('')
-          }
-          return (
-            <Sheet
-              title={`Meja ${table.name}`}
-              onClose={close}
-              footer={
-                <div className="space-y-2">
-                  {seatMessage && <p role="alert" className="small text-error">{seatMessage}</p>}
-                  {join && assigning ? (
-                    <button type="button" className="btn btn-primary btn-block btn-lg" disabled={seatBusy} onClick={() => void assignTo(table, true)}>
-                      Gabung ke Meja Ini
-                    </button>
-                  ) : state === 'cleaning' ? (
-                    <button type="button" className="btn btn-primary btn-block btn-lg" disabled={seatBusy} onClick={() => void tableAction('table_ready', table)}>
-                      Meja Siap
-                    </button>
-                  ) : state === 'occupied' ? (
-                    <div className="grid gap-2">
-                      <button type="button" className="btn btn-primary btn-block btn-lg" disabled={seatBusy} onClick={() => void tableAction('leave_table', table)}>
-                        Pelanggan Pulang
-                      </button>
-                      <button type="button" className="btn btn-block btn-lg" disabled={seatBusy} onClick={() => openTable(table)}>
-                        Tambah Pesanan (Bayar di Akhir)
-                      </button>
-                    </div>
-                  ) : (
-                    <button type="button" className="btn btn-block btn-lg" onClick={close}>
-                      Tutup
-                    </button>
-                  )}
-                </div>
-              }
-            >
-              {join && assigning ? (
-                <p>
-                  Meja {table.name} sedang terisi. Gabung <span className="font-semibold">{orderTag(assigning)}</span> ke meja ini? Pilih ini hanya bila rombongannya sama.
-                </p>
-              ) : state === 'cleaning' ? (
-                <p>Pelanggan sudah pulang. Tandai Meja Siap setelah meja dibersihkan; sampai itu meja tidak bisa dipilih.</p>
-              ) : state === 'billed' ? (
-                <p>Tagihan meja ini dibuka di perangkat kasir lain. Bayar di perangkat itu, lalu tandai Pelanggan Pulang.</p>
-              ) : (
-                <p>Sudah bayar. Tandai Pelanggan Pulang saat mereka meninggalkan meja.</p>
-              )}
-              {seat && seat.orders.length > 0 && (
-                <ul className="small space-y-1">
-                  {seat.orders.map(o => (
-                    <li key={o.order_id} className="rounded-md border border-line bg-surface-200 px-3 py-2">
-                      {orderTag(o)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {seat && <p className="small text-ink-muted">Duduk sejak {formatTime(seat.seated_at, timezone)}.</p>}
-            </Sheet>
-          )
-        })()}
+        {tableSheet && (
+          <TableSheet
+            table={tableSheet.table}
+            state={tableSheet.state}
+            seat={seats.get(tableSheet.table.id)}
+            assigning={assigning}
+            join={Boolean(tableSheet.join)}
+            busy={seatBusy}
+            message={seatMessage}
+            timezone={timezone}
+            atCashier
+            onClose={() => {
+              setTableSheet(null)
+              setSeatMessage('')
+            }}
+            onJoin={() => void assignTo(tableSheet.table, true)}
+            onLeave={() => void tableAction('leave_table', tableSheet.table)}
+            onReady={() => void tableAction('table_ready', tableSheet.table)}
+            onAddOrder={() => openTable(tableSheet.table)}
+          />
+        )}
       </main>
     )
   }

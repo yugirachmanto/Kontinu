@@ -57,6 +57,11 @@ export default async function OverviewPage({ params }: { params: Promise<{ id: s
       <div>
         <h1 className="title">{business.data.name}</h1>
         {me && <p className="small mt-1 text-ink-muted">Anda masuk sebagai {roleName[me.role as Role]}.</p>}
+        {me?.role === 'waiter' && me.active && (
+          <Link href={`/usaha/${id}/meja`} className="btn btn-primary btn-lg mt-4">
+            Buka Meja
+          </Link>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

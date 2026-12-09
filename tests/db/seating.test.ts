@@ -174,6 +174,13 @@ describe('tempat duduk', () => {
     await expect(as(users.owner, `update seatings set status = 'done'`)).rejects.toThrow(/permission denied/)
   })
 
+  it('Belum Dapat Meja hanya pesanan 4 jam terakhir', async () => {
+    const sale = await walkIn()
+    expect((await board()).unseated.map(u => u.order_id)).toContain(sale.id)
+    await db.query(`update bills set paid_at = now() - interval '5 hours' where order_id = '${sale.id}'`)
+    expect((await board()).unseated.map(u => u.order_id)).not.toContain(sale.id)
+  })
+
   it('Settlement memberi tahu meja yang masih terisi', async () => {
     const p = (await one(users.manager, `select settlement_preview('${dayId}') as r`)).r as { checklist: { seated_tables: { table_name: string; status: string }[] } }
     expect(p.checklist.seated_tables).toEqual([{ table_name: 'T2', status: 'occupied' }])
