@@ -172,3 +172,32 @@ describe('kirim ke dapur', () => {
     expect(p.checklist.open_tables).toEqual([])
   })
 })
+
+describe('penanda pesanan langsung', () => {
+  function walkIn(extra: Record<string, unknown>) {
+    const body = {
+      id: randomUUID(), order_type: 'dine_in', ordered_at: new Date().toISOString(), receipt_seq: ++seq, queue_number: 500 + seq,
+      cashier_id: users.cashier, items: [{ menu_item_id: teh, qty: 1 }],
+      payments: [{ method_id: cash, tendered: 11000 }], expected_total: 11000, ...extra,
+    }
+    return one(users.cashier, `select record_sale('${token}', ${q(body)}) as r`).then(() => body.id)
+  }
+
+  it('nama pelanggan atau nomor meja tersimpan di pesanan, dirapikan', async () => {
+    const saleId = await walkIn({ customer_label: '  Budi  ' })
+    expect(await one(users.manager, `select customer_label from orders where id = '${saleId}'`)).toEqual({ customer_label: 'Budi' })
+    const blank = await walkIn({ customer_label: '   ' })
+    expect(await one(users.manager, `select customer_label from orders where id = '${blank}'`)).toEqual({ customer_label: null })
+  })
+
+  it('lebih dari 40 karakter ditolak', async () => {
+    await expect(walkIn({ customer_label: 'x'.repeat(41) })).rejects.toThrow(/paling banyak 40 karakter/)
+  })
+
+  it('pesanan meja tidak memakai penanda', async () => {
+    const order = open(meja2)
+    await send(order, [{ menu_item_id: teh, qty: 1 }])
+    const r = await pay(order.id, [{ menu_item_id: teh, qty: 1, unit_price: 10000 }], 11000, { customer_label: 'Budi' })
+    expect(await one(users.manager, `select customer_label, table_name from orders where id = '${r.order_id}'`)).toEqual({ customer_label: null, table_name: 'T2' })
+  })
+})

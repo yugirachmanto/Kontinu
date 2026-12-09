@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { calculateTotals } from '../../src/domain/bill'
 import { renderPlainText } from '../../src/lib/printing/escpos'
-import { orderKitchenTicket, receiptDocument, type Receipt } from '../../src/lib/receipt'
+import { kitchenDocument, receiptDocument, type OrderKitchen, type Receipt } from '../../src/lib/receipt'
 
 const settings = { taxBps: 1000, serviceBps: 500, taxIncluded: false, serviceIncluded: false, serviceTaxable: true, roundingStep: 1, roundingMode: 'down' as const }
 
@@ -101,20 +101,47 @@ describe('struk pelanggan', () => {
 })
 
 describe('tiket dapur pesanan langsung', () => {
-  it('nomor antrean besar, jam, item tanpa harga', () => {
-    const text = renderPlainText(
-      orderKitchenTicket({
-        heading: 'ANTREAN 12',
-        label: 'Bawa Pulang',
+  const ticket = (over: Partial<OrderKitchen> = {}) =>
+    renderPlainText(
+      kitchenDocument({
+        customer: null,
+        queueNumber: null,
+        label: 'Makan di Tempat',
+        channelRef: null,
+        billNumber: 'ZA1-K1-261209-0007',
         at: '2026-12-09T06:45:00Z',
         timeZone: 'Asia/Jakarta',
         lines: [{ name: 'Nasi Goreng', qty: 2, modifiers: ['Pedas'], note: 'tanpa bawang' }],
+        ...over,
       }),
     )
-    expect(text).toContain('ANTREAN 12')
-    expect(text).toContain('Bawa Pulang - 13:45')
+
+  it('nama pelanggan besar, lalu antrean, jenis pesanan, nomor struk, jam; item tanpa harga', () => {
+    const text = ticket({ customer: 'Budi', queueNumber: 12 })
+    expect(text).toContain('Budi')
+    expect(text).toContain('Antrean 12')
+    expect(text).toContain('Makan di Tempat')
+    expect(text).toContain('Struk ZA1-K1-261209-0007')
+    expect(text).toContain('Jam 13:45')
     expect(text).toContain('2x Nasi Goreng')
     expect(text).toContain('- Pedas')
+    expect(text).toContain('* tanpa bawang')
     expect(text).not.toContain('25.000')
+    expect(text.match(/Makan di Tempat/gi)).toHaveLength(1)
+  })
+
+  it('tanpa nama: nomor antrean besar; tanpa keduanya: nomor struk pendek', () => {
+    expect(ticket({ queueNumber: 12 })).toContain('ANTREAN 12')
+    expect(ticket()).toContain('#0007')
+  })
+
+  it('pesanan online membawa nomor pesanan kanal', () => {
+    expect(ticket({ label: 'GoFood', channelRef: 'F-123' })).toContain('GoFood #F-123')
+  })
+})
+
+describe('struk dengan penanda', () => {
+  it('nama pelanggan atau nomor meja tercetak', () => {
+    expect(renderPlainText(receiptDocument(base({ customer: 'Meja 5' })))).toContain('Untuk: Meja 5')
   })
 })

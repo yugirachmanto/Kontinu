@@ -157,6 +157,21 @@ export function addLine(cart: readonly CartLine[], line: Omit<CartLine, 'key' | 
   return [...cart, { ...line, key, note: line.note.trim() }]
 }
 
+/**
+ * Ganti baris (ubah pilihan, jumlah, atau catatan) di tempatnya. Bila hasilnya sama persis dengan
+ * baris lain yang belum didiskon, keduanya digabung seperti addLine.
+ */
+export function replaceLine(cart: readonly CartLine[], key: string, line: Omit<CartLine, 'key' | 'discount' | 'compliment'>): CartLine[] {
+  const at = cart.findIndex(l => l.key === key)
+  if (at < 0) return addLine(cart, line)
+  const rest = cart.filter(l => l.key !== key)
+  const merged = addLine(rest, line)
+  if (merged.length === rest.length) return merged
+  // Baris baru ada di ujung; kembalikan ke posisi baris lama.
+  const added = merged[merged.length - 1]!
+  return [...rest.slice(0, at), added, ...rest.slice(at)]
+}
+
 export interface CartTotals extends Totals {
   /** Nilai baris per kunci baris: harga x jumlah, dan diskonnya. */
   lines: Record<string, { value: number; discount: number }>

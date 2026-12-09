@@ -1,7 +1,7 @@
 'use client'
 
-import { ChefHat, Gift, LayoutGrid, Minus, Percent, Plus, Printer, ShoppingBag, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ChefHat, Gift, LayoutGrid, Minus, Pencil, Percent, Plus, Printer, ShoppingBag, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cashierError } from '@/lib/cashier'
 import type { ChargeRow } from '@/lib/charges'
 import { formatTime, type PairedDevice } from '@/lib/devices'
@@ -20,6 +20,7 @@ import {
   modifierProblem,
   orderTypeName,
   quickCash,
+  replaceLine,
   settle,
   type CartLine,
   type DiscountInput,
@@ -51,7 +52,7 @@ import { browserClient } from '@/lib/supabase/browser'
 import type { RefundOption } from '@/lib/void'
 import { newId } from '@/lib/id'
 import type { PrintDocument } from '@/lib/printing/escpos'
-import { orderKitchenTicket, receiptDocument, type Receipt } from '@/lib/receipt'
+import { kitchenDocument, receiptDocument, type OrderKitchen, type Receipt } from '@/lib/receipt'
 import { AdjustSheet, type Adjustment, type ComplimentType } from './adjust'
 import { printDocs } from './print'
 import { Sheet } from './sheet'
@@ -96,7 +97,13 @@ interface Done {
   price_mismatch?: boolean
   /** Struk yang dicetak, untuk Cetak Ulang. */
   receipt?: PrintDocument
+  /** Tiket dapur pesanan langsung; dikirim ke printer beberapa detik setelah struk. */
+  kitchen?: PrintDocument
+  kitchenSent?: boolean
 }
+
+/** Jeda antara struk dan tiket dapur, supaya kasir sempat menyobek struk. */
+const KITCHEN_DELAY_MS = 7_000
 
 const orderTypes: OrderType[] = ['dine_in', 'takeaway', 'online']
 
@@ -292,8 +299,11 @@ export function SaleScreen({
   const [orderType, setOrderType] = useState<OrderType>('dine_in')
   const [channelId, setChannelId] = useState('')
   const [channelRef, setChannelRef] = useState('')
+  // Nama pelanggan atau nomor meja untuk pesanan langsung; dicetak di struk dan tiket dapur.
+  const [customer, setCustomer] = useState('')
   const [cart, setCart] = useState<CartLine[]>([])
-  const [picking, setPicking] = useState<{ item: SellItem; selected: string[]; qty: number; note: string } | null>(null)
+  // editKey: baris keranjang yang sedang diubah pilihannya; tanpa itu, baris baru.
+  const [picking, setPicking] = useState<{ item: SellItem; selected: string[]; qty: number; note: string; editKey?: string } | null>(null)
   const [pickError, setPickError] = useState('')
   const [view, setView] = useState<'menu' | 'cart' | 'pay'>('menu')
   const [nonCash, setNonCash] = useState<Record<string, string>>({})
@@ -302,6 +312,8 @@ export function SaleScreen({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [done, setDone] = useState<Done | null>(null)
+  // Tiket dapur yang menunggu jeda setelah struk.
+  const kitchenTimer = useRef<number | undefined>(undefined)
   const [orderDiscount, setOrderDiscount] = useState<DiscountInput | null>(null)
   const [adjusting, setAdjusting] = useState<{ line: string } | 'order' | null>(null)
   const [notice, setNotice] = useState('')
@@ -497,8 +509,18 @@ export function SaleScreen({
       setPickError(problem)
       return
     }
-    setCart(c => addLine(c, { itemId: picking.item.id, modifierIds: picking.selected, qty: picking.qty, note: picking.note }))
+    const line = { itemId: picking.item.id, modifierIds: picking.selected, qty: picking.qty, note: picking.note }
+    const editKey = picking.editKey
+    setCart(c => (editKey ? replaceLine(c, editKey, line) : addLine(c, line)))
     setPicking(null)
+  }
+
+  /** Buka lagi pilihan baris yang belum dikirim dan belum didiskon, untuk diubah. */
+  function editLine(line: CartLine) {
+    const item = data?.items.get(line.itemId)
+    if (!item || line.locked || isAdjusted(line)) return
+    setPickError('')
+    setPicking({ item, selected: [...line.modifierIds], qty: line.qty, note: line.note, editKey: line.key })
   }
 
   function setQty(key: string, qty: number) {
@@ -690,6 +712,7 @@ export function SaleScreen({
               ? [{ method_id: cash.id, tendered: tenderedValue }]
               : []),
           ]
+    const customerLabel = order ? '' : customer.trim()
     const c = data.charges
     const service = c.service_enabled && Boolean(typeSetting?.service_charge)
     const orderedAt = new Date().toISOString()
@@ -705,6 +728,7 @@ export function SaleScreen({
       queue_number: queue,
       channel_id: channel?.id ?? null,
       channel_order_ref: kind === 'online' ? channelRef.trim() : null,
+      customer_label: customerLabel || null,
       items: cart.map(l => {
         const item = data.items.get(l.itemId)
         return {
@@ -756,6 +780,7 @@ export function SaleScreen({
       at: orderedAt,
       timeZone: timezone,
       label: meta.label,
+      customer: customerLabel || null,
       queueNumber: queue,
       channelRef: kind === 'online' ? channelRef.trim() : null,
       lines: cart.map(l => {
@@ -788,19 +813,32 @@ export function SaleScreen({
       change: online ? 0 : settlement.change,
     }
     // Meja sudah mengirim tiket dapurnya sendiri saat Kirim ke Dapur.
-    const kitchen = order
+    const kitchen: Omit<OrderKitchen, 'billNumber'> | null = order
       ? null
-      : orderKitchenTicket({
-          heading: queue ? `ANTREAN ${queue}` : meta.label.toUpperCase(),
-          label: kind === 'online' && channelRef.trim() ? `${meta.label} #${channelRef.trim()}` : meta.label,
+      : {
+          customer: customerLabel || null,
+          queueNumber: queue,
+          label: meta.label,
+          channelRef: kind === 'online' ? channelRef.trim() || null : null,
           at: orderedAt,
           timeZone: timezone,
           lines: receipt.lines.map(({ name, qty, modifiers, note }) => ({ name, qty, modifiers, note })),
-        })
+        }
     const finish = (done: Done) => {
       const doc = receiptDocument({ ...receipt, billNumber: done.bill_number, pending: done.pending })
-      setDone({ ...done, receipt: doc })
-      printDocs(kitchen ? [doc, kitchen] : [doc])
+      const ticket = kitchen && kitchenDocument({ ...kitchen, billNumber: done.bill_number })
+      setDone({ ...done, receipt: doc, ...(ticket ? { kitchen: ticket, kitchenSent: false } : {}) })
+      printDocs([doc])
+      if (ticket) {
+        // Android bisa menunda timer saat RawBT terbuka; tiket tetap terkirim begitu kasir kembali,
+        // dan layar Lunas punya tombol Cetak Tiket Dapur sebagai cadangan.
+        const bill = done.bill_number
+        kitchenTimer.current = window.setTimeout(() => {
+          kitchenTimer.current = undefined
+          printDocs([ticket])
+          setDone(d => (d && d.bill_number === bill ? { ...d, kitchenSent: true } : d))
+        }, KITCHEN_DELAY_MS)
+      }
       if (order) {
         const id = order.id
         const closedAt = new Date().toISOString()
@@ -815,6 +853,7 @@ export function SaleScreen({
       setOrderDiscount(null)
       setNotice('')
       setChannelRef('')
+      setCustomer('')
       setView('menu')
     }
     setBusy(true)
@@ -883,12 +922,32 @@ export function SaleScreen({
           {done.pending && (
             <p className="small text-ink-muted">Belum terkirim ke server; dikirim otomatis saat tersambung. Nomor struk bisa berubah bila hari bisnis di server berbeda.</p>
           )}
-          {done.receipt && (
-            <button type="button" className="btn btn-block btn-lg" onClick={() => printDocs([done.receipt!])}>
-              <Printer className="size-5" />
-              Cetak Ulang Struk
-            </button>
+          {done.kitchen && !done.kitchenSent && (
+            <p role="status" className="small text-ink-muted">Tiket dapur dicetak beberapa detik setelah struk. Sobek struknya dulu.</p>
           )}
+          <div className="flex gap-2">
+            {done.receipt && (
+              <button type="button" className="btn btn-lg flex-1" onClick={() => printDocs([done.receipt!])}>
+                <Printer className="size-5" />
+                Cetak Ulang Struk
+              </button>
+            )}
+            {done.kitchen && (
+              <button
+                type="button"
+                className="btn btn-lg flex-1"
+                onClick={() => {
+                  window.clearTimeout(kitchenTimer.current)
+                  kitchenTimer.current = undefined
+                  printDocs([done.kitchen!])
+                  setDone({ ...done, kitchenSent: true })
+                }}
+              >
+                <ChefHat className="size-5" />
+                {done.kitchenSent ? 'Cetak Ulang Tiket Dapur' : 'Cetak Tiket Dapur'}
+              </button>
+            )}
+          </div>
           <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => setDone(null)}>
             Pesanan Baru
           </button>
@@ -1054,7 +1113,7 @@ export function SaleScreen({
               <div className="flex items-center justify-between gap-3">
                 <Qty value={picking.qty} onChange={qty => setPicking({ ...picking, qty })} />
                 <button type="button" className="btn btn-primary btn-lg flex-1" onClick={addPicked}>
-                  Tambah {formatRupiah(linePrice(picking.item, { modifierIds: picking.selected }, channel) * picking.qty)}
+                  {picking.editKey ? 'Simpan' : 'Tambah'} {formatRupiah(linePrice(picking.item, { modifierIds: picking.selected }, channel) * picking.qty)}
                 </button>
               </div>
             </div>
@@ -1101,7 +1160,7 @@ export function SaleScreen({
         </Sheet>
       )}
 
-      {view === 'cart' && totals && !adjusting && (
+      {view === 'cart' && totals && !adjusting && !picking && (
         <Sheet
           title={order ? `Meja ${order.table_name}` : `Pesanan · ${orderTypeName[kind]}${channel ? ` ${channel.name}` : ''}`}
           onClose={() => setView('menu')}
@@ -1153,6 +1212,20 @@ export function SaleScreen({
               {notice}
             </p>
           )}
+          {!order && (
+            <label className="block">
+              Nama Pelanggan / No. Meja <span className="font-normal text-ink-muted">(opsional)</span>
+              <input
+                className="field"
+                value={customer}
+                onChange={e => setCustomer(e.target.value)}
+                maxLength={40}
+                placeholder="Misalnya Budi atau Meja 5"
+                autoComplete="off"
+              />
+              <span className="hint">Dicetak besar di tiket dapur supaya pengantar tahu tujuan pesanan.</span>
+            </label>
+          )}
           <ul className="divide-y divide-line">
             {cart.map(l => {
               const item = data.items.get(l.itemId)
@@ -1196,6 +1269,17 @@ export function SaleScreen({
                     )}
                   </div>
                   <div className="flex items-center gap-1">
+                    {item && !l.locked && !locked && (
+                      <button
+                        type="button"
+                        className="btn btn-icon tip tip-left"
+                        data-tip="Ubah Pilihan"
+                        aria-label={`Ubah pilihan ${name}`}
+                        onClick={() => editLine(l)}
+                      >
+                        <Pencil className="size-4" />
+                      </button>
+                    )}
                     {!online && (!order || l.locked) && (
                       <button
                         type="button"

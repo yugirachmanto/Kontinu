@@ -302,6 +302,7 @@ begin
     format('select count(*) from (select public.void_sale_office(jsonb_build_object(%L, %L))) s', 'bill_id', '7e570000-0000-4000-8000-0000000000ad'), 'deny:tidak punya izin');
   perform pg_temp.check('pemilik B void dengan token palsu: ditolak', owner_b, 'select count(*) from (select public.void_sale(''palsu'', ''{}''::jsonb)) s', 'deny:belum terpasang');
   perform pg_temp.check('jumlah void tidak bisa diubah langsung', owner_a, 'with x as (update public.order_items set voided_qty = 0 returning 1) select count(*) from x', 'deny:permission denied');
+  perform pg_temp.check('penanda pelanggan tidak bisa diubah langsung', owner_a, 'with x as (update public.orders set customer_label = ''x'' returning 1) select count(*) from x', 'deny:permission denied');
   perform pg_temp.check('kasir hanya melihat outletnya', cashier_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=1');
   perform pg_temp.check('pemilik melihat semua outlet', owner_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=2');
   perform pg_temp.check('kasir tidak bisa mengubah harga', cashier_a,

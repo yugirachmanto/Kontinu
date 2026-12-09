@@ -37,6 +37,8 @@ export interface Receipt {
   cashier: string
   /** "Meja A1", "Bawa Pulang", atau nama kanal. */
   label: string
+  /** Nama pelanggan atau nomor meja yang diisi kasir untuk pesanan langsung. */
+  customer?: string | null
   queueNumber: number | null
   /** Nomor pesanan di aplikasi kanal. */
   channelRef?: string | null
@@ -82,6 +84,7 @@ export function receiptDocument(r: Receipt): PrintDocument {
   ops.push({ t: 'text', text: stamp(r.at, r.timeZone) })
   if (r.cashier) ops.push({ t: 'text', text: `Kasir: ${r.cashier}` })
   ops.push({ t: 'text', text: r.channelRef ? `${r.label} #${r.channelRef}` : r.label, bold: true })
+  if (r.customer) ops.push({ t: 'text', text: `Untuk: ${r.customer}`, bold: true })
   if (r.queueNumber) ops.push({ t: 'text', text: `ANTREAN ${r.queueNumber}`, bold: true, align: 'center', large: true })
   ops.push({ t: 'rule' })
 
@@ -141,13 +144,36 @@ export interface KitchenLine {
   note: string | null
 }
 
-/** Tiket dapur pesanan langsung: nomor antrean (atau jenis pesanan) besar, lalu item tanpa harga. */
-export function orderKitchenTicket(o: { heading: string; label: string; at: string; timeZone: string; lines: KitchenLine[] }): PrintDocument {
+export interface OrderKitchen {
+  /** Nama pelanggan atau nomor meja yang diisi kasir. */
+  customer: string | null
+  queueNumber: number | null
+  /** Jenis pesanan atau nama kanal. */
+  label: string
+  channelRef: string | null
+  billNumber: string
+  at: string
+  timeZone: string
+  lines: KitchenLine[]
+}
+
+/** "ZA1-K1-261209-0007" → "0007": cukup untuk mencocokkan tiket dengan struk di hari yang sama. */
+const shortBill = (bill: string) => bill.split('-').pop() ?? bill
+
+/**
+ * Tiket dapur pesanan langsung, untuk dapur dan pengantar: penanda besar (nama pelanggan atau
+ * nomor meja, kalau tidak ada nomor antrean, kalau tidak ada nomor struk), lalu item tanpa harga.
+ */
+export function kitchenDocument(o: OrderKitchen): PrintDocument {
   const d = newDocument()
+  const heading = o.customer ?? (o.queueNumber ? `ANTREAN ${o.queueNumber}` : `#${shortBill(o.billNumber)}`)
+  d.ops.push({ t: 'text', text: 'TIKET DAPUR', bold: true, align: 'center' })
+  d.ops.push({ t: 'text', text: heading, bold: true, align: 'center', large: true })
+  if (o.customer && o.queueNumber) d.ops.push({ t: 'text', text: `Antrean ${o.queueNumber}`, bold: true, align: 'center' })
   d.ops.push(
-    { t: 'text', text: 'TIKET DAPUR', bold: true, align: 'center' },
-    { t: 'text', text: o.heading, bold: true, align: 'center', large: true },
-    { t: 'text', text: `${o.label} - ${stamp(o.at, o.timeZone).slice(-5)}`, align: 'center' },
+    { t: 'text', text: o.channelRef ? `${o.label} #${o.channelRef}` : o.label, align: 'center' },
+    { t: 'text', text: `Struk ${o.billNumber}`, align: 'center' },
+    { t: 'text', text: `Jam ${stamp(o.at, o.timeZone).slice(-5)}`, align: 'center' },
     { t: 'rule' },
   )
   for (const l of o.lines) {

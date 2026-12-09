@@ -10,6 +10,7 @@ import {
   linePrice,
   modifierProblem,
   quickCash,
+  replaceLine,
   settle,
   unitPrice,
   type SaleChannel,
@@ -53,6 +54,23 @@ describe('keranjang', () => {
     cart = addLine(cart, { itemId: 'teh', modifierIds: ['less', 'boba'], qty: 2, note: ' ' })
     cart = addLine(cart, { itemId: 'teh', modifierIds: ['less', 'boba'], qty: 1, note: 'Es sedikit' })
     expect(cart.map(l => l.qty)).toEqual([3, 1])
+  })
+
+  it('ubah pilihan baris: tetap di posisinya, atau bergabung bila jadi sama dengan baris lain', () => {
+    let cart = addLine([], { itemId: 'teh', modifierIds: ['less'], qty: 1, note: '' })
+    cart = addLine(cart, { itemId: 'kopi', modifierIds: [], qty: 1, note: '' })
+    cart = addLine(cart, { itemId: 'teh', modifierIds: ['boba'], qty: 2, note: '' })
+    const changed = replaceLine(cart, cart[0]!.key, { itemId: 'teh', modifierIds: ['normal'], qty: 3, note: 'panas' })
+    expect(changed.map(l => [l.itemId, l.modifierIds.join(), l.qty, l.note])).toEqual([
+      ['teh', 'normal', 3, 'panas'],
+      ['kopi', '', 1, ''],
+      ['teh', 'boba', 2, ''],
+    ])
+    const merged = replaceLine(changed, changed[0]!.key, { itemId: 'teh', modifierIds: ['boba'], qty: 1, note: '' })
+    expect(merged.map(l => [l.itemId, l.qty])).toEqual([
+      ['kopi', 1],
+      ['teh', 3],
+    ])
   })
 
   it('total keranjang memakai modul hitung', () => {

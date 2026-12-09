@@ -125,7 +125,19 @@ body {
     .drawer[open] { animation: drawer-in 160ms ease-out; }
     .confirm[open] { animation: confirm-in 120ms ease-out; }
   }
+
+  /* Panel bawah kasir: latar belakang digelapkan supaya jelas mana yang sedang aktif. */
+  .sheet-backdrop { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; justify-content: flex-end; background: rgb(17 27 33 / 0.5); }
+  .sheet { margin: 0 auto; display: flex; flex-direction: column; width: 100%; max-width: 28rem; max-height: 92dvh; background: var(--color-surface-200); border-radius: 24px 24px 0 0; box-shadow: 0 -8px 32px rgb(17 27 33 / 0.18); overflow: hidden; }
+  .sheet-grip { display: block; width: 40px; height: 4px; margin: 8px auto 0; border-radius: 999px; background: var(--color-line); }
+  @media (prefers-reduced-motion: no-preference) {
+    .sheet-backdrop { animation: fade-in 140ms ease-out; }
+    .sheet { animation: sheet-in 180ms ease-out; }
+  }
 }
+
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0.6; } }
 
 /* Tooltip untuk tombol ikon: muncul saat diarahkan mouse atau difokus keyboard.
    Nama tombol tetap ada di aria-label untuk pembaca layar. */

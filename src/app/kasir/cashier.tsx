@@ -1,5 +1,6 @@
 'use client'
 
+import { History, LogOut } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { differenceKind, differenceName } from '@/lib/cashier'
@@ -626,11 +627,11 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
                 {shift.conflict && <span className="tag ml-2 text-error">Bentrok</span>}
               </p>
               <div className="flex shrink-0 gap-2">
-                <button type="button" className="btn" onClick={() => setHistory(true)}>
-                  Riwayat
+                <button type="button" className="btn btn-icon tip tip-left" data-tip="Riwayat" aria-label="Riwayat" onClick={() => setHistory(true)}>
+                  <History className="size-5" />
                 </button>
-                <button type="button" className="btn btn-danger" onClick={startClosing}>
-                  Tutup Shift
+                <button type="button" className="btn btn-danger btn-icon tip tip-left" data-tip="Tutup Shift" aria-label="Tutup Shift" onClick={startClosing}>
+                  <LogOut className="size-5" />
                 </button>
               </div>
             </div>
