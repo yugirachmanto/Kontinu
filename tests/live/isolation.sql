@@ -191,7 +191,7 @@ declare
     'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
     'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
     'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds',
-    'settlements', 'device_queue_status', 'outbox_events', 'table_orders', 'kitchen_tickets'];
+    'settlements', 'device_queue_status', 'outbox_events', 'table_orders', 'kitchen_tickets', 'receipt_settings'];
   t text;
   col text;
   n bigint;
@@ -303,6 +303,12 @@ begin
   perform pg_temp.check('pemilik B void dengan token palsu: ditolak', owner_b, 'select count(*) from (select public.void_sale(''palsu'', ''{}''::jsonb)) s', 'deny:belum terpasang');
   perform pg_temp.check('jumlah void tidak bisa diubah langsung', owner_a, 'with x as (update public.order_items set voided_qty = 0 returning 1) select count(*) from x', 'deny:permission denied');
   perform pg_temp.check('penanda pelanggan tidak bisa diubah langsung', owner_a, 'with x as (update public.orders set customer_label = ''x'' returning 1) select count(*) from x', 'deny:permission denied');
+  perform pg_temp.check('kasir tidak bisa mengubah struk', cashier_a,
+    format('with x as (update public.receipt_settings set footer = %L where outlet_id = %L returning 1) select count(*) from x', 'x', a1), 'count=0');
+  perform pg_temp.check('manager mengubah struk outletnya', manager_a,
+    format('with x as (update public.receipt_settings set footer = %L where outlet_id = %L returning 1) select count(*) from x', 'x', a1), 'count=1');
+  perform pg_temp.check('pemilik B mengubah struk usaha A: 0 baris', owner_b,
+    format('with x as (update public.receipt_settings set footer = %L where outlet_id = %L returning 1) select count(*) from x', 'x', a1), 'count=0');
   perform pg_temp.check('kasir hanya melihat outletnya', cashier_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=1');
   perform pg_temp.check('pemilik melihat semua outlet', owner_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=2');
   perform pg_temp.check('kasir tidak bisa mengubah harga', cashier_a,

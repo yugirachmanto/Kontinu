@@ -16,6 +16,7 @@ import {
   type Entry,
   type ShiftMeta,
 } from '@/lib/outbox'
+import { toReceiptHeader, type ReceiptHeader, type ReceiptSettingsRow } from '@/lib/receipt'
 import { formatBusinessDate } from '@/lib/shifts'
 import { browserClient } from '@/lib/supabase/browser'
 import { newId } from '@/lib/id'
@@ -40,6 +41,8 @@ interface CashierInfo {
   /** Untuk kepala struk. Salinan lama: tidak ada. */
   businessName?: string
   cashierName?: string
+  /** Logo, alamat, telepon, NPWP, teks penutup outlet. Salinan lama: tidak ada. */
+  receiptHeader?: ReceiptHeader
 }
 
 interface ClosedSummary {
@@ -77,7 +80,7 @@ function withTimeout<T>(promise: PromiseLike<T>, ms = 8_000): Promise<T> {
 /** Ambil keadaan outlet dan perangkat dari server; gagal bila tidak tersambung. */
 async function fetchInfo(device: PairedDevice, userId: string) {
   const supabase = browserClient()
-  const [me, outlet, settings, day, shifts, canDiscount, canCompliment, canVoid, business, profile] = await withTimeout(
+  const [me, outlet, settings, day, shifts, canDiscount, canCompliment, canVoid, business, profile, receipt] = await withTimeout(
     Promise.all([
       supabase.from('devices').select('revoked_at, is_primary').eq('id', device.device_id).maybeSingle(),
       supabase.from('outlets').select('timezone, day_cutoff_minutes').eq('id', device.outlet_id).maybeSingle(),
@@ -93,6 +96,11 @@ async function fetchInfo(device: PairedDevice, userId: string) {
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'void_sale' }),
       supabase.from('businesses').select('name').eq('id', device.business_id).maybeSingle(),
       supabase.from('profiles').select('full_name').eq('user_id', userId).maybeSingle(),
+      supabase
+        .from('receipt_settings')
+        .select('address, phone, tax_id, footer, logo, logo_width, logo_height')
+        .eq('outlet_id', device.outlet_id)
+        .maybeSingle(),
     ]),
   )
   const failed = [me, outlet, settings, day, shifts].find(r => r.error)
@@ -107,6 +115,8 @@ async function fetchInfo(device: PairedDevice, userId: string) {
     can: { discount: canDiscount.data === true, compliment: canCompliment.data === true, void: canVoid.data === true },
     businessName: (business.data?.name as string | undefined) ?? '',
     fullName: (profile.data?.full_name as string | undefined) ?? '',
+    // Gagal dibaca (misalnya migrasi belum ada): struk tetap tercetak tanpa kepala outlet.
+    receiptHeader: receipt.data ? toReceiptHeader(receipt.data as ReceiptSettingsRow) : undefined,
   }
 }
 
@@ -194,6 +204,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         can: server.can,
         businessName: server.businessName,
         cashierName: server.fullName.trim() || email.split('@')[0],
+        receiptHeader: server.receiptHeader ?? cached?.receiptHeader,
       }
       await setValue(infoKey(d), info).catch(() => undefined)
       // Salinan penyetuju dan PIN-nya untuk persetujuan tanpa internet.
@@ -612,7 +623,12 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         can={info.can ?? { discount: false, compliment: false }}
         outbox={outbox}
         timezone={info.timezone}
-        receiptHead={{ business: info.businessName ?? '', outlet: device.outlet_name, cashier: info.cashierName ?? email.split('@')[0] ?? '' }}
+        receiptHead={{
+          business: info.businessName ?? '',
+          outlet: device.outlet_name,
+          cashier: info.cashierName ?? email.split('@')[0] ?? '',
+          header: info.receiptHeader,
+        }}
         header={
           <>
             {header}

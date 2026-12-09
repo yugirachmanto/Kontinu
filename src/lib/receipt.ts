@@ -6,7 +6,7 @@
 
 import type { Totals } from '../domain/bill'
 import { formatAmount } from './menu'
-import { newDocument, type PrintDocument } from './printing/escpos'
+import { newDocument, type PrintDocument, type RasterImage } from './printing/escpos'
 
 export interface ReceiptLine {
   name: string
@@ -27,9 +27,45 @@ export interface ReceiptPayment {
   amount: number
 }
 
+/** Kepala dan kaki struk per outlet, diatur di back office. Kosong berarti tidak dicetak. */
+export interface ReceiptHeader {
+  logo: RasterImage | null
+  address: string
+  phone: string
+  /** NPWP. */
+  taxId: string
+  /** Teks penutup; kosong berarti "Terima kasih". */
+  footer: string
+}
+
+export const emptyReceiptHeader: ReceiptHeader = { logo: null, address: '', phone: '', taxId: '', footer: '' }
+
+/** Baris receipt_settings di database. */
+export interface ReceiptSettingsRow {
+  address: string
+  phone: string
+  tax_id: string
+  footer: string
+  logo: string | null
+  logo_width: number | null
+  logo_height: number | null
+}
+
+export function toReceiptHeader(row: ReceiptSettingsRow): ReceiptHeader {
+  return {
+    logo: row.logo && row.logo_width && row.logo_height ? { width: row.logo_width, height: row.logo_height, data: row.logo } : null,
+    address: row.address,
+    phone: row.phone,
+    taxId: row.tax_id,
+    footer: row.footer,
+  }
+}
+
 export interface Receipt {
   business: string
   outlet: string
+  /** Salinan lama tanpa pengaturan struk: tidak ada. */
+  header?: ReceiptHeader
   billNumber: string
   /** Waktu bayar (ISO). */
   at: string
@@ -77,8 +113,13 @@ function stamp(iso: string, timeZone: string) {
 export function receiptDocument(r: Receipt): PrintDocument {
   const d = newDocument()
   const ops = d.ops
+  const h = r.header ?? emptyReceiptHeader
+  if (h.logo) ops.push({ t: 'image', image: h.logo })
   if (r.business) ops.push({ t: 'text', text: r.business, bold: true, align: 'center' })
   if (r.outlet && r.outlet !== r.business) ops.push({ t: 'text', text: r.outlet, align: 'center' })
+  if (h.address.trim()) ops.push({ t: 'text', text: h.address.trim(), align: 'center' })
+  if (h.phone.trim()) ops.push({ t: 'text', text: `Telp ${h.phone.trim()}`, align: 'center' })
+  if (h.taxId.trim()) ops.push({ t: 'text', text: `NPWP ${h.taxId.trim()}`, align: 'center' })
   ops.push({ t: 'rule' })
   ops.push({ t: 'text', text: r.billNumber })
   ops.push({ t: 'text', text: stamp(r.at, r.timeZone) })
@@ -132,7 +173,7 @@ export function receiptDocument(r: Receipt): PrintDocument {
 
   ops.push({ t: 'rule' })
   if (r.pending) ops.push({ t: 'text', text: 'Dicatat tanpa internet', align: 'center' })
-  ops.push({ t: 'text', text: 'Terima kasih', align: 'center' })
+  ops.push({ t: 'text', text: h.footer.trim() || 'Terima kasih', align: 'center' })
   ops.push({ t: 'feed', lines: 2 })
   return d
 }

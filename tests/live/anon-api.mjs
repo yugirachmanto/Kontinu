@@ -29,7 +29,7 @@ const tables = [
   'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
   'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins', 'compliment_types', 'menu_costs', 'sale_adjustments',
   'voids', 'void_lines', 'refunds', 'settlements', 'device_queue_status', 'outbox_events',
-  'table_orders', 'kitchen_tickets',
+  'table_orders', 'kitchen_tickets', 'receipt_settings',
 ]
 
 // Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.

@@ -91,7 +91,7 @@ const tenantTables = [
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
   'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
   'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
-  'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds',
+  'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds', 'receipt_settings',
 ]
 
 describe('pemisahan antar usaha', () => {

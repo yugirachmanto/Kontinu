@@ -14,7 +14,17 @@ export type PrintOp =
   | { t: 'pair'; left: string; right: string; bold?: boolean }
   | { t: 'rule'; char?: '-' | '=' }
   | { t: 'qr'; data: string; size?: number }
+  /** Gambar hitam-putih siap cetak (lihat printing/logo), dicetak di tengah. */
+  | { t: 'image'; image: RasterImage }
   | { t: 'feed'; lines: number }
+
+/** 1 bit per titik (1 = hitam), baris demi baris, bit tertinggi di kiri; lebar kelipatan 8. */
+export interface RasterImage {
+  width: number
+  height: number
+  /** base64 dari width / 8 * height byte. */
+  data: string
+}
 
 export interface PrintDocument {
   columns: number
@@ -84,6 +94,9 @@ export function renderPlainText(doc: PrintDocument): string {
       case 'qr':
         lines.push(`[QR] ${ascii(op.data)}`)
         break
+      case 'image':
+        lines.push(placed('[Logo]', doc.columns, 'center'))
+        break
       case 'feed':
         for (let i = 0; i < op.lines; i++) lines.push('')
         break
@@ -106,6 +119,26 @@ function qrBytes(data: string, size: number): number[] {
     GS, 0x28, 0x6b, len & 0xff, (len >> 8) & 0xff, 0x31, 0x50, 0x30, ...payload,
     GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30,
   ]
+}
+
+function fromBase64(data: string): number[] {
+  const bin = atob(data)
+  const out = new Array<number>(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+
+/** Gambar raster (GS v 0), dipecah per 128 baris karena sebagian printer membatasi tinggi satu perintah. */
+function imageBytes(image: RasterImage): number[] {
+  const all = fromBase64(image.data)
+  const row = image.width / 8
+  if (!Number.isInteger(row) || all.length !== row * image.height) return []
+  const out: number[] = []
+  for (let y = 0; y < image.height; y += 128) {
+    const h = Math.min(128, image.height - y)
+    out.push(GS, 0x76, 0x30, 0x00, row & 0xff, (row >> 8) & 0xff, h & 0xff, (h >> 8) & 0xff, ...all.slice(y * row, (y + h) * row))
+  }
+  return out
 }
 
 /** Byte ESC/POS siap kirim: init, isi, feed, lalu potong parsial. */
@@ -133,6 +166,9 @@ export function renderEscPos(doc: PrintDocument): Uint8Array {
         break
       case 'qr':
         out.push(...align('center'), ...qrBytes(op.data, op.size ?? 6), 0x0a, ...align('left'))
+        break
+      case 'image':
+        out.push(...align('center'), ...imageBytes(op.image), ...align('left'))
         break
       case 'feed':
         for (let i = 0; i < op.lines; i++) out.push(0x0a)

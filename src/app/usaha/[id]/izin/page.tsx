@@ -19,6 +19,8 @@ const permissionHelp: Record<Permission, string> = {
     'Menambah dan mengubah kategori, menu, harga dasar, pilihan tambahan, dan kanal online beserta harganya, serta harga, ketersediaan, dan kanal aktif di outlet yang boleh diakses.',
   manage_charges:
     'Mengubah tarif pajak dan service charge, apakah sudah termasuk harga, pembulatan tunai, jenis pesanan (aktif, nomor antrean, kena service), metode bayar dan outlet tempat metode itu aktif, serta modal awal bawaan laci kas, di outlet yang boleh diakses. Berlaku untuk pesanan baru.',
+  manage_receipt:
+    'Mengubah logo, alamat, telepon, NPWP, dan teks penutup yang dicetak di struk pelanggan outlet yang boleh diakses.',
   manage_tables: 'Menambah, mengubah, dan menonaktifkan meja, serta mengelola area meja di outlet yang boleh diakses.',
   manage_devices:
     'Menambah perangkat kasir dan membuat kode pasangnya, memilih kasir utama, mengganti nama, dan mencabut perangkat di outlet yang boleh diakses.',

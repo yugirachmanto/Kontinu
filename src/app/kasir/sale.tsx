@@ -52,7 +52,7 @@ import { browserClient } from '@/lib/supabase/browser'
 import type { RefundOption } from '@/lib/void'
 import { newId } from '@/lib/id'
 import type { PrintDocument } from '@/lib/printing/escpos'
-import { kitchenDocument, receiptDocument, type OrderKitchen, type Receipt } from '@/lib/receipt'
+import { kitchenDocument, receiptDocument, type OrderKitchen, type Receipt, type ReceiptHeader } from '@/lib/receipt'
 import { AdjustSheet, type Adjustment, type ComplimentType } from './adjust'
 import { printDocs } from './print'
 import { Sheet } from './sheet'
@@ -285,7 +285,7 @@ export function SaleScreen({
   userId: string
   timezone: string
   /** Kepala struk: nama usaha, outlet, dan kasir. */
-  receiptHead: { business: string; outlet: string; cashier: string }
+  receiptHead: { business: string; outlet: string; cashier: string; header?: ReceiptHeader }
   /** Izin kasir sendiri untuk diskon dan compliment. */
   can: { discount: boolean; compliment: boolean }
   outbox: Outbox

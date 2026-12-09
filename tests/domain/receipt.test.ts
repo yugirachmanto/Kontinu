@@ -145,3 +145,27 @@ describe('struk dengan penanda', () => {
     expect(renderPlainText(receiptDocument(base({ customer: 'Meja 5' })))).toContain('Untuk: Meja 5')
   })
 })
+
+describe('kepala dan kaki struk outlet', () => {
+  it('alamat, telepon, NPWP di kepala; teks penutup menggantikan Terima kasih', () => {
+    const text = renderPlainText(
+      receiptDocument(base({ header: { logo: null, address: 'Jl. Melati 5\nBandung', phone: '0812 3456', taxId: '01.234.567.8-901.000', footer: 'Sampai jumpa lagi' } })),
+    )
+    const head = text.split('-'.repeat(32))[0]!
+    expect(head).toContain('Jl. Melati 5')
+    expect(head).toContain('Bandung')
+    expect(head).toContain('Telp 0812 3456')
+    expect(head).toContain('NPWP 01.234.567.8-901.000')
+    expect(text).toContain('Sampai jumpa lagi')
+    expect(text).not.toContain('Terima kasih')
+  })
+
+  it('logo dicetak paling atas; isian kosong tidak dicetak', () => {
+    const doc = receiptDocument(base({ header: { logo: { width: 8, height: 1, data: '/w==' }, address: '', phone: '', taxId: '', footer: '' } }))
+    expect(doc.ops[0]).toMatchObject({ t: 'image' })
+    const text = renderPlainText(doc)
+    expect(text).not.toContain('Telp')
+    expect(text).not.toContain('NPWP')
+    expect(text).toContain('Terima kasih')
+  })
+})
