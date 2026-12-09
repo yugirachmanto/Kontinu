@@ -40,6 +40,17 @@ body {
   line-height: 20px;
 }
 
+/*
+ * Layar sentuh: huruf isian minimal 16px. Di bawah itu iPhone memperbesar layar saat kolom
+ * disentuh dan tidak mengecilkannya lagi (aplikasi terpasang jadi terpotong).
+ * Di lapisan base supaya ukuran khusus (text-2xl dan sejenisnya) tetap berlaku.
+ */
+@layer base {
+  @media (pointer: coarse) {
+    input, textarea, select { font-size: 16px; }
+  }
+}
+
 @layer components {
   /* Halaman sempit: masuk, atur sandi, beranda. */
   .page { max-width: 28rem; margin: 0 auto; padding: 16px; }
