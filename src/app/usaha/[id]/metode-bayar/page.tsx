@@ -4,6 +4,7 @@ import { ActionForm } from '@/components/action-form'
 import { CancelLink, Confirm, Drawer } from '@/components/overlay'
 import { Select } from '@/components/select'
 import { addableKinds, isSystemKind, paymentKindHint, paymentKindName, sortMethods, type PaymentKind } from '@/lib/payment-methods'
+import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { addMethod, deleteMethod, updateMethod } from './actions'
 
@@ -25,6 +26,7 @@ export default async function PaymentMethodsPage({
   const { id } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  await requireAnyPermission(supabase, id, ['manage_charges'])
   const [methods, links, outlets, canEdit] = await Promise.all([
     supabase.from('payment_methods').select('id, name, kind').eq('business_id', id),
     supabase.from('outlet_payment_methods').select('outlet_id, method_id').eq('business_id', id),

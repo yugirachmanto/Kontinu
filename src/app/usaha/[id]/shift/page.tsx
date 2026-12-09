@@ -3,6 +3,7 @@ import { OutletPicker, pickOutlet, type PickerOutlet } from '@/components/outlet
 import { deviceNumber, formatDateTime, formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
 import { cashDifference, formatBusinessDate, type ShiftRow } from '@/lib/shifts'
+import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 
 /** Shift: hari bisnis yang sedang terbuka dan riwayat shift per outlet. Shift dibuka dan ditutup dari perangkat kasir. */
@@ -16,6 +17,7 @@ export default async function ShiftPage({
   const { id } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  await requireAnyPermission(supabase, id, ['run_shift', 'close_day'])
   const outlets = await supabase
     .from('outlets')
     .select('id, code, name, active, timezone')

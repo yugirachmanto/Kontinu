@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { OutletPriceInput } from '@/components/outlet-price-input'
 import { formatRupiah } from '@/lib/menu'
+import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { saveOutletMenu } from './actions'
 
@@ -16,6 +17,7 @@ interface Item {
 export default async function OutletMenuPage({ params }: { params: Promise<{ id: string; outletId: string }> }) {
   const { id, outletId } = await params
   const { supabase } = await requireUser()
+  await requireAnyPermission(supabase, id, ['manage_menu'], `/usaha/${id}/outlet/${outletId}`)
   const [categories, items, settings, canEdit] = await Promise.all([
     supabase.from('menu_categories').select('id, name').eq('business_id', id).eq('active', true).order('position').order('name'),
     supabase.from('menu_items').select('id, category_id, name, price').eq('business_id', id).eq('active', true).order('name'),

@@ -7,6 +7,7 @@ import { OutletPriceInput } from '@/components/outlet-price-input'
 import { channelPrice } from '@/lib/channels'
 import { formatRate } from '@/lib/charges'
 import { formatAmount, formatRupiah } from '@/lib/menu'
+import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { saveChannelPrices } from '../actions'
 
@@ -28,6 +29,7 @@ export default async function ChannelPricesPage({
   const { id, channelId } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  await requireAnyPermission(supabase, id, ['manage_menu'])
   const [channel, categories, items, outlets, specials, canEdit] = await Promise.all([
     supabase.from('sales_channels').select('id, name, logo, markup_bps, rounding_step').eq('business_id', id).eq('id', channelId).maybeSingle(),
     supabase.from('menu_categories').select('id, name').eq('business_id', id).eq('active', true).order('position').order('name'),

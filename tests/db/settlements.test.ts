@@ -110,7 +110,9 @@ afterAll(() => db.close())
 
 describe('daftar syarat', () => {
   it('hanya yang berizin Settlement yang melihat; shift terbuka menghalangi', async () => {
-    await expect(preview(users.cashier)).rejects.toThrow(/tidak punya izin Settlement/)
+    await expect(preview(users.waiter)).rejects.toThrow(/tidak punya izin Settlement/)
+    // Kasir boleh Settlement (bawaan sejak 20261209114929_cashier_settlement).
+    expect((await preview(users.cashier)).state).toBe('open')
     await expect(preview(users.otherOwner)).rejects.toThrow(/tidak punya izin Settlement/)
     const p = await preview(users.manager)
     expect(p.state).toBe('open')

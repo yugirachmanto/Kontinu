@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Drawer } from '@/components/overlay'
 import { formatAmount, formatRupiah, selectionRule } from '@/lib/menu'
+import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { addGroup, addOption, setGroupActive, setOptionActive, updateGroup, updateOption } from './actions'
 
@@ -36,6 +37,7 @@ export default async function ModifiersPage({
   const { id } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  await requireAnyPermission(supabase, id, ['manage_menu'])
   const [groups, options, links, canEdit] = await Promise.all([
     supabase.from('modifier_groups').select('id, name, min_select, max_select, active').eq('business_id', id).order('name'),
     supabase

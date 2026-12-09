@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { Select } from '@/components/select'
 import { CancelLink, Confirm, Drawer } from '@/components/overlay'
+import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { addArea, addTable, deleteArea, renameArea, setTableActive, updateTable } from './actions'
 
@@ -18,6 +19,7 @@ export default async function TablesPage({
   const { id, outletId } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  await requireAnyPermission(supabase, id, ['manage_tables'], `/usaha/${id}/outlet/${outletId}`)
   const [areas, tables, canManage] = await Promise.all([
     supabase.from('table_areas').select('id, name').eq('outlet_id', outletId).order('name'),
     supabase.from('dining_tables').select('id, name, area_id, active').eq('outlet_id', outletId).order('name'),

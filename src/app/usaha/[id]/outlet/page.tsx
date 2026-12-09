@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Drawer } from '@/components/overlay'
 import { formatCutoff, timezoneName, type Timezone } from '@/lib/outlet'
+import { outletPermissions, requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { addOutlet } from './actions'
 import { OutletFields } from './fields'
@@ -18,6 +19,7 @@ export default async function OutletsPage({
   const { id } = await params
   const search = await searchParams
   const { supabase, user } = await requireUser()
+  await requireAnyPermission(supabase, id, outletPermissions)
   const [outlets, tables, me] = await Promise.all([
     supabase
       .from('outlets')

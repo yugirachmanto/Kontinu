@@ -2,12 +2,14 @@ import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { ChannelLogo } from '@/components/channel-logo'
 import { orderTypeHint, orderTypeName, orderTypes, type OrderTypeRow } from '@/lib/order-types'
+import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { saveOrderTypes } from './actions'
 
 export default async function OrderTypesPage({ params }: { params: Promise<{ id: string; outletId: string }> }) {
   const { id, outletId } = await params
   const { supabase } = await requireUser()
+  await requireAnyPermission(supabase, id, ['manage_charges'], `/usaha/${id}/outlet/${outletId}`)
   const [settings, charges, channels, canEdit] = await Promise.all([
     supabase.from('order_type_settings').select('order_type, enabled, queue_number, service_charge').eq('outlet_id', outletId),
     supabase.from('charge_settings').select('service_enabled').eq('outlet_id', outletId).maybeSingle(),

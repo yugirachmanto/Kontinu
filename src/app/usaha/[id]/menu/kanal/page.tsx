@@ -6,6 +6,7 @@ import { CancelLink, Confirm, Drawer } from '@/components/overlay'
 import { channelRoundingName, channelRoundingSteps } from '@/lib/channels'
 import { formatRate } from '@/lib/charges'
 import { formatAmount } from '@/lib/menu'
+import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { addChannel, deleteChannel, updateChannel } from './actions'
 
@@ -29,6 +30,7 @@ export default async function ChannelsPage({
   const { id } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  await requireAnyPermission(supabase, id, ['manage_menu'])
   const [channels, links, outlets, prices, canEdit] = await Promise.all([
     supabase.from('sales_channels').select('id, name, logo, markup_bps, rounding_step').eq('business_id', id).order('name'),
     supabase.from('outlet_sales_channels').select('outlet_id, channel_id').eq('business_id', id),

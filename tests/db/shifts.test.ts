@@ -148,8 +148,8 @@ describe('tutup shift', () => {
 })
 
 describe('tutup hari', () => {
-  it('kasir tidak bisa menutup hari', async () => {
-    await expect(closeDay(users.cashier, outlet)).rejects.toThrow(/tidak punya izin Settlement/)
+  it('pelayan tidak bisa menutup hari', async () => {
+    await expect(closeDay(users.waiter, outlet)).rejects.toThrow(/tidak punya izin Settlement/)
   })
 
   it('tidak bisa ditutup selama ada shift terbuka', async () => {

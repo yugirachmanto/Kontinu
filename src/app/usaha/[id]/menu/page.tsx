@@ -4,6 +4,7 @@ import { ActionForm } from '@/components/action-form'
 import { CancelLink, Confirm, Drawer } from '@/components/overlay'
 import { Select } from '@/components/select'
 import { formatAmount, formatRupiah, selectionRule } from '@/lib/menu'
+import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import {
   addCategory,
@@ -43,6 +44,7 @@ export default async function MenuPage({
   const { id } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  await requireAnyPermission(supabase, id, ['manage_menu'])
   const [categories, items, groups, links, canEdit, costs] = await Promise.all([
     supabase.from('menu_categories').select('id, name, active').eq('business_id', id).order('position').order('name'),
     supabase.from('menu_items').select('id, category_id, name, price, active').eq('business_id', id).order('name'),

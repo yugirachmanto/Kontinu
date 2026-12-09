@@ -31,7 +31,7 @@ export const defaultPermission: Record<Permission, Record<ConfigurableRole, bool
   manage_charges: { manager: false, cashier: false, waiter: false },
   manage_devices: { manager: true, cashier: false, waiter: false },
   run_shift: { manager: true, cashier: true, waiter: false },
-  close_day: { manager: true, cashier: false, waiter: false },
+  close_day: { manager: true, cashier: true, waiter: false },
   take_payment: { manager: true, cashier: true, waiter: false },
   view_sales: { manager: true, cashier: true, waiter: false },
   give_discount: { manager: true, cashier: false, waiter: false },

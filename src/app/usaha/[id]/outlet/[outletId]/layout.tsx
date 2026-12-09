@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { Tabs } from '@/components/tabs'
+import { outletPermissions, requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 
 /**
@@ -18,6 +19,7 @@ export default async function OutletLayout({
 }) {
   const { id, outletId } = await params
   const { supabase } = await requireUser()
+  const can = await requireAnyPermission(supabase, id, outletPermissions)
   const { data: outlet } = await supabase
     .from('outlets')
     .select('code, name, active')
@@ -44,12 +46,12 @@ export default async function OutletLayout({
         label={`Pengaturan Outlet ${outlet.name}`}
         tabs={[
           { href: base, label: 'Umum' },
-          { href: `${base}/menu`, label: 'Menu' },
-          { href: `${base}/meja`, label: 'Meja' },
-          { href: `${base}/pajak`, label: 'Pajak & Service' },
-          { href: `${base}/struk`, label: 'Struk' },
-          { href: `${base}/jenis-pesanan`, label: 'Jenis Pesanan' },
-          { href: `${base}/perangkat`, label: 'Perangkat' },
+          ...(can.has('manage_menu') ? [{ href: `${base}/menu`, label: 'Menu' }] : []),
+          ...(can.has('manage_tables') ? [{ href: `${base}/meja`, label: 'Meja' }] : []),
+          ...(can.has('manage_charges') ? [{ href: `${base}/pajak`, label: 'Pajak & Service' }] : []),
+          ...(can.has('manage_receipt') ? [{ href: `${base}/struk`, label: 'Struk' }] : []),
+          ...(can.has('manage_charges') ? [{ href: `${base}/jenis-pesanan`, label: 'Jenis Pesanan' }] : []),
+          ...(can.has('manage_devices') ? [{ href: `${base}/perangkat`, label: 'Perangkat' }] : []),
         ]}
       />
       {children}

@@ -2,6 +2,7 @@ import { Pencil, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Drawer } from '@/components/overlay'
+import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { addType, renameType, setTypeActive } from './actions'
 
@@ -23,6 +24,7 @@ export default async function ComplimentTypesPage({
   const { id } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  await requireAnyPermission(supabase, id, ['manage_charges'])
   const [types, canEdit] = await Promise.all([
     supabase.from('compliment_types').select('id, name, active').eq('business_id', id).order('name'),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_charges' }),

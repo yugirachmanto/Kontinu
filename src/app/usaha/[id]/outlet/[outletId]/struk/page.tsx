@@ -1,6 +1,7 @@
 import { ActionForm } from '@/components/action-form'
 import { ReceiptFields } from '@/components/receipt-fields'
 import { toReceiptHeader, type ReceiptSettingsRow } from '@/lib/receipt'
+import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { saveReceipt } from './actions'
 
@@ -8,6 +9,7 @@ import { saveReceipt } from './actions'
 export default async function ReceiptPage({ params }: { params: Promise<{ id: string; outletId: string }> }) {
   const { id, outletId } = await params
   const { supabase } = await requireUser()
+  await requireAnyPermission(supabase, id, ['manage_receipt'], `/usaha/${id}/outlet/${outletId}`)
   const [settings, outlet, business, canEdit] = await Promise.all([
     supabase
       .from('receipt_settings')

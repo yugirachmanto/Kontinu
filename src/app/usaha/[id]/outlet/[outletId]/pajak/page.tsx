@@ -2,6 +2,7 @@ import { ActionForm } from '@/components/action-form'
 import { ChargeFields } from '@/components/charge-fields'
 import { cashRoundingName, formatRate, isCashRoundingStep, type ChargeRow } from '@/lib/charges'
 import { formatRupiah } from '@/lib/menu'
+import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { saveCharges } from './actions'
 
@@ -10,6 +11,7 @@ const yesNo = (value: boolean) => (value ? 'Ya' : 'Tidak')
 export default async function ChargesPage({ params }: { params: Promise<{ id: string; outletId: string }> }) {
   const { id, outletId } = await params
   const { supabase } = await requireUser()
+  await requireAnyPermission(supabase, id, ['manage_charges'], `/usaha/${id}/outlet/${outletId}`)
   const [settings, canEdit] = await Promise.all([
     supabase
       .from('charge_settings')

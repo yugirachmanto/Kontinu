@@ -15,6 +15,7 @@ import {
   type DeviceRow,
   type DeviceStatus,
 } from '@/lib/devices'
+import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { addDevice, deleteDevice, renameDevice, renewPairCode, revokeDevice, setPrimaryDevice } from './actions'
 
@@ -37,6 +38,7 @@ export default async function DevicesPage({
   const { id, outletId } = await params
   const search = await searchParams
   const { supabase } = await requireUser()
+  await requireAnyPermission(supabase, id, ['manage_devices'], `/usaha/${id}/outlet/${outletId}`)
   const [outlet, devices, codes, canManage] = await Promise.all([
     supabase.from('outlets').select('name, timezone').eq('id', outletId).single(),
     supabase

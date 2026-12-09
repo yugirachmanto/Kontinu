@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { AppShell, type NavGroup } from '@/components/app-shell'
 import { approvalPermissions } from '@/lib/pin'
+import { myPermissions, outletPermissions } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { signOut } from '../../masuk/actions'
 
@@ -9,13 +10,10 @@ import { signOut } from '../../masuk/actions'
 export default async function BusinessLayout({ children, params }: { children: ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params
   const { supabase, user } = await requireUser()
-  const [business, me, canSettle, canSell, canShift, canSeat, ...approve] = await Promise.all([
+  const [business, me, can, ...approve] = await Promise.all([
     supabase.from('businesses').select('id, name').eq('id', id).maybeSingle(),
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
-    supabase.rpc('can_i', { target_business: id, target_permission: 'close_day' }),
-    supabase.rpc('can_i', { target_business: id, target_permission: 'take_payment' }),
-    supabase.rpc('can_i', { target_business: id, target_permission: 'run_shift' }),
-    supabase.rpc('can_i', { target_business: id, target_permission: 'manage_seating' }),
+    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'view_sales', ...outletPermissions]),
     ...approvalPermissions.map(p => supabase.rpc('can_i', { target_business: id, target_permission: p })),
   ])
   const canApprove = approve.some(r => r.data === true)
@@ -25,33 +23,42 @@ export default async function BusinessLayout({ children, params }: { children: R
   const isManager = isOwner || (me.data?.role === 'manager' && me.data.active)
 
   const base = `/usaha/${id}`
-  const groups: NavGroup[] = [
+  const allGroups: NavGroup[] = [
     { label: 'Utama', items: [{ href: base, label: 'Ringkasan', icon: 'dashboard' }] },
     {
       label: 'Operasional',
       items: [
-        ...(canSell.data === true || canShift.data === true ? [{ href: '/kasir', label: 'Buka Kasir', icon: 'cashier' as const }] : []),
-        ...(canSeat.data === true ? [{ href: `${base}/meja`, label: 'Meja', icon: 'seating' as const }] : []),
-        { href: `${base}/penjualan`, label: 'Penjualan', icon: 'sales' },
-        { href: `${base}/shift`, label: 'Shift', icon: 'shift' },
-        ...(canSettle.data === true ? [{ href: `${base}/settlement`, label: 'Settlement', icon: 'settlement' as const }] : []),
+        ...(can.has('take_payment') || can.has('run_shift') ? [{ href: '/kasir', label: 'Buka Kasir', icon: 'cashier' as const }] : []),
+        ...(can.has('manage_seating') ? [{ href: `${base}/meja`, label: 'Meja', icon: 'seating' as const }] : []),
+        ...(can.has('view_sales') ? [{ href: `${base}/penjualan`, label: 'Penjualan', icon: 'sales' as const }] : []),
+        ...(can.has('run_shift') || can.has('close_day') ? [{ href: `${base}/shift`, label: 'Shift', icon: 'shift' as const }] : []),
+        ...(can.has('close_day') ? [{ href: `${base}/settlement`, label: 'Settlement', icon: 'settlement' as const }] : []),
       ],
     },
     {
       label: 'Menu',
-      items: [
-        { href: `${base}/menu`, label: 'Daftar Menu', icon: 'menu' },
-        { href: `${base}/menu/pilihan`, label: 'Pilihan Tambahan', icon: 'modifier' },
-        { href: `${base}/menu/kanal`, label: 'Kanal Online', icon: 'channel', match: { prefix: `${base}/menu/kanal` } },
-      ],
+      // Kasir dan pelayan hanya melihat menu yang boleh mereka ubah.
+      items: can.has('manage_menu')
+        ? [
+            { href: `${base}/menu`, label: 'Daftar Menu', icon: 'menu' },
+            { href: `${base}/menu/pilihan`, label: 'Pilihan Tambahan', icon: 'modifier' },
+            { href: `${base}/menu/kanal`, label: 'Kanal Online', icon: 'channel', match: { prefix: `${base}/menu/kanal` } },
+          ]
+        : [],
     },
     {
       label: 'Pengaturan',
       items: [
         // Pengaturan per outlet (meja, dan berikutnya) ada di dalam halaman outlet, bukan menu sendiri.
-        { href: `${base}/outlet`, label: 'Outlet', icon: 'outlet', match: { prefix: `${base}/outlet` } },
-        { href: `${base}/metode-bayar`, label: 'Metode Bayar', icon: 'payment' },
-        { href: `${base}/compliment`, label: 'Jenis Compliment', icon: 'compliment' },
+        ...(outletPermissions.some(p => can.has(p))
+          ? [{ href: `${base}/outlet`, label: 'Outlet', icon: 'outlet' as const, match: { prefix: `${base}/outlet` } }]
+          : []),
+        ...(can.has('manage_charges')
+          ? [
+              { href: `${base}/metode-bayar`, label: 'Metode Bayar', icon: 'payment' as const },
+              { href: `${base}/compliment`, label: 'Jenis Compliment', icon: 'compliment' as const },
+            ]
+          : []),
         // Database hanya memperlihatkan daftar anggota kepada pemilik dan manager.
         ...(isManager ? [{ href: `${base}/anggota`, label: 'Anggota', icon: 'member' as const }] : []),
         ...(isOwner ? [{ href: `${base}/izin`, label: 'Izin', icon: 'permission' as const }] : []),
@@ -59,6 +66,7 @@ export default async function BusinessLayout({ children, params }: { children: R
       ],
     },
   ]
+  const groups = allGroups.filter(g => g.items.length > 0)
 
   return (
     <AppShell businessName={business.data.name} email={user.email ?? ''} groups={groups} signOut={signOut}>
