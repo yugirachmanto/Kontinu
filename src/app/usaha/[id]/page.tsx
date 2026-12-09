@@ -4,19 +4,9 @@ import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { BreakdownList } from '@/components/breakdown-list'
 import { ChannelLogo } from '@/components/channel-logo'
+import { PeriodPicker } from '@/components/period-picker'
 import { SalesChart, type ChartBar } from '@/components/sales-chart'
-import {
-  average,
-  change,
-  dayCount,
-  formatHour,
-  formatShortDate,
-  periodName,
-  periods,
-  resolvePeriod,
-  todayIn,
-  type DashboardData,
-} from '@/lib/dashboard'
+import { average, change, dayCount, formatHour, formatShortDate, resolvePeriod, todayIn, type DashboardData } from '@/lib/dashboard'
 import { formatRupiah } from '@/lib/menu'
 import { orderTypeName, type OrderType } from '@/lib/order-types'
 import { paymentKindName, type PaymentKind } from '@/lib/payment-methods'
@@ -118,23 +108,6 @@ export default async function OverviewPage({ params, searchParams }: { params: P
   if (dash?.error) throw new Error('Ringkasan tidak bisa dimuat')
   const data = dash?.data as DashboardData | undefined
 
-  const href = (extra: Partial<Record<keyof Search, string | null>>) => {
-    const merged = {
-      periode: range.period as string,
-      dari: range.from,
-      sampai: range.to,
-      ...extra,
-    }
-    const p = new URLSearchParams()
-    if (merged.periode && merged.periode !== 'hari-ini') p.set('periode', merged.periode)
-    if (merged.periode === 'rentang') {
-      p.set('dari', merged.dari ?? range.from)
-      p.set('sampai', merged.sampai ?? range.to)
-    }
-    const qs = p.toString()
-    return qs ? `${base}?${qs}` : base
-  }
-
   const single = range.from === range.to
   const rangeLabel = single ? formatBusinessDate(range.from) : `${formatBusinessDate(range.from)} – ${formatBusinessDate(range.to)}`
   const bars: ChartBar[] = !data
@@ -185,35 +158,7 @@ export default async function OverviewPage({ params, searchParams }: { params: P
           </div>
 
           {/* Periode; outlet dipilih di header. */}
-          {isManager && (
-            <nav aria-label="Pilih periode" className="flex flex-wrap items-center gap-2">
-              {periods.map(p => (
-                <Link
-                  key={p}
-                  href={href({ periode: p })}
-                  scroll={false}
-                  aria-current={range.period === p ? 'true' : undefined}
-                  className={`tag ${range.period === p ? 'tag-ok' : 'hover:border-ink-muted'}`}
-                >
-                  {periodName[p]}
-                </Link>
-              ))}
-            </nav>
-          )}
-          {isManager && (
-            <form method="get" action={base} className="flex flex-wrap items-end gap-2">
-              <input type="hidden" name="periode" value="rentang" />
-              <label className="small">
-                Dari
-                <input type="date" name="dari" className="field w-44" defaultValue={range.from} max={today} required />
-              </label>
-              <label className="small">
-                Sampai
-                <input type="date" name="sampai" className="field w-44" defaultValue={range.to} max={today} required />
-              </label>
-              <button className={`btn ${range.period === 'rentang' ? 'btn-primary' : ''}`}>Tampilkan Rentang</button>
-            </form>
-          )}
+          {isManager && <PeriodPicker base={base} period={range.period} from={range.from} to={range.to} today={today} />}
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <Stat label="Penjualan Bersih" value={formatRupiah(data.current.net)}>
