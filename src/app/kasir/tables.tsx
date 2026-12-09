@@ -5,6 +5,7 @@ import { formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
 import type { Entry } from '@/lib/outbox'
 import { elapsed, kitchenTicket, ticketLines, ticketNumber, type DiningTable, type KitchenMeta, type LocalTableOrder, type TableArea } from '@/lib/table-order'
+import { orderTag, tableState, type Seating, type TableState, type Unseated } from '@/lib/seating'
 import { printDocs } from './print'
 
 /** Kirim tiket dapur ke RawBT. Hasil cetak tidak bisa diketahui; kasir yang menandai sudah tercetak. */
@@ -13,13 +14,15 @@ export function printKitchen(entry: Entry, timezone: string) {
   printDocs([kitchenTicket({ ...meta, lines: ticketLines(entry) }, ticketNumber(entry), timezone)])
 }
 
-/** Daftar meja per area: kosong, atau terisi dengan total sementara dan lama terbuka. */
+/** Daftar meja per area dengan statusnya: Kosong, Terisi (belum atau sudah bayar), Perlu Dibersihkan. */
 export function TableBoard({
   areas,
   tables,
   open,
   totals,
   now,
+  seats,
+  localIds,
   onPick,
 }: {
   areas: TableArea[]
@@ -27,7 +30,11 @@ export function TableBoard({
   open: Map<string, LocalTableOrder>
   totals: Map<string, number>
   now: Date
-  onPick: (table: DiningTable) => void
+  /** Tempat duduk aktif dari server, per meja. */
+  seats: Map<string, Seating>
+  /** Semua pesanan meja di tablet ini (terbuka dan sudah dibayar). */
+  localIds: Set<string>
+  onPick: (table: DiningTable, state: TableState) => void
 }) {
   if (tables.length === 0) {
     return <p className="card small text-ink-muted">Belum ada meja di outlet ini. Tambahkan di back office: Outlet, tab Meja.</p>
@@ -44,18 +51,24 @@ export function TableBoard({
                 .filter(t => t.area_id === a.id)
                 .map(t => {
                   const order = open.get(t.id)
+                  const seat = seats.get(t.id)
+                  const state = tableState(order, seat, localIds)
                   const drafts = order?.drafts.length ?? 0
                   return (
                     <button
                       key={t.id}
                       type="button"
-                      className={`flex min-h-20 flex-col items-start justify-between rounded-md border p-3 text-left ${
-                        order ? 'border-brand bg-surface-300' : 'border-line bg-surface-200 hover:bg-surface-300'
+                      className={`flex min-h-20 flex-col items-start justify-between gap-1 rounded-md border p-3 text-left ${
+                        state === 'free'
+                          ? 'border-line bg-surface-200 hover:bg-surface-300'
+                          : state === 'cleaning'
+                            ? 'border-dashed border-line bg-surface-100 text-ink-muted'
+                            : 'border-brand bg-surface-300'
                       }`}
-                      onClick={() => onPick(t)}
+                      onClick={() => onPick(t, state)}
                     >
                       <span className="text-lg font-semibold leading-tight">{t.name}</span>
-                      {order ? (
+                      {state === 'open' && order ? (
                         <span className="small w-full">
                           <span className="block font-mono">{formatRupiah(totals.get(order.id) ?? 0)}</span>
                           <span className="block text-ink-muted">
@@ -63,8 +76,18 @@ export function TableBoard({
                             {drafts > 0 && ' · Belum Dikirim'}
                           </span>
                         </span>
-                      ) : (
+                      ) : state === 'free' ? (
                         <span className="small text-ink-muted">Kosong</span>
+                      ) : state === 'cleaning' ? (
+                        <span className="tag tag-warn">Perlu Dibersihkan</span>
+                      ) : (
+                        <span className="small w-full">
+                          <span className={`tag ${state === 'occupied' ? 'tag-ok' : ''}`}>{state === 'occupied' ? 'Sudah Bayar' : 'Belum Bayar'}</span>
+                          <span className="block text-ink-muted">
+                            {seat && elapsed(seat.seated_at, now)}
+                            {state === 'billed' && ' · perangkat lain'}
+                          </span>
+                        </span>
                       )}
                     </button>
                   )
@@ -73,6 +96,40 @@ export function TableBoard({
           </section>
         ))}
     </div>
+  )
+}
+
+/** Pesanan Makan di Tempat yang sudah dibayar tetapi belum dipasangkan ke meja. */
+export function UnseatedList({
+  orders,
+  assigning,
+  onAssign,
+}: {
+  orders: Unseated[]
+  assigning: string | null
+  onAssign: (order: Unseated) => void
+}) {
+  if (orders.length === 0) return null
+  return (
+    <section className="space-y-2">
+      <h2 className="small font-semibold text-ink-muted">Belum Dapat Meja</h2>
+      <ul className="space-y-2">
+        {orders.map(o => (
+          <li
+            key={o.order_id}
+            className={`flex items-center gap-3 rounded-md border px-3 py-2 ${assigning === o.order_id ? 'border-brand bg-surface-300' : 'border-line bg-surface-200'}`}
+          >
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{orderTag(o)}</p>
+              {o.items && <p className="small truncate text-ink-muted">{o.items}</p>}
+            </div>
+            <button type="button" className={`btn shrink-0 ${assigning === o.order_id ? 'btn-primary' : ''}`} onClick={() => onAssign(o)}>
+              {assigning === o.order_id ? 'Pilih di Bawah' : 'Pilih Meja'}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

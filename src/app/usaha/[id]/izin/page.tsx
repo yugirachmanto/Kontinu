@@ -22,6 +22,8 @@ const permissionHelp: Record<Permission, string> = {
   manage_receipt:
     'Mengubah logo, alamat, telepon, NPWP, dan teks penutup yang dicetak di struk pelanggan outlet yang boleh diakses.',
   manage_tables: 'Menambah, mengubah, dan menonaktifkan meja, serta mengelola area meja di outlet yang boleh diakses.',
+  manage_seating:
+    'Memasangkan pesanan Makan di Tempat ke meja, menandai Pelanggan Pulang, dan menandai Meja Siap setelah dibersihkan, di outlet yang boleh diakses.',
   manage_devices:
     'Menambah perangkat kasir dan membuat kode pasangnya, memilih kasir utama, mengganti nama, dan mencabut perangkat di outlet yang boleh diakses.',
   run_shift:

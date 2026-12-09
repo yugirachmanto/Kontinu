@@ -191,7 +191,7 @@ declare
     'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
     'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
     'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds',
-    'settlements', 'device_queue_status', 'outbox_events', 'table_orders', 'kitchen_tickets', 'receipt_settings'];
+    'settlements', 'device_queue_status', 'outbox_events', 'table_orders', 'kitchen_tickets', 'receipt_settings', 'seatings'];
   t text;
   col text;
   n bigint;
@@ -309,6 +309,10 @@ begin
     format('with x as (update public.receipt_settings set footer = %L where outlet_id = %L returning 1) select count(*) from x', 'x', a1), 'count=1');
   perform pg_temp.check('pemilik B mengubah struk usaha A: 0 baris', owner_b,
     format('with x as (update public.receipt_settings set footer = %L where outlet_id = %L returning 1) select count(*) from x', 'x', a1), 'count=0');
+  perform pg_temp.check('status meja tidak bisa diubah langsung', owner_a,
+    'with x as (update public.seatings set status = ''done'' returning 1) select count(*) from x', 'deny:permission denied');
+  perform pg_temp.check('pemilik B membaca papan meja usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.seating_board(%L) as r) s where r is not null', a1), 'deny:tidak punya izin');
   perform pg_temp.check('kasir hanya melihat outletnya', cashier_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=1');
   perform pg_temp.check('pemilik melihat semua outlet', owner_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=2');
   perform pg_temp.check('kasir tidak bisa mengubah harga', cashier_a,

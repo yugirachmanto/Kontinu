@@ -184,6 +184,19 @@ export default async function SettlementPage({
               ? 'Tidak ada meja terbuka.'
               : `Meja ${chk.open_tables!.map(t => t.table_name).join(', ')} masih terbuka. Selesaikan pembayarannya di perangkat kasir.`}
           </Check>
+          {chk.seated_tables && chk.seated_tables.length > 0 && (
+            <Check ok={false} warn title="Meja Masih Terisi">
+              {[
+                chk.seated_tables.some(t => t.status === 'occupied') &&
+                  `Meja ${chk.seated_tables.filter(t => t.status === 'occupied').map(t => t.table_name).join(', ')} masih terisi.`,
+                chk.seated_tables.some(t => t.status === 'cleaning') &&
+                  `Meja ${chk.seated_tables.filter(t => t.status === 'cleaning').map(t => t.table_name).join(', ')} perlu dibersihkan.`,
+              ]
+                .filter(Boolean)
+                .join(' ')}{' '}
+              Tidak menghalangi Settlement; status meja tetap terbawa ke hari berikutnya.
+            </Check>
+          )}
           <Check
             ok={chk.devices.every(d => d.status === 'ok')}
             warn={!chk.devices.some(d => d.status === 'pending')}

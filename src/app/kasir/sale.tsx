@@ -1,7 +1,7 @@
 'use client'
 
 import { ChefHat, Gift, LayoutGrid, Minus, Pencil, Percent, Plus, Printer, ShoppingBag, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cashierError } from '@/lib/cashier'
 import type { ChargeRow } from '@/lib/charges'
 import { formatTime, type PairedDevice } from '@/lib/devices'
@@ -52,11 +52,13 @@ import { browserClient } from '@/lib/supabase/browser'
 import type { RefundOption } from '@/lib/void'
 import { newId } from '@/lib/id'
 import type { PrintDocument } from '@/lib/printing/escpos'
+import { orderTag, seatProblem, tableState, type Seating, type TableState, type Unseated } from '@/lib/seating'
 import { kitchenDocument, receiptDocument, type OrderKitchen, type Receipt, type ReceiptHeader } from '@/lib/receipt'
 import { AdjustSheet, type Adjustment, type ComplimentType } from './adjust'
 import { printDocs } from './print'
 import { Sheet } from './sheet'
-import { KitchenList, TableBoard, printKitchen } from './tables'
+import { KitchenList, TableBoard, UnseatedList, printKitchen } from './tables'
+import { useSeating } from './seating'
 import { sendCommand, type Outbox } from './use-outbox'
 
 interface TypeSetting {
@@ -97,13 +99,17 @@ interface Done {
   price_mismatch?: boolean
   /** Struk yang dicetak, untuk Cetak Ulang. */
   receipt?: PrintDocument
-  /** Tiket dapur pesanan langsung; dikirim ke printer beberapa detik setelah struk. */
+  /**
+   * Tiket dapur pesanan langsung. Dicetak lewat tombol setelah struk disobek: Chrome Android
+   * hanya membuka RawBT sesaat setelah layar disentuh, jadi cetak berjeda otomatis tidak bisa.
+   */
   kitchen?: PrintDocument
   kitchenSent?: boolean
+  /** Meja yang dipilih saat bayar; problem bila server tidak bisa memasangkannya. */
+  seat?: { table: string; problem: string | null }
+  /** Makan di Tempat tanpa meja: masuk daftar Belum Dapat Meja. */
+  unseated?: boolean
 }
-
-/** Jeda antara struk dan tiket dapur, supaya kasir sempat menyobek struk. */
-const KITCHEN_DELAY_MS = 7_000
 
 const orderTypes: OrderType[] = ['dine_in', 'takeaway', 'online']
 
@@ -312,8 +318,6 @@ export function SaleScreen({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [done, setDone] = useState<Done | null>(null)
-  // Tiket dapur yang menunggu jeda setelah struk.
-  const kitchenTimer = useRef<number | undefined>(undefined)
   const [orderDiscount, setOrderDiscount] = useState<DiscountInput | null>(null)
   const [adjusting, setAdjusting] = useState<{ line: string } | 'order' | null>(null)
   const [notice, setNotice] = useState('')
@@ -323,6 +327,14 @@ export function SaleScreen({
   const [activeId, setActiveId] = useState<string | null>(null)
   const [walkCart, setWalkCart] = useState<CartLine[]>([])
   const [now, setNow] = useState(() => new Date())
+  // Tempat duduk: status meja dari server, pasangkan pesanan ke meja, dan meja pilihan saat bayar.
+  const seating = useSeating(device, Boolean(data && data.tables.length > 0))
+  const [assigning, setAssigning] = useState<Unseated | null>(null)
+  const [tableSheet, setTableSheet] = useState<{ table: DiningTable; state: TableState; join?: boolean } | null>(null)
+  const [seatMessage, setSeatMessage] = useState('')
+  const [seatBusy, setSeatBusy] = useState(false)
+  const [seatPick, setSeatPick] = useState<{ table: DiningTable; join: boolean } | null>(null)
+  const [seatConfirm, setSeatConfirm] = useState<DiningTable | null>(null)
 
   const load = useCallback(async () => {
     setLoadError('')
@@ -424,6 +436,10 @@ export function SaleScreen({
     [cart, data, chargeRow, order, typeSetting, channel, orderDiscount],
   )
   const open = useMemo(() => openOrders(orders ?? []), [orders])
+  const seatOn = Boolean(seating.board) && !seating.denied
+  const seats = useMemo(() => new Map<string, Seating>((seating.board?.seatings ?? []).map(x => [x.table_id, x])), [seating.board])
+  const localIds = useMemo(() => new Set((orders ?? []).map(o => o.id)), [orders])
+  const stateOf = useCallback((t: DiningTable) => tableState(open.get(t.id), seats.get(t.id), localIds), [open, seats, localIds])
   // Total sementara tiap meja terbuka (terkirim dan belum dikirim), untuk daftar meja.
   const tableTotals = useMemo(() => {
     const out = new Map<string, number>()
@@ -537,8 +553,47 @@ export function SaleScreen({
   const tableRejected = order ? rejectedKitchen(entries, order.id) : []
   const dineIn = data.types.find(t => t.order_type === 'dine_in')
 
+  /** Ketuk meja di papan: buka pesanannya, pasangkan pesanan yang belum dapat meja, atau aksi meja. */
+  function pickTable(table: DiningTable, state: TableState) {
+    setSeatMessage('')
+    if (assigning) {
+      if (state === 'free') void assignTo(table, false)
+      else setTableSheet({ table, state, join: state !== 'cleaning' })
+      return
+    }
+    if (state === 'free' || state === 'open') openTable(table)
+    else setTableSheet({ table, state })
+  }
+
+  /** Pasangkan pesanan yang belum dapat meja ke meja ini. */
+  async function assignTo(table: DiningTable, join: boolean) {
+    if (!assigning) return
+    setSeatBusy(true)
+    const target = assigning
+    const error = await seating.act('seat_order', { target_order: target.order_id, target_table: table.id, join_occupied: join })
+    setSeatBusy(false)
+    if (error) {
+      setSeatMessage(error)
+      if (!tableSheet) setNotice(error)
+      return
+    }
+    setAssigning(null)
+    setTableSheet(null)
+    setNotice(`${orderTag(target)} duduk di Meja ${table.name}.`)
+  }
+
+  /** Pelanggan Pulang atau Meja Siap. */
+  async function tableAction(fn: 'leave_table' | 'table_ready', table: DiningTable) {
+    setSeatBusy(true)
+    const error = await seating.act(fn, { target_table: table.id })
+    setSeatBusy(false)
+    if (error) return setSeatMessage(error)
+    setTableSheet(null)
+    setNotice(fn === 'leave_table' ? `Meja ${table.name} perlu dibersihkan.` : `Meja ${table.name} siap dipakai.`)
+  }
+
   /** Buka meja: kosong jadi pesanan baru di tablet (server baru tahu saat Kirim ke Dapur). */
-  function pickTable(table: DiningTable) {
+  function openTable(table: DiningTable) {
     if (!data) return
     let target = open.get(table.id)
     if (!target) {
@@ -565,6 +620,7 @@ export function SaleScreen({
     setCart([...sentCart(sentLines(entries, target.id)), ...target.drafts])
     setActiveId(target.id)
     setBoard(false)
+    setTableSheet(null)
     setView('menu')
   }
 
@@ -624,6 +680,7 @@ export function SaleScreen({
       saved ??= await outbox.enqueue({ kind: 'kitchen', shift_id: shift.id, payload: { ...ticket, offline: true }, meta })
       setCart(c => c.filter(l => l.locked))
       printKitchen(saved, timezone)
+      void seating.refresh()
     } finally {
       setBusy(false)
     }
@@ -713,6 +770,8 @@ export function SaleScreen({
               : []),
           ]
     const customerLabel = order ? '' : customer.trim()
+    // Meja pilihan saat bayar, hanya untuk pesanan langsung Makan di Tempat.
+    const seatTo = !order && kind === 'dine_in' && seatOn ? seatPick : null
     const c = data.charges
     const service = c.service_enabled && Boolean(typeSetting?.service_charge)
     const orderedAt = new Date().toISOString()
@@ -729,6 +788,7 @@ export function SaleScreen({
       channel_id: channel?.id ?? null,
       channel_order_ref: kind === 'online' ? channelRef.trim() : null,
       customer_label: customerLabel || null,
+      ...(seatTo ? { seat_table_id: seatTo.table.id, seat_join: seatTo.join } : {}),
       items: cart.map(l => {
         const item = data.items.get(l.itemId)
         return {
@@ -818,7 +878,7 @@ export function SaleScreen({
       : {
           customer: customerLabel || null,
           queueNumber: queue,
-          label: meta.label,
+          label: seatTo ? `${meta.label} · Meja ${seatTo.table.name}` : meta.label,
           channelRef: kind === 'online' ? channelRef.trim() || null : null,
           at: orderedAt,
           timeZone: timezone,
@@ -827,18 +887,13 @@ export function SaleScreen({
     const finish = (done: Done) => {
       const doc = receiptDocument({ ...receipt, billNumber: done.bill_number, pending: done.pending })
       const ticket = kitchen && kitchenDocument({ ...kitchen, billNumber: done.bill_number })
-      setDone({ ...done, receipt: doc, ...(ticket ? { kitchen: ticket, kitchenSent: false } : {}) })
+      const seatInfo = seatTo ? { seat: { table: seatTo.table.name, problem: done.pending ? null : seatProblem(done.seat?.problem, seatTo.table.name) } } : {}
+      const unseated = !order && kind === 'dine_in' && seatOn && (!seatTo || Boolean(seatInfo.seat?.problem))
+      setDone({ ...done, ...seatInfo, unseated, receipt: doc, ...(ticket ? { kitchen: ticket, kitchenSent: false } : {}) })
       printDocs([doc])
-      if (ticket) {
-        // Android bisa menunda timer saat RawBT terbuka; tiket tetap terkirim begitu kasir kembali,
-        // dan layar Lunas punya tombol Cetak Tiket Dapur sebagai cadangan.
-        const bill = done.bill_number
-        kitchenTimer.current = window.setTimeout(() => {
-          kitchenTimer.current = undefined
-          printDocs([ticket])
-          setDone(d => (d && d.bill_number === bill ? { ...d, kitchenSent: true } : d))
-        }, KITCHEN_DELAY_MS)
-      }
+      setSeatPick(null)
+      setSeatConfirm(null)
+      void seating.refresh()
       if (order) {
         const id = order.id
         const closedAt = new Date().toISOString()
@@ -864,8 +919,9 @@ export function SaleScreen({
         if (result.ok) {
           outbox.setReachable(true)
           await outbox.enqueue({ kind: 'sale', shift_id: shift.id, payload: sale, meta, status: 'sent', result: result.data })
-          const r = result.data as unknown as Omit<Done, 'pending'>
-          return finish({ ...r, pending: false })
+          const { seat, ...r } = result.data as unknown as Omit<Done, 'pending' | 'seat'> & { seat?: string | null }
+          // Hasil mentah server (seated, joined, occupied, ...) dibawa lewat seat.problem, diterjemahkan di finish.
+          return finish({ ...r, pending: false, ...(seat ? { seat: { table: '', problem: seat } } : {}) })
         }
         if (result.kind === 'rejected') {
           setMessage(result.message)
@@ -904,6 +960,16 @@ export function SaleScreen({
               Nomor Antrean <span className="block text-5xl font-bold">{done.queue_number}</span>
             </p>
           )}
+          {done.seat && !done.seat.problem && (
+            <p>
+              Duduk di <span className="font-semibold">Meja {done.seat.table}</span>
+              {done.pending && <span className="small block text-ink-muted">Status meja diperbarui saat penjualan terkirim.</span>}
+            </p>
+          )}
+          {done.seat?.problem && <p className="small rounded-md border border-line bg-surface-200 px-3 py-2">{done.seat.problem}</p>}
+          {done.unseated && !done.seat && (
+            <p className="small text-ink-muted">Belum dapat meja. Pasangkan saat mengantar dari tab Meja, daftar Belum Dapat Meja.</p>
+          )}
           <dl className="space-y-1 text-left">
             <div className="flex justify-between">
               <dt className="text-ink-muted">Total</dt>
@@ -923,11 +989,11 @@ export function SaleScreen({
             <p className="small text-ink-muted">Belum terkirim ke server; dikirim otomatis saat tersambung. Nomor struk bisa berubah bila hari bisnis di server berbeda.</p>
           )}
           {done.kitchen && !done.kitchenSent && (
-            <p role="status" className="small text-ink-muted">Tiket dapur dicetak beberapa detik setelah struk. Sobek struknya dulu.</p>
+            <p role="status" className="small text-ink-muted">Sobek struknya, lalu cetak tiket dapur.</p>
           )}
-          <div className="flex gap-2">
+          <div className="grid gap-2">
             {done.receipt && (
-              <button type="button" className="btn btn-lg flex-1" onClick={() => printDocs([done.receipt!])}>
+              <button type="button" className="btn btn-block btn-lg" onClick={() => printDocs([done.receipt!])}>
                 <Printer className="size-5" />
                 Cetak Ulang Struk
               </button>
@@ -935,10 +1001,8 @@ export function SaleScreen({
             {done.kitchen && (
               <button
                 type="button"
-                className="btn btn-lg flex-1"
+                className={`btn btn-block btn-lg ${done.kitchenSent ? '' : 'btn-primary'}`}
                 onClick={() => {
-                  window.clearTimeout(kitchenTimer.current)
-                  kitchenTimer.current = undefined
                   printDocs([done.kitchen!])
                   setDone({ ...done, kitchenSent: true })
                 }}
@@ -948,7 +1012,11 @@ export function SaleScreen({
               </button>
             )}
           </div>
-          <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => setDone(null)}>
+          <button
+            type="button"
+            className={`btn btn-block btn-lg ${done.kitchen && !done.kitchenSent ? '' : 'btn-primary'}`}
+            onClick={() => setDone(null)}
+          >
             Pesanan Baru
           </button>
         </section>
@@ -956,6 +1024,8 @@ export function SaleScreen({
     )
   }
 
+  const filled = data.tables.filter(t => !['free', 'cleaning'].includes(stateOf(t))).length
+  const unseated = seatOn ? (seating.board?.unseated ?? []) : []
   const tabs = data.tables.length > 0 && !order && (
     <div className="flex gap-2" role="tablist" aria-label="Cara Berjualan">
       <button type="button" role="tab" aria-selected={!board} className={`btn flex-1 ${!board ? 'btn-primary' : ''}`} onClick={() => setBoard(false)}>
@@ -964,7 +1034,7 @@ export function SaleScreen({
       </button>
       <button type="button" role="tab" aria-selected={board} className={`btn flex-1 ${board ? 'btn-primary' : ''}`} onClick={() => setBoard(true)}>
         <LayoutGrid className="size-4" />
-        Meja{open.size > 0 ? ` · ${open.size} Terisi` : ''}
+        Meja{filled > 0 ? ` · ${filled} Terisi` : ''}
       </button>
     </div>
   )
@@ -983,7 +1053,102 @@ export function SaleScreen({
             {notice}
           </p>
         )}
-        <TableBoard areas={data.areas} tables={data.tables} open={open} totals={tableTotals} now={now} onPick={pickTable} />
+        {seatOn && seating.stale && seating.at && (
+          <p className="small -mt-2 text-ink-muted">
+            Status meja dari salinan terakhir ({formatTime(seating.at, timezone)}); belum diperbarui karena tidak tersambung.
+          </p>
+        )}
+        <UnseatedList
+          orders={unseated}
+          assigning={assigning?.order_id ?? null}
+          onAssign={o => {
+            setNotice('')
+            setAssigning(a => (a?.order_id === o.order_id ? null : o))
+          }}
+        />
+        {assigning && (
+          <div className="flex items-center justify-between gap-3 rounded-md border border-brand bg-surface-300 px-3 py-2">
+            <p className="small">
+              Ketuk meja untuk <span className="font-semibold">{orderTag(assigning)}</span>.
+            </p>
+            <button type="button" className="btn shrink-0" onClick={() => setAssigning(null)} disabled={seatBusy}>
+              Batal
+            </button>
+          </div>
+        )}
+        <TableBoard
+          areas={data.areas}
+          tables={data.tables}
+          open={open}
+          totals={tableTotals}
+          now={now}
+          seats={seats}
+          localIds={localIds}
+          onPick={pickTable}
+        />
+        {tableSheet && (() => {
+          const { table, state, join } = tableSheet
+          const seat = seats.get(table.id)
+          const close = () => {
+            setTableSheet(null)
+            setSeatMessage('')
+          }
+          return (
+            <Sheet
+              title={`Meja ${table.name}`}
+              onClose={close}
+              footer={
+                <div className="space-y-2">
+                  {seatMessage && <p role="alert" className="small text-error">{seatMessage}</p>}
+                  {join && assigning ? (
+                    <button type="button" className="btn btn-primary btn-block btn-lg" disabled={seatBusy} onClick={() => void assignTo(table, true)}>
+                      Gabung ke Meja Ini
+                    </button>
+                  ) : state === 'cleaning' ? (
+                    <button type="button" className="btn btn-primary btn-block btn-lg" disabled={seatBusy} onClick={() => void tableAction('table_ready', table)}>
+                      Meja Siap
+                    </button>
+                  ) : state === 'occupied' ? (
+                    <div className="grid gap-2">
+                      <button type="button" className="btn btn-primary btn-block btn-lg" disabled={seatBusy} onClick={() => void tableAction('leave_table', table)}>
+                        Pelanggan Pulang
+                      </button>
+                      <button type="button" className="btn btn-block btn-lg" disabled={seatBusy} onClick={() => openTable(table)}>
+                        Tambah Pesanan (Bayar di Akhir)
+                      </button>
+                    </div>
+                  ) : (
+                    <button type="button" className="btn btn-block btn-lg" onClick={close}>
+                      Tutup
+                    </button>
+                  )}
+                </div>
+              }
+            >
+              {join && assigning ? (
+                <p>
+                  Meja {table.name} sedang terisi. Gabung <span className="font-semibold">{orderTag(assigning)}</span> ke meja ini? Pilih ini hanya bila rombongannya sama.
+                </p>
+              ) : state === 'cleaning' ? (
+                <p>Pelanggan sudah pulang. Tandai Meja Siap setelah meja dibersihkan; sampai itu meja tidak bisa dipilih.</p>
+              ) : state === 'billed' ? (
+                <p>Tagihan meja ini dibuka di perangkat kasir lain. Bayar di perangkat itu, lalu tandai Pelanggan Pulang.</p>
+              ) : (
+                <p>Sudah bayar. Tandai Pelanggan Pulang saat mereka meninggalkan meja.</p>
+              )}
+              {seat && seat.orders.length > 0 && (
+                <ul className="small space-y-1">
+                  {seat.orders.map(o => (
+                    <li key={o.order_id} className="rounded-md border border-line bg-surface-200 px-3 py-2">
+                      {orderTag(o)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {seat && <p className="small text-ink-muted">Duduk sejak {formatTime(seat.seated_at, timezone)}.</p>}
+            </Sheet>
+          )
+        })()}
       </main>
     )
   }
@@ -1212,15 +1377,67 @@ export function SaleScreen({
               {notice}
             </p>
           )}
+          {!order && kind === 'dine_in' && seatOn && data.tables.length > 0 && (
+            <div className="space-y-2">
+              <p className="font-semibold">
+                Meja <span className="font-normal text-ink-muted">(opsional)</span>
+              </p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Meja">
+                {data.tables.map(t => {
+                  const state = stateOf(t)
+                  const picked = seatPick?.table.id === t.id
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={picked}
+                      disabled={state === 'cleaning'}
+                      className={`btn ${picked ? 'btn-primary' : ''} ${state !== 'free' && !picked ? 'border-dashed' : ''}`}
+                      onClick={() => {
+                        setSeatConfirm(null)
+                        if (picked) setSeatPick(null)
+                        else if (state === 'free') setSeatPick({ table: t, join: false })
+                        else setSeatConfirm(t)
+                      }}
+                    >
+                      {t.name}
+                      {state === 'cleaning' ? ' · Dibersihkan' : state !== 'free' ? ' · Terisi' : ''}
+                    </button>
+                  )
+                })}
+              </div>
+              {seatConfirm && (
+                <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-surface-200 px-3 py-2">
+                  <p className="small">Meja {seatConfirm.name} sedang terisi. Gabung ke meja ini?</p>
+                  <div className="flex shrink-0 gap-2">
+                    <button type="button" className="btn" onClick={() => setSeatConfirm(null)}>
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => {
+                        setSeatPick({ table: seatConfirm, join: true })
+                        setSeatConfirm(null)
+                      }}
+                    >
+                      Gabung
+                    </button>
+                  </div>
+                </div>
+              )}
+              <span className="hint">Kosongkan bila belum tahu; pesanan masuk Belum Dapat Meja dan dipasangkan saat diantar.</span>
+            </div>
+          )}
           {!order && (
             <label className="block">
-              Nama Pelanggan / No. Meja <span className="font-normal text-ink-muted">(opsional)</span>
+              {seatOn ? 'Nama Pelanggan' : 'Nama Pelanggan / No. Meja'} <span className="font-normal text-ink-muted">(opsional)</span>
               <input
                 className="field"
                 value={customer}
                 onChange={e => setCustomer(e.target.value)}
                 maxLength={40}
-                placeholder="Misalnya Budi atau Meja 5"
+                placeholder={seatOn ? 'Misalnya Budi' : 'Misalnya Budi atau Meja 5'}
                 autoComplete="off"
               />
               <span className="hint">Dicetak besar di tiket dapur supaya pengantar tahu tujuan pesanan.</span>
