@@ -826,6 +826,8 @@ export function SaleScreen({
   const nonCashSum = Object.values(nonCash).reduce((sum, v) => sum + (parsePrice(v) ?? 0), 0)
   const tenderedValue = parsePrice(tendered) ?? 0
   const settlement = totals ? settle(totals.total, nonCashSum, data.charges.cash_rounding_step, tenderedValue) : null
+  // Tunai bisa dinonaktifkan per outlet; sisa tagihan lalu harus dibayar non-tunai.
+  const cashOn = data.charges.cash_enabled !== false
 
   function toggleMethod(m: Method) {
     if (!totals) return
@@ -849,6 +851,8 @@ export function SaleScreen({
     } else {
       if (settlement.overpaid) return setMessage('Non-tunai melebihi total. Non-tunai dibayar persis, tanpa kembalian.')
       if (Object.values(nonCash).some(v => !parsePrice(v))) return setMessage('Isi jumlah untuk setiap metode non-tunai.')
+      if (!cashOn && settlement.remainder > 0)
+        return setMessage(`Tunai tidak aktif di outlet ini. Sisa ${formatRupiah(settlement.remainder)} dibayar non-tunai.`)
       if (settlement.short > 0) return setMessage(`Uang tunai kurang ${formatRupiah(settlement.short)}.`)
     }
     const entries = outbox.entries ?? []
@@ -861,7 +865,7 @@ export function SaleScreen({
         ? []
         : [
             ...Object.entries(nonCash).map(([method_id, v]) => ({ method_id, amount: parsePrice(v) })),
-            ...(cash && settlement.remainder > 0 && (settlement.cashDue > 0 || tenderedValue > 0)
+            ...(cash && cashOn && settlement.remainder > 0 && (settlement.cashDue > 0 || tenderedValue > 0)
               ? [{ method_id: cash.id, tendered: tenderedValue }]
               : []),
           ]
@@ -1768,7 +1772,7 @@ export function SaleScreen({
                   </label>
                 )
               })}
-              {settlement.remainder > 0 && (
+              {settlement.remainder > 0 && cashOn && (
                 <div className="space-y-2">
                   <label className="block">
                     Tunai Diterima
@@ -1801,6 +1805,14 @@ export function SaleScreen({
                   <p className="small text-error">Non-tunai melebihi total.</p>
                 ) : settlement.remainder === 0 ? (
                   <p className="small text-ink-muted">Lunas tanpa tunai.</p>
+                ) : !cashOn ? (
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-lg font-semibold">
+                      <dt>Kurang</dt>
+                      <dd className="font-mono text-error">{formatRupiah(settlement.remainder)}</dd>
+                    </div>
+                    <p className="small text-ink-muted">Tunai tidak aktif di outlet ini. Pilih metode non-tunai.</p>
+                  </div>
                 ) : (
                   <div className="flex justify-between text-lg font-semibold">
                     <dt>{settlement.short > 0 ? 'Kurang' : 'Kembalian'}</dt>

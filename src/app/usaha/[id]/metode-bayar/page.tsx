@@ -27,20 +27,25 @@ export default async function PaymentMethodsPage({
   const search = await searchParams
   const { supabase } = await requireUser()
   await requireAnyPermission(supabase, id, ['manage_charges'])
-  const [methods, links, outlets, canEdit] = await Promise.all([
+  const [methods, links, outlets, cashRows, canEdit] = await Promise.all([
     supabase.from('payment_methods').select('id, name, kind').eq('business_id', id),
     supabase.from('outlet_payment_methods').select('outlet_id, method_id').eq('business_id', id),
     supabase.from('outlets').select('id, code, name, active').eq('business_id', id).order('code'),
+    supabase.from('charge_settings').select('outlet_id, cash_enabled').eq('business_id', id),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_charges' }),
   ])
-  if (methods.error || links.error || outlets.error) throw new Error('Data tidak bisa dimuat')
+  if (methods.error || links.error || outlets.error || cashRows.error) throw new Error('Data tidak bisa dimuat')
 
   // Hanya untuk tampilan; database yang menolak bila tidak berizin.
   const editable = canEdit.data === true
   const base = `/usaha/${id}/metode-bayar`
   const all = sortMethods(methods.data as Method[])
   const code = new Map(outlets.data.map(o => [o.id, o.code]))
-  const activeIn = (methodId: string) => links.data.filter(l => l.method_id === methodId).map(l => l.outlet_id as string)
+  const cashOutlets = cashRows.data.filter(r => r.cash_enabled !== false).map(r => r.outlet_id as string)
+  const activeIn = (methodId: string) =>
+    all.find(m => m.id === methodId)?.kind === 'cash'
+      ? cashOutlets
+      : links.data.filter(l => l.method_id === methodId).map(l => l.outlet_id as string)
   const hidden = <input type="hidden" name="business" value={id} />
 
   const editing = editable ? all.find(m => m.id === search.metode) : undefined
@@ -115,6 +120,8 @@ export default async function PaymentMethodsPage({
           <tbody>
             {all.map(method => {
               const system = isSystemKind(method.kind)
+              // Lewat Kanal selalu ada di semua outlet; Tunai diatur per outlet.
+              const everywhere = method.kind === 'channel'
               const on = activeIn(method.id)
               return (
                 <tr key={method.id}>
@@ -124,7 +131,7 @@ export default async function PaymentMethodsPage({
                     <span className="small block text-ink-muted">{paymentKindHint[method.kind]}</span>
                   </td>
                   <td>
-                    {system ? (
+                    {everywhere ? (
                       <span className="tag">Semua Outlet</span>
                     ) : on.length ? (
                       <span className="flex flex-wrap gap-1">
@@ -172,8 +179,8 @@ export default async function PaymentMethodsPage({
       </div>
 
       <p className="small text-ink-muted">
-        Tunai dan Lewat Kanal selalu ada di semua outlet dan tidak bisa dihapus; namanya boleh diganti. Metode lain bisa dihapus
-        setelah dinonaktifkan di semua outlet.
+        Tunai dan Lewat Kanal tidak bisa dihapus; namanya boleh diganti. Tunai bisa dinonaktifkan per outlet, Lewat Kanal selalu ada.
+        Metode lain bisa dihapus setelah dinonaktifkan di semua outlet.
       </p>
 
       {editable && search.panel === 'tambah' && (
@@ -200,7 +207,7 @@ export default async function PaymentMethodsPage({
             <input type="hidden" name="method" value={editing.id} />
             {nameField(editing)}
             <p className="small text-ink-muted">Jenis: {paymentKindName[editing.kind]}</p>
-            {isSystemKind(editing.kind) ? (
+            {editing.kind === 'channel' ? (
               <p className="small rounded-md border border-line bg-surface-100 px-3 py-2 text-ink-muted">
                 {paymentKindHint[editing.kind]}
               </p>

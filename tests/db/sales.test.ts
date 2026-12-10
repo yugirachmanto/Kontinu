@@ -227,6 +227,22 @@ describe('bayar campur dan pembulatan tunai', () => {
   })
 })
 
+describe('tunai nonaktif di outlet', () => {
+  it('pembayaran tunai ditolak, non-tunai tetap bisa; manager tanpa izin tidak bisa mengubah', async () => {
+    const base = { items: [{ menu_item_id: kopi, qty: 1 }], expected_total: 15000 }
+    // Kasir tidak punya izin atur pajak & service.
+    await as(users.cashier, `update charge_settings set cash_enabled = false where outlet_id = '${outlet}'`)
+    expect((await db.query<{ c: boolean }>(`select cash_enabled as c from charge_settings where outlet_id = '${outlet}'`)).rows[0]!.c).toBe(true)
+
+    await as(users.owner, `update charge_settings set cash_enabled = false where outlet_id = '${outlet}'`)
+    await expect(record(users.cashier, { ...base, payments: [{ method_id: method.cash!, tendered: 20000 }] })).rejects.toThrow(/Tunai tidak aktif/)
+    const paid = await record(users.cashier, { ...base, payments: [{ method_id: method.qris!, amount: 15000 }] })
+    expect(paid).toMatchObject({ total: 15000 })
+    await as(users.owner, `update charge_settings set cash_enabled = true where outlet_id = '${outlet}'`)
+    await expect(record(users.cashier, { ...base, payments: [{ method_id: method.cash!, tendered: 20000 }] })).resolves.toMatchObject({ change: 5000 })
+  })
+})
+
 describe('pesanan online', () => {
   it('harga kanal (kenaikan 20%, bulat ke atas Rp500), dibayar lewat kanal, tidak masuk kas', async () => {
     // Kopi 15.000 x 1,2 = 18.000; Es Teh outlet 10.000 x 1,2 = 12.000, Boba tetap 3.000.

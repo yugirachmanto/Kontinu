@@ -55,6 +55,21 @@ async function syncOutlets(supabase: Client, business: string, method: string, d
   return null
 }
 
+/** Tunai aktif per outlet disimpan di pengaturan outlet, bukan di daftar metode outlet. */
+async function syncCash(supabase: Client, data: FormData): Promise<FormState | null> {
+  const shown = data.getAll('shown').map(String)
+  if (!shown.length) return null
+  const wanted = new Set(data.getAll('outlet').map(String))
+  for (const enabled of [true, false]) {
+    const outlets = shown.filter(o => wanted.has(o) === enabled)
+    if (!outlets.length) continue
+    const result = await supabase.from('charge_settings').update({ cash_enabled: enabled }).in('outlet_id', outlets).select('outlet_id')
+    if (result.error) return explain(result.error)
+    if (result.data.length !== outlets.length) return noAccess
+  }
+  return null
+}
+
 export async function addMethod(_: FormState, data: FormData): Promise<FormState> {
   const { supabase } = await requireUser()
   const business = text(data, 'business')
@@ -87,7 +102,10 @@ export async function updateMethod(_: FormState, data: FormData): Promise<FormSt
     .select('id')
   if (error) return explain(error, `Metode "${name}" sudah ada.`)
   if (!changed.length) return noAccess
-  const outlets = await syncOutlets(supabase, business, method, data)
+  const { data: row } = await supabase.from('payment_methods').select('kind').eq('id', method).maybeSingle()
+  // Lewat Kanal selalu ada; Tunai diatur per outlet lewat pengaturan outlet.
+  const outlets =
+    row?.kind === 'channel' ? null : row?.kind === 'cash' ? await syncCash(supabase, data) : await syncOutlets(supabase, business, method, data)
   if (outlets) return { ok: false, message: `Nama tersimpan, tetapi outlet belum berubah. ${outlets.message}` }
   done(data)
 }

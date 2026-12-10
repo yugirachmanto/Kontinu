@@ -13,10 +13,12 @@ import { signOut } from '../../masuk/actions'
 export default async function BusinessLayout({ children, params }: { children: ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params
   const { supabase, user } = await requireUser()
-  const [business, outlets, chosen, me, can, ...approve] = await Promise.all([
+  const [business, outlets, online, chosen, me, can, ...approve] = await Promise.all([
     supabase.from('businesses').select('id, name').eq('id', id).maybeSingle(),
     // Hanya outlet yang boleh diakses pengguna ini (aturan database).
     supabase.from('outlets').select('id, code, name, active').eq('business_id', id).order('active', { ascending: false }).order('code'),
+    // Kanal Online hanya relevan bila jenis pesanan Online aktif di salah satu outlet.
+    supabase.from('order_type_settings').select('outlet_id').eq('business_id', id).eq('order_type', 'online').eq('enabled', true).limit(1),
     chosenOutlet(id),
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
     myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'view_sales', ...outletPermissions]),
@@ -37,7 +39,7 @@ export default async function BusinessLayout({ children, params }: { children: R
     {
       label: 'Operasional',
       items: [
-        ...(can.has('take_payment') || can.has('run_shift') ? [{ href: '/kasir', label: 'Buka Kasir', icon: 'cashier' as const }] : []),
+        ...(can.has('take_payment') || can.has('run_shift') ? [{ href: '/kasir', label: 'POS', icon: 'cashier' as const }] : []),
         ...(can.has('manage_seating') ? [{ href: `${base}/meja`, label: 'Meja', icon: 'seating' as const }] : []),
         ...(can.has('view_sales')
           ? [
@@ -71,12 +73,16 @@ export default async function BusinessLayout({ children, params }: { children: R
               label: 'Pilihan Tambahan',
               icon: 'modifier',
             },
-            {
-              href: `${base}/menu/kanal`,
-              label: 'Kanal Online',
-              icon: 'channel',
-              match: { prefix: `${base}/menu/kanal` },
-            },
+            ...((online.data?.length ?? 0) > 0
+              ? [
+                  {
+                    href: `${base}/menu/kanal`,
+                    label: 'Kanal Online',
+                    icon: 'channel' as const,
+                    match: { prefix: `${base}/menu/kanal` },
+                  },
+                ]
+              : []),
           ]
         : [],
     },

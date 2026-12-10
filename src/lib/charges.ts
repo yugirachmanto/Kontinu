@@ -44,6 +44,8 @@ export interface ChargeRow {
   service_included: boolean
   service_taxable: boolean
   cash_rounding_step: number
+  /** Tunai bisa dipakai di outlet ini. Kosong (data lama) dianggap aktif. */
+  cash_enabled?: boolean
 }
 
 /** Ubah pengaturan outlet menjadi masukan modul hitung. Total tidak dibulatkan; pembulatan hanya saat bayar tunai. */

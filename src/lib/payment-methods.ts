@@ -12,7 +12,7 @@ export const paymentKindName: Record<PaymentKind, string> = {
   channel: 'Lewat Kanal',
 }
 
-/** Tunai dan Lewat Kanal ada di setiap usaha, tidak bisa dihapus, dan tidak diatur per outlet. */
+/** Tunai dan Lewat Kanal ada di setiap usaha dan tidak bisa dihapus. Tunai diatur per outlet di pengaturan outlet. */
 export const isSystemKind = (kind: PaymentKind) => kind === 'cash' || kind === 'channel'
 
 /** Jenis yang bisa dipilih saat menambah metode. */
@@ -21,7 +21,7 @@ export const addableKinds = paymentKinds.filter(k => !isSystemKind(k))
 export const isAddableKind = (value: string): value is PaymentKind => (addableKinds as readonly string[]).includes(value)
 
 export const paymentKindHint: Record<PaymentKind, string> = {
-  cash: 'Masuk laci kas. Selalu tersedia di semua outlet.',
+  cash: 'Masuk laci kas. Bisa dinonaktifkan di outlet yang tidak menerima tunai.',
   qris: 'QRIS statis; kasir mencatat setelah pembayaran masuk.',
   transfer: 'Kasir mencatat setelah transfer diterima.',
   card: 'Lewat mesin EDC; kasir mencatat setelah transaksi berhasil.',

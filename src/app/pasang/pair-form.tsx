@@ -57,7 +57,7 @@ export function PairForm() {
           Nama dan kasir utama bisa diubah di back office. Bila perangkat ini dicabut di back office, pasang ulang dengan kode baru.
         </p>
         <Link href="/kasir" className="btn btn-primary btn-block btn-lg">
-          Buka Kasir
+          Buka POS
         </Link>
         <button type="button" className="btn btn-block" onClick={() => setReplacing(true)}>
           Pasang dengan Kode Lain
