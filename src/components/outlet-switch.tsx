@@ -51,7 +51,8 @@ export function OutletSwitch({ businessId, outlets, current }: { businessId: str
         defaultValue={current}
         onChange={change}
         buttonClassName="!mt-0 !h-9"
-        listClassName="right-0 min-w-64"
+        align="end"
+        listClassName="min-w-64"
         options={[
           { value: allOutlets, label: 'Semua Outlet' },
           ...outlets.map(o => ({

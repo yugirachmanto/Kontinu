@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
 import { ActionForm } from '@/components/action-form'
+import { PageTitle } from '@/components/page-title'
 import { Select } from '@/components/select'
 import {
   configurableRoles,
@@ -75,10 +76,7 @@ export default async function PermissionsPage({ params }: { params: Promise<{ id
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="title">Izin</h1>
-        <p className="small mt-1 text-ink-muted">
-          Pemilik selalu boleh semuanya. Atur per peran, lalu buat pengecualian untuk orang tertentu bila perlu.
-        </p>
+        <PageTitle title="Izin">Pemilik selalu boleh semuanya. Atur per peran, lalu buat pengecualian untuk orang tertentu bila perlu.</PageTitle>
       </div>
 
       {permissions.map(permission => (

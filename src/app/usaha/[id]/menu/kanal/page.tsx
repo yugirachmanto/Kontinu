@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { ChannelLogo } from '@/components/channel-logo'
 import { CancelLink, Confirm, Drawer } from '@/components/overlay'
+import { PageTitle } from '@/components/page-title'
 import { channelRoundingName, channelRoundingSteps } from '@/lib/channels'
 import { formatRate } from '@/lib/charges'
 import { formatAmount } from '@/lib/menu'
@@ -117,10 +118,7 @@ export default async function ChannelsPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1">
-          <h1 className="title">Kanal Online</h1>
-          <p className="small mt-1 text-ink-muted">
-            Aplikasi pesan antar dan harganya. Pesanan dari kanal dimasukkan manual oleh kasir dan dicatat dibayar lewat kanal.
-          </p>
+          <PageTitle title="Kanal Online">Aplikasi pesan antar dan harganya. Pesanan dari kanal dimasukkan manual oleh kasir dan dicatat dibayar lewat kanal.</PageTitle>
         </div>
         {editable && (
           <Link href={`${base}?panel=tambah`} scroll={false} className="btn btn-primary">

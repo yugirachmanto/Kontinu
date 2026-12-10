@@ -13,6 +13,19 @@ interface Props {
 }
 
 /**
+ * Buka <dialog> sebagai modal tanpa memfokuskan tombol Tutup (showModal() memilih elemen pertama,
+ * yaitu tombol Tutup). Di desktop fokus ke kolom isian pertama; di layar sentuh ke dialognya saja,
+ * supaya keyboard tidak langsung muncul menutupi isi.
+ */
+export function openModal(dialog: HTMLDialogElement) {
+  if (dialog.open) return
+  dialog.showModal()
+  const field = dialog.querySelector<HTMLElement>('input:not([type="hidden"]):not([disabled]), textarea:not([disabled])')
+  if (field && !window.matchMedia('(pointer: coarse)').matches) field.focus()
+  else dialog.focus()
+}
+
+/**
  * Panel dan dialog dibuka lewat alamat (?panel=…), jadi bisa ditautkan dan tombol Kembali browser menutupnya.
  * <dialog> bawaan mengurus Esc, kunci fokus, dan mengembalikan fokus.
  */
@@ -20,11 +33,11 @@ function useModal(closeHref: string) {
   const ref = useRef<HTMLDialogElement>(null)
   const router = useRouter()
   useEffect(() => {
-    const dialog = ref.current
-    if (dialog && !dialog.open) dialog.showModal()
+    if (ref.current) openModal(ref.current)
   }, [])
   return {
     ref,
+    tabIndex: -1,
     onClose: () => router.replace(closeHref, { scroll: false }),
     // Klik di luar kotak (pada latar) menutup.
     onClick: (event: MouseEvent<HTMLDialogElement>) => {

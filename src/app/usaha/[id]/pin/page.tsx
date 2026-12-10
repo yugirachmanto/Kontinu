@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Confirm } from '@/components/overlay'
+import { PageTitle } from '@/components/page-title'
 import { permissionName } from '@/lib/permissions'
 import { approvalPermissions } from '@/lib/pin'
 import { requireUser } from '@/lib/supabase/server'
@@ -44,11 +45,10 @@ export default async function PinPage({ params, searchParams }: { params: Promis
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="title">PIN Persetujuan</h1>
-        <p className="small mt-1 text-ink-muted">
+        <PageTitle title="PIN Persetujuan">
           PIN 6 angka untuk menyetujui diskon, compliment, atau void dari tablet kasir saat kasir tidak punya izinnya sendiri. Bisa dipakai tanpa
           internet. Jangan beri tahu PIN Anda kepada siapa pun.
-        </p>
+        </PageTitle>
       </div>
 
       {granted.length === 0 ? (

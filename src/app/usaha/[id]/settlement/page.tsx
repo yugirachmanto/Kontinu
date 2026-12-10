@@ -3,6 +3,7 @@ import { Children, type ReactNode } from 'react'
 import { ActionForm } from '@/components/action-form'
 import { OutletPicker, pickOutlet, type PickerOutlet } from '@/components/outlet-picker'
 import { CancelLink, Confirm } from '@/components/overlay'
+import { PageTitle } from '@/components/page-title'
 import { Select } from '@/components/select'
 import { deviceNumber, formatDateTime, formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
@@ -49,11 +50,7 @@ export default async function SettlementPage({
   const base = `/usaha/${id}/settlement`
   const heading = (
     <div>
-      <h1 className="title">Settlement</h1>
-      <p className="small mt-1 text-ink-muted">
-        Periksa shift, antrean perangkat kasir, dan ringkasan hari bisnis, lalu kunci harinya. Setelah Settlement, penjualan hari itu tidak
-        bisa diubah lagi.
-      </p>
+      <PageTitle title="Settlement">Periksa shift, antrean perangkat kasir, dan ringkasan hari bisnis, lalu kunci harinya. Setelah Settlement, penjualan hari itu tidak bisa diubah lagi.</PageTitle>
     </div>
   )
   const note = (body: ReactNode, extra?: ReactNode) => (

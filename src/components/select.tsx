@@ -26,6 +26,8 @@ interface Props {
   buttonClassName?: string
   /** Lebar daftar pilihan bila lebih lebar dari tombol. */
   listClassName?: string
+  /** Daftar yang lebih lebar dari tombol: "end" melebar ke kiri, untuk tombol di tepi kanan layar. */
+  align?: 'start' | 'end'
   /** Baris aksi di bawah pilihan, misalnya "Tambah Kategori"; bukan nilai, hanya menjalankan onSelect. */
   action?: { label: string; onSelect: () => void }
   /** Teks tombol bila belum ada pilihan. */
@@ -36,7 +38,7 @@ interface Props {
  * Pengganti <select> bawaan agar tampil sama di semua browser.
  * Pola listbox WAI-ARIA: Enter/Spasi/↓ membuka, ↑↓ Home End memilih, huruf melompat, Esc menutup.
  */
-export function Select({ label, name, options, defaultValue, help, onChange, hideLabel, buttonClassName, listClassName, action, placeholder }: Props) {
+export function Select({ label, name, options, defaultValue, help, onChange, hideLabel, buttonClassName, listClassName, align = 'start', action, placeholder }: Props) {
   const id = useId()
   const listId = `${id}-list`
   const labelId = `${id}-label`
@@ -163,7 +165,9 @@ export function Select({ label, name, options, defaultValue, help, onChange, hid
           aria-labelledby={labelId}
           aria-activedescendant={`${id}-opt-${active}`}
           onKeyDown={onListKey}
-          className={`absolute left-0 z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface-200 p-1 shadow-[0_8px_24px_rgb(16_26_20/0.12)] outline-none ${listClassName ?? 'right-0'}`}
+          className={`absolute z-50 mt-1 max-h-64 max-w-[calc(100vw-24px)] overflow-y-auto rounded-lg border border-line bg-surface-200 p-1 shadow-[0_8px_24px_rgb(16_26_20/0.12)] outline-none ${
+            align === 'end' ? 'right-0' : 'left-0'
+          } ${listClassName ?? (align === 'end' ? 'left-0' : 'right-0')}`}
         >
           {options.map((option, index) => {
             const isSelected = option.value === value

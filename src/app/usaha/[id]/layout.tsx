@@ -1,9 +1,10 @@
 import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { AppShell, type NavGroup } from '@/components/app-shell'
+import { AppShell, type MobileNav, type NavGroup } from '@/components/app-shell'
 import { OutletSwitch } from '@/components/outlet-switch'
 import { validChoice } from '@/lib/outlet-choice'
 import { approvalPermissions } from '@/lib/pin'
+import type { Role } from '@/lib/roles'
 import { myPermissions, outletPermissions } from '@/lib/supabase/access'
 import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
@@ -35,7 +36,7 @@ export default async function BusinessLayout({ children, params }: { children: R
     {
       label: 'Utama',
       items: [
-        { href: base, label: 'Ringkasan', icon: 'dashboard' },
+        { href: base, label: 'Ringkasan', icon: 'dashboard', short: 'Beranda' },
         ...(can.has('view_sales')
           ? [{ href: `${base}/laporan/harian`, label: 'Laporan', icon: 'report' as const, match: { prefix: `${base}/laporan` } }]
           : []),
@@ -72,7 +73,7 @@ export default async function BusinessLayout({ children, params }: { children: R
       // Kasir dan pelayan hanya melihat menu yang boleh mereka ubah.
       items: can.has('manage_menu')
         ? [
-            { href: `${base}/menu`, label: 'Daftar Menu', icon: 'menu' },
+            { href: `${base}/menu`, label: 'Daftar Menu', icon: 'menu', short: 'Menu' },
             {
               href: `${base}/menu/pilihan`,
               label: 'Pilihan Tambahan',
@@ -151,6 +152,34 @@ export default async function BusinessLayout({ children, params }: { children: R
     },
   ]
   const groups = allGroups.filter(g => g.items.length > 0)
+
+  // Navigasi bawah di HP per peran; modul lain dibuka dari kotak modul di Beranda. Modul yang
+  // izinnya dicabut tidak ada di groups, jadi otomatis hilang dari sini juga.
+  const role = me.data?.active ? (me.data.role as Role) : null
+  const bottom: Record<Role, string[]> = {
+    owner: [base, `${base}/penjualan`, `${base}/laporan/harian`, `${base}/settlement`, `${base}/shift`],
+    manager: [base, `${base}/penjualan`, `${base}/shift`, `${base}/meja`, `${base}/menu`],
+    cashier: [base, `${base}/penjualan`, '/kasir', `${base}/shift`, `${base}/settlement`],
+    waiter: [base, `${base}/meja`],
+  }
+  // Tombol tengah (bulat, melayang): pekerjaan utama tiap peran.
+  const primary: Record<Role, string> = {
+    owner: `${base}/laporan/harian`,
+    manager: `${base}/shift`,
+    cashier: '/kasir',
+    waiter: `${base}/meja`,
+  }
+  const present = new Set(groups.flatMap(g => g.items.map(i => i.href)))
+  // Kotak modul pilihan di Beranda HP; modul lain lewat kotak Lainnya.
+  const tiles: Record<Role, string[]> = {
+    owner: [`${base}/menu`, `${base}/outlet`, `${base}/anggota`],
+    manager: [`${base}/laporan/harian`, `${base}/settlement`, '/kasir'],
+    cashier: [`${base}/meja`],
+    waiter: [],
+  }
+  const mobileNav: MobileNav | undefined = role
+    ? { hrefs: bottom[role].filter(href => present.has(href)), primary: primary[role], tiles: tiles[role] }
+    : undefined
   const outletList = (outlets.data ?? []) as {
     id: string
     code: string
@@ -164,6 +193,7 @@ export default async function BusinessLayout({ children, params }: { children: R
       email={user.email ?? ''}
       groups={groups}
       signOut={signOut}
+      mobileNav={mobileNav}
       headerEnd={
         <OutletSwitch
           businessId={id}

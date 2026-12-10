@@ -1,6 +1,9 @@
+import { ChevronDown } from 'lucide-react'
 import Link from 'next/link'
+import { PageTitle } from '@/components/page-title'
 import { OutletPicker, pickOutlet, type PickerOutlet } from '@/components/outlet-picker'
 import { deviceNumber, formatDateTime, formatTime } from '@/lib/devices'
+import { formatShortDate } from '@/lib/dashboard'
 import { formatRupiah } from '@/lib/menu'
 import { cashDifference, formatBusinessDate, type ShiftRow } from '@/lib/shifts'
 import { requireAnyPermission } from '@/lib/supabase/access'
@@ -30,8 +33,7 @@ export default async function ShiftPage({
   const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], chosen)
   const heading = (
     <div>
-      <h1 className="title">Shift</h1>
-      <p className="small mt-1 text-ink-muted">Hari bisnis, shift kasir, dan hitung kas per outlet. Shift dibuka dan ditutup dari perangkat kasir.</p>
+      <PageTitle title="Shift">Hari bisnis, shift kasir, dan hitung kas per outlet. Shift dibuka dan ditutup dari perangkat kasir.</PageTitle>
     </div>
   )
   if (!outlet) {
@@ -107,7 +109,77 @@ export default async function ShiftPage({
         )}
       </section>
 
-      <div className="rounded-md border border-line bg-surface-200">
+      {/* HP: satu kartu per shift; Modal Awal dan Kas Dihitung di rincian. Desktop: tabel. */}
+      <ul className="space-y-2 md:hidden" aria-label="Daftar Shift">
+        {all.map(shift => {
+          const diff = cashDifference(shift)
+          const date = dateOf.get(shift.business_day_id)
+          const diffText = diff === null ? '—' : diff > 0 ? `+${formatRupiah(diff)}` : diff < 0 ? `−${formatRupiah(-diff)}` : formatRupiah(0)
+          return (
+            <li key={shift.id}>
+              <details className="group rounded-lg border border-line bg-surface-200">
+                <summary className="flex cursor-pointer list-none flex-col gap-2 p-3 [&::-webkit-details-marker]:hidden">
+                  <span className="flex items-start gap-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold">
+                        {date ? formatShortDate(date) : '—'} · Shift {shift.number}
+                        <span className="font-mono font-normal text-ink-muted"> · {deviceNumber(deviceOf.get(shift.device_id) ?? 0)}</span>
+                      </span>
+                      <span className="small block font-mono text-ink-muted">
+                        {formatTime(shift.opened_at, tz)} – {shift.closed_at ? formatTime(shift.closed_at, tz) : ''}
+                      </span>
+                    </span>
+                    {shift.closed_at ? null : <span className="tag tag-ok shrink-0">Terbuka</span>}
+                    <ChevronDown className="mt-0.5 size-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+                  </span>
+                  <span className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="text-ink-muted">
+                      Seharusnya <span className="font-mono text-ink">{shift.expected_cash === null ? '—' : formatRupiah(shift.expected_cash)}</span>
+                    </span>
+                    <span className="text-ink-muted">
+                      Selisih <span className={`font-mono ${diff ? 'text-error' : 'text-ink'}`}>{diffText}</span>
+                    </span>
+                  </span>
+                  {(lateDays.has(shift.business_day_id) || shift.offline || shift.conflict) && (
+                    <span className="flex flex-wrap gap-1">
+                      {lateDays.has(shift.business_day_id) && <span className="tag">Ada Data Susulan</span>}
+                      {shift.offline && <span className="tag">Offline</span>}
+                      {shift.conflict && <span className="tag border-error text-error">Bentrok</span>}
+                    </span>
+                  )}
+                </summary>
+                <dl className="small grid grid-cols-2 gap-x-3 gap-y-2 border-t border-line p-3">
+                  <dt className="text-ink-muted">Modal Awal</dt>
+                  <dd className="text-right font-mono">{formatRupiah(shift.opening_cash)}</dd>
+                  <dt className="text-ink-muted">Kas Dihitung</dt>
+                  <dd className="text-right font-mono">{shift.counted_cash === null ? '—' : formatRupiah(shift.counted_cash)}</dd>
+                  <dt className="text-ink-muted">Dibuka Oleh</dt>
+                  <dd className="text-right">{nameOf.get(shift.opened_by) ?? '—'}</dd>
+                  {shift.closed_at && (
+                    <>
+                      <dt className="text-ink-muted">Ditutup Oleh</dt>
+                      <dd className="text-right">{nameOf.get(shift.closed_by ?? '') ?? '—'}</dd>
+                    </>
+                  )}
+                  {date && (
+                    <>
+                      <dt className="text-ink-muted">Hari Bisnis</dt>
+                      <dd className="text-right">{formatBusinessDate(date)}</dd>
+                    </>
+                  )}
+                </dl>
+              </details>
+            </li>
+          )
+        })}
+        {all.length === 0 && (
+          <li className="small rounded-lg border border-line bg-surface-200 p-4 text-center text-ink-muted">
+            Belum ada shift. Shift dibuka dari perangkat kasir yang terpasang di outlet ini.
+          </li>
+        )}
+      </ul>
+
+      <div className="hidden rounded-md border border-line bg-surface-200 md:block">
         <table className="data-table">
           <thead>
             <tr>

@@ -2,6 +2,7 @@ import { Pencil, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Drawer } from '@/components/overlay'
+import { PageTitle } from '@/components/page-title'
 import { formatAmount, formatRupiah, selectionRule } from '@/lib/menu'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
@@ -146,10 +147,7 @@ export default async function ModifiersPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1">
-          <h1 className="title">Pilihan Tambahan</h1>
-          <p className="small mt-1 text-ink-muted">
-            Grup pilihan seperti Level pedas atau Topping, lalu dipasang ke menu dari Daftar menu.
-          </p>
+          <PageTitle title="Pilihan Tambahan">Grup pilihan seperti Level pedas atau Topping, lalu dipasang ke menu dari Daftar menu.</PageTitle>
         </div>
         {editable && (
           <Link href={`${base}?panel=tambah-grup`} scroll={false} className="btn btn-primary">

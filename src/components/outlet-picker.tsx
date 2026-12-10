@@ -18,7 +18,8 @@ export function OutletPicker({ outlets, current, all }: { outlets: readonly Pick
   if (!all || outlets.length < 2 || !shown) return null
   return (
     <p className="small text-ink-muted">
-      Halaman ini per outlet. Menampilkan <span className="font-mono">{shown.code}</span> {shown.name}; pilih outlet lain di bagian atas.
+      <span className="hidden md:inline">Halaman ini per outlet. </span>Menampilkan <span className="font-mono">{shown.code}</span> {shown.name}
+      <span className="hidden md:inline">; pilih outlet lain di bagian atas</span>.
     </p>
   )
 }

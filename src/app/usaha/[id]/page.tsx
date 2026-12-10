@@ -2,6 +2,7 @@ import { ArrowDownRight, ArrowUpRight, ChevronRight, Info } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
+import { ModuleTiles } from '@/components/app-shell'
 import { BreakdownList } from '@/components/breakdown-list'
 import { ChannelLogo } from '@/components/channel-logo'
 import { MenuRanking } from '@/components/menu-ranking'
@@ -153,6 +154,8 @@ export default async function OverviewPage({ params, searchParams }: { params: P
           </Link>
         )}
       </div>
+
+      <ModuleTiles />
 
       {data && (
         <section className="space-y-4" aria-labelledby="ringkasan-penjualan">

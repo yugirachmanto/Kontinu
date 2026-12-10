@@ -2,6 +2,7 @@ import { Pencil, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Drawer } from '@/components/overlay'
+import { PageTitle } from '@/components/page-title'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { addType, renameType, setTypeActive } from './actions'
@@ -58,10 +59,7 @@ export default async function ComplimentTypesPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1">
-          <h1 className="title">Jenis Compliment</h1>
-          <p className="small mt-1 text-ink-muted">
-            Menu yang diberikan gratis. Tidak ditagih, tidak kena pajak dan service; biayanya dicatat dari HPP menu.
-          </p>
+          <PageTitle title="Jenis Compliment">Menu yang diberikan gratis. Tidak ditagih, tidak kena pajak dan service; biayanya dicatat dari HPP menu.</PageTitle>
         </div>
         {editable && (
           <Link href={`${base}?panel=tambah`} scroll={false} className="btn btn-primary">

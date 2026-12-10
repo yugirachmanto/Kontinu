@@ -1,6 +1,7 @@
 import { FileSpreadsheet, Info } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { PageTitle } from '@/components/page-title'
 import { PeriodPicker } from '@/components/period-picker'
 import { formatRupiah } from '@/lib/menu'
 import { isReportSlug, reportKinds, reportTables, type Cell, type Table } from '@/lib/reports'
@@ -94,8 +95,7 @@ export default async function ReportPage({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="title">Laporan</h1>
-        <p className="small mt-1 text-ink-muted">Untuk dicek, dicocokkan, dan diunduh. Angkanya sama dengan Ringkasan.</p>
+        <PageTitle title="Laporan">Untuk dicek, dicocokkan, dan diunduh. Angkanya sama dengan Ringkasan.</PageTitle>
       </div>
 
       <nav aria-label="Jenis Laporan" className="flex gap-1 overflow-x-auto border-b border-line">

@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, Check, Pencil, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent } from 'react'
+import { openModal } from '@/components/overlay'
 import { Select } from '@/components/select'
 import { createCategory, deleteCategory, moveCategory, renameCategory, setCategoryActive, type CategoryResult } from './actions'
 
@@ -86,8 +87,7 @@ function CategoryDialog({
   const [deleting, setDeleting] = useState<string | null>(null)
 
   useEffect(() => {
-    const dialog = ref.current
-    if (dialog && !dialog.open) dialog.showModal()
+    if (ref.current) openModal(ref.current)
   }, [])
 
   function run(task: () => Promise<CategoryResult>, after?: (result: CategoryResult & { ok: true }) => void) {
@@ -151,6 +151,7 @@ function CategoryDialog({
   return (
     <dialog
       ref={ref}
+      tabIndex={-1}
       className="confirm"
       aria-labelledby={titleId}
       // Hanya dialog ini yang tertutup, bukan panel menu di belakangnya.
@@ -216,7 +217,7 @@ function CategoryDialog({
             <p className="small text-ink-muted">Urutan ini juga urutan kategori di kasir. Kategori nonaktif dan menunya tidak muncul di kasir.</p>
             <ul className="divide-y divide-line rounded-md border border-line">
               {list.map((category, index) => (
-                <li key={category.id} className="flex min-h-12 items-center gap-1 py-1 pr-1 pl-3">
+                <li key={category.id} className="flex min-h-12 flex-wrap items-center gap-x-1 py-1 pr-1 pl-3">
                   {renaming?.id === category.id ? (
                     <>
                       <input
@@ -274,60 +275,66 @@ function CategoryDialog({
                     </>
                   ) : (
                     <>
-                      <span className={`min-w-0 flex-1 truncate ${category.active ? 'font-semibold' : 'text-ink-muted'}`}>{category.name}</span>
-                      <span className="small shrink-0 text-ink-muted">{category.items} menu</span>
-                      <button
-                        type="button"
-                        className={`btn btn-ghost h-9 shrink-0 px-2 text-sm ${category.active ? '' : 'text-brand-strong'}`}
-                        disabled={pending}
-                        onClick={() =>
-                          run(
-                            () => setCategoryActive(business, category.id, !category.active),
-                            () => setList(l => l.map(c => (c.id === category.id ? { ...c, active: !c.active } : c))),
-                          )
-                        }
-                      >
-                        {category.active ? 'Nonaktifkan' : 'Aktifkan'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-icon tip tip-left"
-                        aria-label={`Naikkan ${category.name}`}
-                        data-tip="Naikkan"
-                        disabled={pending || index === 0}
-                        onClick={() => move(category.id, -1)}
-                      >
-                        <ArrowUp className="size-4" />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-icon tip tip-left"
-                        aria-label={`Turunkan ${category.name}`}
-                        data-tip="Turunkan"
-                        disabled={pending || index === list.length - 1}
-                        onClick={() => move(category.id, 1)}
-                      >
-                        <ArrowDown className="size-4" />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-icon tip tip-left"
-                        aria-label={`Ganti Nama ${category.name}`}
-                        data-tip="Ganti Nama"
-                        onClick={() => setRenaming({ id: category.id, name: category.name })}
-                      >
-                        <Pencil className="size-4" />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-icon tip tip-left text-error disabled:opacity-40"
-                        aria-label={category.items ? `${category.name} masih punya menu` : `Hapus ${category.name}`}
-                        data-tip={category.items ? 'Masih Ada Menu' : 'Hapus Kategori'}
-                        disabled={category.items > 0}
-                        onClick={() => setDeleting(category.id)}
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
+                      <span className="flex min-w-0 flex-1 basis-full items-baseline gap-2 py-1 sm:basis-0">
+                        <span className={`min-w-0 truncate ${category.active ? 'font-semibold' : 'text-ink-muted'}`}>{category.name}</span>
+                        <span className="small shrink-0 text-ink-muted">
+                          {category.items} menu{category.active ? '' : ' · Nonaktif'}
+                        </span>
+                      </span>
+                      <span className="ml-auto flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          className={`btn btn-ghost h-9 shrink-0 px-2 text-sm ${category.active ? '' : 'text-brand-strong'}`}
+                          disabled={pending}
+                          onClick={() =>
+                            run(
+                              () => setCategoryActive(business, category.id, !category.active),
+                              () => setList(l => l.map(c => (c.id === category.id ? { ...c, active: !c.active } : c))),
+                            )
+                          }
+                        >
+                          {category.active ? 'Nonaktifkan' : 'Aktifkan'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon tip tip-left"
+                          aria-label={`Naikkan ${category.name}`}
+                          data-tip="Naikkan"
+                          disabled={pending || index === 0}
+                          onClick={() => move(category.id, -1)}
+                        >
+                          <ArrowUp className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon tip tip-left"
+                          aria-label={`Turunkan ${category.name}`}
+                          data-tip="Turunkan"
+                          disabled={pending || index === list.length - 1}
+                          onClick={() => move(category.id, 1)}
+                        >
+                          <ArrowDown className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon tip tip-left"
+                          aria-label={`Ganti Nama ${category.name}`}
+                          data-tip="Ganti Nama"
+                          onClick={() => setRenaming({ id: category.id, name: category.name })}
+                        >
+                          <Pencil className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon tip tip-left text-error disabled:opacity-40"
+                          aria-label={category.items ? `${category.name} masih punya menu` : `Hapus ${category.name}`}
+                          data-tip={category.items ? 'Masih Ada Menu' : 'Hapus Kategori'}
+                          disabled={category.items > 0}
+                          onClick={() => setDeleting(category.id)}
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </span>
                     </>
                   )}
                 </li>

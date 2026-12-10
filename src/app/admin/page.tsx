@@ -1,4 +1,5 @@
 import { ActionForm } from '@/components/action-form'
+import { PageTitle } from '@/components/page-title'
 import { Select } from '@/components/select'
 import { timezoneName, timezones } from '@/lib/outlet'
 import { createBusiness } from './actions'
@@ -7,10 +8,7 @@ export default function AdminPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="title">Usaha Baru</h1>
-        <p className="small mt-1 text-ink-muted">
-          Membuat usaha dengan satu outlet dan langganan Kontinu POS, lalu mengirim undangan ke pemiliknya.
-        </p>
+        <PageTitle title="Usaha Baru">Membuat usaha dengan satu outlet dan langganan Kontinu POS, lalu mengirim undangan ke pemiliknya.</PageTitle>
       </div>
 
       <section className="card max-w-3xl">

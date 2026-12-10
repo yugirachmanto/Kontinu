@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { BillDetail, SalesSummaryCard } from '@/components/bill-detail'
 import { OutletPicker, pickOutlet, type PickerOutlet } from '@/components/outlet-picker'
 import { Drawer } from '@/components/overlay'
+import { PageTitle } from '@/components/page-title'
 import { Select } from '@/components/select'
 import { deviceNumber, formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
@@ -48,8 +49,7 @@ export default async function SalesPage({
   const base = `/usaha/${id}/penjualan`
   const heading = (
     <div>
-      <h1 className="title">Penjualan</h1>
-      <p className="small mt-1 text-ink-muted">Struk yang sudah dibayar per outlet dan hari bisnis, dengan ringkasan per metode bayar.</p>
+      <PageTitle title="Penjualan">Struk yang sudah dibayar per outlet dan hari bisnis, dengan ringkasan per metode bayar.</PageTitle>
     </div>
   )
   const note = (text: string) => (

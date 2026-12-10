@@ -12,6 +12,7 @@ import {
   UtensilsCrossed,
   ChevronsUpDown,
   LayoutDashboard,
+  LayoutGrid,
   LogOut,
   Building2,
   Clock,
@@ -27,7 +28,7 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
 /** Nama ikon, bukan komponennya: data dari server tidak boleh berisi fungsi. */
 const icons = {
@@ -57,6 +58,16 @@ export interface NavItem {
   icon: IconName
   /** Kapan aktif. Bawaan: alamat persis sama dengan href. */
   match?: { prefix?: string; suffix?: string; exceptSuffix?: string }
+  /** Label pendek untuk navigasi bawah dan kotak modul di HP, misalnya "Beranda". */
+  short?: string
+}
+
+/** Navigasi bawah di HP: alamat tombolnya (paling banyak 5), dan satu tombol utama di tengah. */
+export interface MobileNav {
+  hrefs: string[]
+  primary?: string
+  /** Kotak modul pilihan di Beranda (paling banyak 3); sisanya lewat kotak Lainnya. */
+  tiles?: string[]
 }
 
 export interface NavGroup {
@@ -81,12 +92,24 @@ interface Props {
   signOut: () => Promise<void>
   /** Isi di ujung kanan header, misalnya pilihan outlet. */
   headerEnd?: ReactNode
+  /** Di HP: navigasi bawah per peran; modul lain lewat kotak modul di Beranda. Tanpa ini, sidebar lewat tombol ☰. */
+  mobileNav?: MobileNav
   children: ReactNode
 }
 
+interface ShellContext {
+  groups: NavGroup[]
+  mobileNav?: MobileNav
+  email: string
+  businessName: string
+  signOut: () => Promise<void>
+}
+
+const Shell = createContext<ShellContext | null>(null)
+
 const COLLAPSED_KEY = 'kontinu.sidebar.collapsed'
 
-export function AppShell({ businessName, email, groups, signOut, headerEnd, children }: Props) {
+export function AppShell({ businessName, email, groups, signOut, headerEnd, mobileNav, children }: Props) {
   const path = usePathname()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -105,131 +128,340 @@ export function AppShell({ businessName, email, groups, signOut, headerEnd, chil
   // Di ponsel sidebar selalu lebar saat dibuka.
   const narrow = collapsed && !mobileOpen
 
+  const allItems = groups.flatMap(g => g.items)
+  const bottom = mobileNav ? mobileNav.hrefs.map(href => allItems.find(i => i.href === href)).filter(i => i !== undefined) : []
+
   return (
-    <div className="flex min-h-dvh bg-surface-200">
-      {mobileOpen && (
-        <div className="fixed inset-0 z-30 bg-ink/40 md:hidden" aria-hidden="true" onClick={() => setMobileOpen(false)} />
-      )}
+    <Shell.Provider value={{ groups, mobileNav, email, businessName, signOut }}>
+      <div className="flex min-h-dvh bg-surface-200">
+        {mobileOpen && <div className="fixed inset-0 z-30 bg-ink/40 md:hidden" aria-hidden="true" onClick={() => setMobileOpen(false)} />}
 
-      <aside
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-line bg-surface-200 transition-[width,transform] duration-200 md:sticky md:top-0 md:h-dvh md:translate-x-0 md:border-r-0 ${
-          mobileOpen ? 'translate-x-0' : '-translate-x-full'
-        } ${narrow ? 'w-16' : 'w-64'}`}
-        aria-label="Navigasi"
-      >
-        <div className={`flex h-14 shrink-0 items-center gap-3 ${narrow ? 'justify-center' : 'px-5'}`}>
-          <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-brand text-sm font-bold text-on-brand">
-            K
-          </span>
-          {!narrow && <span className="text-lg font-bold tracking-tight">Kontinu</span>}
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon ml-auto md:hidden"
-            aria-label="Tutup Menu"
-            onClick={() => setMobileOpen(false)}
-          >
-            <X className="size-5" />
-          </button>
-        </div>
+        <aside
+          className={`fixed inset-y-0 left-0 z-40 ${bottom.length ? 'hidden md:flex' : 'flex'} flex-col border-r border-line bg-surface-200 transition-[width,transform] duration-200 md:sticky md:top-0 md:h-dvh md:translate-x-0 md:border-r-0 ${
+            mobileOpen ? 'translate-x-0' : '-translate-x-full'
+          } ${narrow ? 'w-16' : 'w-64'}`}
+          aria-label="Navigasi"
+        >
+          <div className={`flex h-14 shrink-0 items-center gap-3 ${narrow ? 'justify-center' : 'px-5'}`}>
+            <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-brand text-sm font-bold text-on-brand">
+              K
+            </span>
+            {!narrow && <span className="text-lg font-bold tracking-tight">Kontinu</span>}
+            <button type="button" className="btn btn-ghost btn-icon ml-auto md:hidden" aria-label="Tutup Menu" onClick={() => setMobileOpen(false)}>
+              <X className="size-5" />
+            </button>
+          </div>
 
-        <div className={narrow ? 'px-2 pb-2' : 'px-3 pb-2'}>
-          <Link
-            href="/"
-            className={`tip tip-right flex h-10 items-center gap-3 rounded-md border border-line bg-surface-100 text-sm font-semibold hover:bg-surface-300 ${
-              narrow ? 'justify-center' : 'px-3'
-            }`}
-            data-tip={narrow ? `${businessName} · ganti usaha` : undefined}
-            aria-label={`${businessName}, ganti usaha`}
-          >
-            <Store className="size-4 shrink-0 text-ink-muted" />
-            {!narrow && (
-              <>
-                <span className="flex-1 truncate">{businessName}</span>
-                <ChevronsUpDown className="size-4 shrink-0 text-ink-muted" />
-              </>
-            )}
-          </Link>
-        </div>
-
-        <nav className={`flex-1 space-y-5 py-3 ${narrow ? 'px-2' : 'overflow-y-auto px-3'}`}>
-          {groups.map(group => (
-            <div key={group.label}>
-              {!narrow && <h3 className="mb-1 px-3 text-[10px] font-bold tracking-widest text-ink-muted uppercase">{group.label}</h3>}
-              <ul className="space-y-0.5">
-                {group.items.map(item => {
-                  const active = isActive(path, item)
-                  const Icon = icons[item.icon]
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        aria-current={active ? 'page' : undefined}
-                        aria-label={narrow ? item.label : undefined}
-                        data-tip={narrow ? item.label : undefined}
-                        className={`tip tip-right flex h-9 items-center gap-3 rounded-md text-sm font-medium ${
-                          narrow ? 'justify-center' : 'px-3'
-                        } ${active ? 'bg-surface-300 text-brand-strong' : 'text-ink-muted hover:bg-surface-100 hover:text-ink'}`}
-                      >
-                        <Icon className="size-[18px] shrink-0" />
-                        {!narrow && <span className="truncate">{item.label}</span>}
-                      </Link>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          ))}
-        </nav>
-
-        <div className="space-y-1 border-t border-line p-3">
-          {!narrow && <p className="truncate px-3 pb-1 text-xs text-ink-muted">{email}</p>}
-          <form action={signOut}>
-            <button
-              className={`tip tip-right flex h-9 w-full items-center gap-3 rounded-md text-sm font-medium text-ink-muted hover:bg-error/10 hover:text-error ${
+          <div className={narrow ? 'px-2 pb-2' : 'px-3 pb-2'}>
+            <Link
+              href="/"
+              className={`tip tip-right flex h-10 items-center gap-3 rounded-md border border-line bg-surface-100 text-sm font-semibold hover:bg-surface-300 ${
                 narrow ? 'justify-center' : 'px-3'
               }`}
-              aria-label={narrow ? 'Keluar' : undefined}
-              data-tip={narrow ? 'Keluar' : undefined}
+              data-tip={narrow ? `${businessName} · ganti usaha` : undefined}
+              aria-label={`${businessName}, ganti usaha`}
             >
-              <LogOut className="size-[18px] shrink-0" />
-              {!narrow && <span>Keluar</span>}
-            </button>
-          </form>
-        </div>
-      </aside>
+              <Store className="size-4 shrink-0 text-ink-muted" />
+              {!narrow && (
+                <>
+                  <span className="flex-1 truncate">{businessName}</span>
+                  <ChevronsUpDown className="size-4 shrink-0 text-ink-muted" />
+                </>
+              )}
+            </Link>
+          </div>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface-200/95 px-3 backdrop-blur md:border-b-0 md:px-4">
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon md:hidden"
-            aria-label="Buka Menu"
-            onClick={() => setMobileOpen(true)}
+          <nav className={`flex-1 space-y-5 py-3 ${narrow ? 'px-2' : 'overflow-y-auto px-3'}`}>
+            {groups.map(group => (
+              <div key={group.label}>
+                {!narrow && <h3 className="mb-1 px-3 text-[10px] font-bold tracking-widest text-ink-muted uppercase">{group.label}</h3>}
+                <ul className="space-y-0.5">
+                  {group.items.map(item => {
+                    const active = isActive(path, item)
+                    const Icon = icons[item.icon]
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          aria-current={active ? 'page' : undefined}
+                          aria-label={narrow ? item.label : undefined}
+                          data-tip={narrow ? item.label : undefined}
+                          className={`tip tip-right flex h-9 items-center gap-3 rounded-md text-sm font-medium ${
+                            narrow ? 'justify-center' : 'px-3'
+                          } ${active ? 'bg-surface-300 text-brand-strong' : 'text-ink-muted hover:bg-surface-100 hover:text-ink'}`}
+                        >
+                          <Icon className="size-[18px] shrink-0" />
+                          {!narrow && <span className="truncate">{item.label}</span>}
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ))}
+          </nav>
+
+          <div className="space-y-1 border-t border-line p-3">
+            {!narrow && <p className="truncate px-3 pb-1 text-xs text-ink-muted">{email}</p>}
+            <form action={signOut}>
+              <button
+                className={`tip tip-right flex h-9 w-full items-center gap-3 rounded-md text-sm font-medium text-ink-muted hover:bg-error/10 hover:text-error ${
+                  narrow ? 'justify-center' : 'px-3'
+                }`}
+                aria-label={narrow ? 'Keluar' : undefined}
+                data-tip={narrow ? 'Keluar' : undefined}
+              >
+                <LogOut className="size-[18px] shrink-0" />
+                {!narrow && <span>Keluar</span>}
+              </button>
+            </form>
+          </div>
+        </aside>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface-200/95 px-3 backdrop-blur md:border-b-0 md:px-4">
+            <button
+              type="button"
+              className={`btn btn-ghost btn-icon md:hidden ${bottom.length ? 'hidden' : ''}`}
+              aria-label="Buka Menu"
+              onClick={() => setMobileOpen(true)}
+            >
+              <Menu className="size-5" />
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon tip hidden md:inline-flex"
+              aria-label={collapsed ? 'Lebarkan Sidebar' : 'Ciutkan Sidebar'}
+              data-tip={collapsed ? 'Lebarkan Sidebar' : 'Ciutkan Sidebar'}
+              aria-expanded={!collapsed}
+              onClick={toggle}
+            >
+              <ChevronLeft className={`size-5 transition-transform ${collapsed ? 'rotate-180' : ''}`} />
+            </button>
+            <div className="mx-2 hidden h-4 w-px bg-line md:block" aria-hidden="true" />
+            <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink-muted">
+              {businessName}
+              {current && <span className="text-ink"> / {current.label}</span>}
+            </p>
+            {headerEnd && <div className="shrink-0">{headerEnd}</div>}
+            {bottom.length > 0 && <AccountMenu email={email} signOut={signOut} />}
+          </header>
+          {/* Panel konten bersudut tumpul di atas latar putih, isinya memakai seluruh lebar. */}
+          <main
+            className={`min-w-0 flex-1 bg-surface-100 p-3 md:mr-3 md:mb-3 md:rounded-xl md:border md:border-line md:p-6 ${
+              bottom.length ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-6' : ''
+            }`}
           >
-            <Menu className="size-5" />
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon tip hidden md:inline-flex"
-            aria-label={collapsed ? 'Lebarkan Sidebar' : 'Ciutkan Sidebar'}
-            data-tip={collapsed ? 'Lebarkan Sidebar' : 'Ciutkan Sidebar'}
-            aria-expanded={!collapsed}
-            onClick={toggle}
-          >
-            <ChevronLeft className={`size-5 transition-transform ${collapsed ? 'rotate-180' : ''}`} />
-          </button>
-          <div className="mx-2 hidden h-4 w-px bg-line md:block" aria-hidden="true" />
-          <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink-muted">
-            {businessName}
-            {current && <span className="text-ink"> / {current.label}</span>}
-          </p>
-          {headerEnd && <div className="shrink-0">{headerEnd}</div>}
-        </header>
-        {/* Panel konten bersudut tumpul di atas latar putih, isinya memakai seluruh lebar. */}
-        <main className="min-w-0 flex-1 bg-surface-100 p-4 md:mr-3 md:mb-3 md:rounded-xl md:border md:border-line md:p-6">
-          {children}
-        </main>
+            {children}
+          </main>
+        </div>
+        {bottom.length > 0 && <BottomNav items={bottom} primary={mobileNav?.primary} path={path} />}
       </div>
+    </Shell.Provider>
+  )
+}
+
+/**
+ * Navigasi bawah khusus HP, gaya tombol tengah: pekerjaan utama peran ini berupa tombol bulat yang
+ * melayang di tengah bilah; tombol aktif berwarna hijau tebal. Halaman yang tidak ada di sini
+ * (dibuka dari kotak modul di Beranda) menandai Beranda, jalan kembalinya.
+ */
+function BottomNav({ items, primary, path }: { items: NavItem[]; primary?: string; path: string }) {
+  const current = items.find(item => isActive(path, item))
+  const center = items.findIndex(item => item.href === primary)
+  // Tombol tengah tetap di tengah walau jumlah tombol di kiri dan kanannya berbeda (misalnya pelayan).
+  const left = center < 0 ? items : items.slice(0, center)
+  const right = center < 0 ? [] : items.slice(center + 1)
+  const pad = Math.max(left.length, right.length)
+  const slots: (NavItem | null)[] =
+    center < 0 ? items : [...Array(pad - left.length).fill(null), ...left, items[center]!, ...right, ...Array(pad - right.length).fill(null)]
+
+  return (
+    <nav
+      aria-label="Navigasi Utama"
+      className="fixed inset-x-0 bottom-0 z-30 rounded-t-2xl bg-surface-200 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgb(17_27_33/0.08)] md:hidden"
+    >
+      <ul className="mx-auto flex h-[60px] max-w-md items-center px-2">
+        {slots.map((item, index) => {
+          if (!item) return <li key={`kosong-${index}`} className="flex-1" aria-hidden="true" />
+          const Icon = icons[item.icon]
+          const active = current ? current === item : item === items[0]
+          const label = item.short ?? item.label
+          if (item.href === primary) {
+            return (
+              <li key={item.href} className="flex flex-1 justify-center">
+                <Link
+                  href={item.href}
+                  aria-label={label}
+                  aria-current={active ? 'page' : undefined}
+                  className="-mt-7 grid size-[52px] place-items-center rounded-full bg-brand text-on-brand shadow-[0_6px_16px_rgb(7_94_84/0.3)] ring-4 ring-surface-100 active:scale-95"
+                >
+                  <Icon className="size-6" aria-hidden="true" />
+                </Link>
+              </li>
+            )
+          }
+          return (
+            <li key={item.href} className="flex flex-1 justify-center">
+              <Link
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={`flex h-12 w-full max-w-[72px] flex-col items-center justify-center gap-1 rounded-xl text-[10px] leading-none active:bg-surface-100 ${
+                  active ? 'font-bold text-brand' : 'font-medium text-ink-muted'
+                }`}
+              >
+                <Icon className="size-5" strokeWidth={active ? 2.5 : 1.75} aria-hidden="true" />
+                <span className="max-w-full truncate px-1">{label}</span>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
+  )
+}
+
+/** Tombol akun di header HP: email, Ganti Usaha, dan Keluar (di desktop ada di sidebar). */
+function AccountMenu({ email, signOut }: { email: string; signOut: () => Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  const path = usePathname()
+  useEffect(() => setOpen(false), [path])
+  return (
+    <div className="relative md:hidden">
+      <button
+        type="button"
+        className="grid size-9 place-items-center rounded-full bg-surface-300 text-sm font-bold text-brand uppercase"
+        aria-label="Akun"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(value => !value)}
+      >
+        {email.slice(0, 1) || '?'}
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setOpen(false)} />
+          <div
+            role="menu"
+            className="absolute right-0 z-50 mt-2 w-64 max-w-[calc(100vw-24px)] rounded-xl border border-line bg-surface-200 p-1.5 shadow-[0_8px_24px_rgb(16_26_20/0.14)]"
+          >
+            <p className="truncate px-3 py-2 text-xs text-ink-muted">{email}</p>
+            <Link href="/" role="menuitem" className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium active:bg-surface-100">
+              <ChevronsUpDown className="size-4 text-ink-muted" />
+              Ganti Usaha
+            </Link>
+            <form action={signOut}>
+              <button
+                role="menuitem"
+                className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-error active:bg-error/10"
+              >
+                <LogOut className="size-4" />
+                Keluar
+              </button>
+            </form>
+          </div>
+        </>
+      )}
     </div>
+  )
+}
+
+function Tile({ item, onClick }: { item: NavItem; onClick?: () => void }) {
+  const Icon = icons[item.icon]
+  const body = (
+    <>
+      <Icon className="size-5 text-brand" aria-hidden="true" />
+      <span className="line-clamp-2">{item.short ?? item.label}</span>
+    </>
+  )
+  const className =
+    'flex h-16 w-full flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface-200 px-1 text-center text-[11px] leading-tight font-medium active:bg-surface-300'
+  return (
+    <Link href={item.href} className={className} onClick={onClick}>
+      {body}
+    </Link>
+  )
+}
+
+/**
+ * Kotak modul di Beranda, khusus HP: satu baris berisi 3 modul pilihan peran ini dan Lainnya, yang
+ * membuka panel bawah berisi semua modul lain. Bila sisanya 4 atau kurang, semuanya langsung tampil.
+ */
+export function ModuleTiles() {
+  const shell = useContext(Shell)
+  const [open, setOpen] = useState(false)
+  if (!shell?.mobileNav) return null
+  const inBottom = new Set(shell.mobileNav.hrefs)
+  const rest = shell.groups.flatMap(g => g.items).filter(item => !inBottom.has(item.href))
+  if (rest.length === 0) return null
+  const picked = (shell.mobileNav.tiles ?? []).map(href => rest.find(i => i.href === href)).filter(i => i !== undefined)
+  const shown = rest.length <= 4 ? rest : [...picked, ...rest.filter(i => !picked.includes(i))].slice(0, 3)
+  const more = rest.filter(i => !shown.includes(i))
+
+  return (
+    <section aria-label="Modul Lain" className="md:hidden">
+      <ul className="grid grid-cols-4 gap-2">
+        {shown.map(item => (
+          <li key={item.href}>
+            <Tile item={item} />
+          </li>
+        ))}
+        {more.length > 0 && (
+          <li>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setOpen(true)}
+              className="flex h-16 w-full flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface-200 px-1 text-[11px] leading-tight font-medium active:bg-surface-300"
+            >
+              <LayoutGrid className="size-5 text-brand" aria-hidden="true" />
+              Lainnya
+            </button>
+          </li>
+        )}
+      </ul>
+      {open && <MoreSheet items={more} onClose={() => setOpen(false)} />}
+    </section>
+  )
+}
+
+/** Panel bawah berisi semua modul lain. Ditutup dengan menyentuh latar, Esc, atau menggeser ke bawah. */
+function MoreSheet({ items, onClose }: { items: NavItem[]; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const start = useRef<number | null>(null)
+  useEffect(() => {
+    const dialog = ref.current
+    if (dialog && !dialog.open) {
+      dialog.showModal()
+      dialog.focus()
+    }
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      tabIndex={-1}
+      aria-label="Semua Modul"
+      className="more-sheet"
+      onClose={onClose}
+      onClick={event => {
+        if (event.target === event.currentTarget) event.currentTarget.close()
+      }}
+      onTouchStart={event => (start.current = event.touches[0]?.clientY ?? null)}
+      onTouchEnd={event => {
+        const end = event.changedTouches[0]?.clientY
+        if (start.current !== null && end !== undefined && end - start.current > 60) ref.current?.close()
+        start.current = null
+      }}
+    >
+      <span className="sheet-grip" aria-hidden="true" />
+      <h2 className="heading px-5 pt-3 pb-3">Semua Modul</h2>
+      <ul className="grid grid-cols-4 gap-2 px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+        {items.map(item => (
+          <li key={item.href}>
+            <Tile item={item} onClick={() => ref.current?.close()} />
+          </li>
+        ))}
+      </ul>
+    </dialog>
   )
 }

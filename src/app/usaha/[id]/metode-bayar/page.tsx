@@ -2,6 +2,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Confirm, Drawer } from '@/components/overlay'
+import { PageTitle } from '@/components/page-title'
 import { Select } from '@/components/select'
 import { addableKinds, isSystemKind, paymentKindHint, paymentKindName, sortMethods, type PaymentKind } from '@/lib/payment-methods'
 import { requireAnyPermission } from '@/lib/supabase/access'
@@ -86,10 +87,7 @@ export default async function PaymentMethodsPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1">
-          <h1 className="title">Metode Bayar</h1>
-          <p className="small mt-1 text-ink-muted">
-            Cara pelanggan membayar. Selain tunai, kasir mencatat pembayaran setelah uangnya masuk; Kontinu tidak menagih langsung.
-          </p>
+          <PageTitle title="Metode Bayar">Cara pelanggan membayar. Selain tunai, kasir mencatat pembayaran setelah uangnya masuk; Kontinu tidak menagih langsung.</PageTitle>
         </div>
         {editable && (
           <Link href={`${base}?panel=tambah`} scroll={false} className="btn btn-primary">
