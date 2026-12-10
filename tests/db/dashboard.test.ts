@@ -221,3 +221,42 @@ describe('ringkasan penjualan', () => {
     await expect(as(users.owner, `select app.dashboard_totals(array['${outlet}']::uuid[], current_date, current_date)`)).rejects.toThrow(/permission denied/)
   })
 })
+
+describe('laporan', () => {
+  const report = async (user: string, kind: string, from: string, to: string, outletId: string | null = null) =>
+    (await one(user, `select sales_report('${business}', ${outletId ? `'${outletId}'` : 'null'}, '${from}', '${to}', '${kind}') as r`)).r as Record<string, unknown>
+
+  it('harian: satu baris per tanggal, sama dengan Ringkasan, belum Settlement ditandai', async () => {
+    const d = await today()
+    const r = await report(users.owner, 'harian', d, d)
+    const days = r.days as (Totals & { date: string; settled: boolean })[]
+    expect(days).toHaveLength(1)
+    const totals = (await dash(users.owner, null, d, d)).current
+    expect(days[0]).toMatchObject({ date: d, settled: false, receipts: totals.receipts, net: totals.net, total: totals.total, item_sales: totals.item_sales })
+    expect((await report(users.owner, 'harian', '2020-01-01', '2020-01-31')).days).toEqual([])
+  })
+
+  it('menu: porsi, compliment, dan nilai per menu; pilihan tambahan terpisah', async () => {
+    const d = await today()
+    const r = await report(users.owner, 'menu', d, d)
+    const menu = r.menu as { name: string; qty: number; compliment_qty: number; value: number; category: string }[]
+    expect(menu.find(m => m.name === 'Kopi')).toMatchObject({ category: 'Minuman', qty: 3, compliment_qty: 0, value: 45000 })
+    expect(menu.find(m => m.name === 'Es Teh')).toMatchObject({ qty: 0, compliment_qty: 1, value: 0 })
+    expect(r.modifiers).toEqual([])
+  })
+
+  it('metode bayar per tanggal dikurangi refund, sama dengan rincian Ringkasan', async () => {
+    const d = await today()
+    const methods = (await report(users.owner, 'metode', d, d)).methods as { date: string; kind: string; amount: number }[]
+    const byMethod = (await dash(users.owner, null, d, d)).breakdown.by_method
+    expect(methods.map(m => [m.kind, m.amount]).sort()).toEqual(byMethod.map(m => [m.kind, m.amount]).sort())
+  })
+
+  it('izin sama dengan Ringkasan; jenis laporan tidak dikenal ditolak', async () => {
+    const d = await today()
+    await expect(report(users.waiter, 'harian', d, d)).rejects.toThrow(/izin Lihat Penjualan/)
+    await expect(report(users.otherOwner, 'harian', d, d)).rejects.toThrow(/izin Lihat Penjualan/)
+    await expect(report(users.owner, 'stok', d, d)).rejects.toThrow(/tidak dikenal/)
+    await expect(report(users.owner, 'harian', d, '2020-01-01')).rejects.toThrow(/tidak valid/)
+  })
+})

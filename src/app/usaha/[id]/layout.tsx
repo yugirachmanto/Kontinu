@@ -34,7 +34,12 @@ export default async function BusinessLayout({ children, params }: { children: R
   const allGroups: NavGroup[] = [
     {
       label: 'Utama',
-      items: [{ href: base, label: 'Ringkasan', icon: 'dashboard' }],
+      items: [
+        { href: base, label: 'Ringkasan', icon: 'dashboard' },
+        ...(can.has('view_sales')
+          ? [{ href: `${base}/laporan/harian`, label: 'Laporan', icon: 'report' as const, match: { prefix: `${base}/laporan` } }]
+          : []),
+      ],
     },
     {
       label: 'Operasional',
