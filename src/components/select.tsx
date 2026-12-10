@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, Plus } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 
 export interface SelectOption {
@@ -26,13 +26,17 @@ interface Props {
   buttonClassName?: string
   /** Lebar daftar pilihan bila lebih lebar dari tombol. */
   listClassName?: string
+  /** Baris aksi di bawah pilihan, misalnya "Tambah Kategori"; bukan nilai, hanya menjalankan onSelect. */
+  action?: { label: string; onSelect: () => void }
+  /** Teks tombol bila belum ada pilihan. */
+  placeholder?: string
 }
 
 /**
  * Pengganti <select> bawaan agar tampil sama di semua browser.
  * Pola listbox WAI-ARIA: Enter/Spasi/↓ membuka, ↑↓ Home End memilih, huruf melompat, Esc menutup.
  */
-export function Select({ label, name, options, defaultValue, help, onChange, hideLabel, buttonClassName, listClassName }: Props) {
+export function Select({ label, name, options, defaultValue, help, onChange, hideLabel, buttonClassName, listClassName, action, placeholder }: Props) {
   const id = useId()
   const listId = `${id}-list`
   const labelId = `${id}-label`
@@ -45,7 +49,9 @@ export function Select({ label, name, options, defaultValue, help, onChange, hid
   const typed = useRef({ text: '', at: 0 })
 
   const selectedIndex = Math.max(0, options.findIndex(o => o.value === value))
-  const selected = options[selectedIndex]
+  const selected = options.find(o => o.value === value)
+  // Baris aksi ikut dinavigasi dengan panah, sesudah pilihan terakhir.
+  const count = options.length + (action ? 1 : 0)
 
   useEffect(() => {
     if (!open) return
@@ -67,6 +73,11 @@ export function Select({ label, name, options, defaultValue, help, onChange, hid
   }
 
   function choose(index: number) {
+    if (action && index === options.length) {
+      setOpen(false)
+      action.onSelect()
+      return
+    }
     const option = options[index]
     if (option) {
       setValue(option.value)
@@ -94,7 +105,7 @@ export function Select({ label, name, options, defaultValue, help, onChange, hid
   }
 
   function onListKey(event: KeyboardEvent) {
-    const last = options.length - 1
+    const last = count - 1
     const moves: Record<string, () => void> = {
       ArrowDown: () => setActive(i => Math.min(last, i + 1)),
       ArrowUp: () => setActive(i => Math.max(0, i - 1)),
@@ -137,7 +148,7 @@ export function Select({ label, name, options, defaultValue, help, onChange, hid
         onKeyDown={onButtonKey}
       >
         <span id={`${id}-value`} className="flex-1 truncate">
-          {selected?.label}
+          {selected?.label ?? <span className="text-ink-muted">{placeholder ?? 'Pilih'}</span>}
         </span>
         <ChevronDown className={`size-4 shrink-0 text-ink-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -177,6 +188,22 @@ export function Select({ label, name, options, defaultValue, help, onChange, hid
               </li>
             )
           })}
+          {action && (
+            <li
+              id={`${id}-opt-${options.length}`}
+              data-index={options.length}
+              role="option"
+              aria-selected={false}
+              onPointerMove={() => setActive(options.length)}
+              onClick={() => choose(options.length)}
+              className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 font-semibold text-brand-strong ${
+                options.length ? 'mt-1 border-t border-line pt-2' : ''
+              } ${active === options.length ? 'bg-surface-100' : ''}`}
+            >
+              <Plus className="size-4 shrink-0" aria-hidden="true" />
+              <span className="flex-1">{action.label}</span>
+            </li>
+          )}
         </ul>
       )}
     </div>

@@ -35,54 +35,97 @@ function readPrice(data: FormData): number | FormState {
   return price
 }
 
-export async function addCategory(_: FormState, data: FormData): Promise<FormState> {
+// Kategori diatur dari dialog di form menu, tanpa pindah halaman: hasilnya dikembalikan, bukan dialihkan.
+
+export type CategoryResult = { ok: true; id?: string } | { ok: false; message: string }
+
+const failed = (state: FormState): CategoryResult => ({ ok: false, message: state.message })
+const menuPath = (business: string) => `/usaha/${business}/menu`
+
+export async function createCategory(business: string, rawName: string): Promise<CategoryResult> {
   const { supabase } = await requireUser()
-  const name = text(data, 'name')
+  const name = rawName.trim()
   if (!name) return { ok: false, message: 'Isi nama kategori.' }
-  const { error } = await supabase.from('menu_categories').insert({ business_id: text(data, 'business'), name })
-  if (error) return explain(error, `Kategori "${name}" sudah ada.`)
-  done(data)
+  // Kategori baru di urutan paling akhir.
+  const { data: last } = await supabase
+    .from('menu_categories')
+    .select('position')
+    .eq('business_id', business)
+    .order('position', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  const { data, error } = await supabase
+    .from('menu_categories')
+    .insert({ business_id: business, name, position: ((last?.position as number | undefined) ?? 0) + 1 })
+    .select('id')
+    .single()
+  if (error) return failed(explain(error, `Kategori "${name}" sudah ada.`))
+  revalidatePath(menuPath(business))
+  return { ok: true, id: data.id as string }
 }
 
-export async function updateCategory(_: FormState, data: FormData): Promise<FormState> {
+async function changeCategory(business: string, category: string, values: { name?: string; active?: boolean }, duplicate = '') {
   const { supabase } = await requireUser()
-  const name = text(data, 'name')
-  if (!name) return { ok: false, message: 'Isi nama kategori.' }
   const { data: changed, error } = await supabase
     .from('menu_categories')
-    .update({ name })
-    .eq('business_id', text(data, 'business'))
-    .eq('id', text(data, 'category'))
+    .update(values)
+    .eq('business_id', business)
+    .eq('id', category)
     .select('id')
-  if (error) return explain(error, `Kategori "${name}" sudah ada.`)
-  if (!changed.length) return noAccess
-  done(data)
+  if (error) return failed(explain(error, duplicate))
+  if (!changed.length) return failed(noAccess)
+  revalidatePath(menuPath(business))
+  return { ok: true } as const
 }
 
-export async function setCategoryActive(_: FormState, data: FormData): Promise<FormState> {
-  const { supabase } = await requireUser()
-  const { data: changed, error } = await supabase
-    .from('menu_categories')
-    .update({ active: text(data, 'active') === 'true' })
-    .eq('business_id', text(data, 'business'))
-    .eq('id', text(data, 'category'))
-    .select('id')
-  if (error) return explain(error)
-  if (!changed.length) return noAccess
-  done(data)
+export async function renameCategory(business: string, category: string, rawName: string): Promise<CategoryResult> {
+  const name = rawName.trim()
+  if (!name) return { ok: false, message: 'Isi nama kategori.' }
+  return changeCategory(business, category, { name }, `Kategori "${name}" sudah ada.`)
 }
 
-export async function deleteCategory(_: FormState, data: FormData): Promise<FormState> {
+export async function setCategoryActive(business: string, category: string, active: boolean): Promise<CategoryResult> {
+  return changeCategory(business, category, { active })
+}
+
+/** Hanya kategori kosong yang bisa dihapus (database menolak bila masih ada menunya). */
+export async function deleteCategory(business: string, category: string): Promise<CategoryResult> {
   const { supabase } = await requireUser()
   const { data: removed, error } = await supabase
     .from('menu_categories')
     .delete()
-    .eq('business_id', text(data, 'business'))
-    .eq('id', text(data, 'category'))
+    .eq('business_id', business)
+    .eq('id', category)
     .select('id')
-  if (error) return explain(error)
-  if (!removed.length) return noAccess
-  done(data)
+  if (error) return failed(error.code === '23503' ? { ok: false, message: 'Kategori ini masih punya menu. Pindahkan menunya dulu.' } : explain(error))
+  if (!removed.length) return failed(noAccess)
+  revalidatePath(menuPath(business))
+  return { ok: true }
+}
+
+/** Geser satu kategori naik atau turun; urutan ini juga urutan tab kategori di kasir. */
+export async function moveCategory(business: string, category: string, direction: -1 | 1): Promise<CategoryResult> {
+  const { supabase } = await requireUser()
+  const { data: list, error } = await supabase
+    .from('menu_categories')
+    .select('id')
+    .eq('business_id', business)
+    .order('position')
+    .order('name')
+  if (error) return failed(explain(error))
+  const ids = list.map(c => c.id as string)
+  const from = ids.indexOf(category)
+  const to = from + direction
+  if (from < 0 || to < 0 || to >= ids.length) return { ok: true }
+  ;[ids[from], ids[to]] = [ids[to]!, ids[from]!]
+  // Tulis ulang urutan 1..n supaya rapi, termasuk data lama yang semuanya 0.
+  for (const [index, id] of ids.entries()) {
+    const result = await supabase.from('menu_categories').update({ position: index + 1 }).eq('business_id', business).eq('id', id).select('id')
+    if (result.error) return failed(explain(result.error))
+    if (!result.data.length) return failed(noAccess)
+  }
+  revalidatePath(menuPath(business))
+  return { ok: true }
 }
 
 /** Samakan grup pilihan yang terpasang di satu menu dengan yang dicentang. */
@@ -143,6 +186,7 @@ export async function addItem(_: FormState, data: FormData): Promise<FormState> 
   const business = text(data, 'business')
   const name = text(data, 'name')
   if (!name) return { ok: false, message: 'Isi nama menu.' }
+  if (!text(data, 'category')) return { ok: false, message: 'Pilih kategori, atau buat lewat + Tambah Kategori di pilihan Kategori.' }
   const price = readPrice(data)
   if (typeof price !== 'number') return price
   const cost = readCost(data)
@@ -166,6 +210,7 @@ export async function updateItem(_: FormState, data: FormData): Promise<FormStat
   const item = text(data, 'item')
   const name = text(data, 'name')
   if (!name) return { ok: false, message: 'Isi nama menu.' }
+  if (!text(data, 'category')) return { ok: false, message: 'Pilih kategori, atau buat lewat + Tambah Kategori di pilihan Kategori.' }
   const price = readPrice(data)
   if (typeof price !== 'number') return price
   const cost = readCost(data)

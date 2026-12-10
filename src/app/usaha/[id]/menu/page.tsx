@@ -1,22 +1,14 @@
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
-import { CancelLink, Confirm, Drawer } from '@/components/overlay'
-import { Select } from '@/components/select'
+import { CancelLink, Drawer } from '@/components/overlay'
 import { formatAmount, formatRupiah, selectionRule } from '@/lib/menu'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
-import {
-  addCategory,
-  addItem,
-  deleteCategory,
-  setCategoryActive,
-  setItemActive,
-  updateCategory,
-  updateItem,
-} from './actions'
+import { addItem, setItemActive, updateItem } from './actions'
+import { CategoryPicker } from './category-picker'
 
-type Search = { panel?: string; menu?: string; kategori?: string; 'hapus-kategori'?: string; di?: string }
+type Search = { panel?: string; menu?: string; di?: string }
 
 interface Item {
   id: string
@@ -67,8 +59,6 @@ export default async function MenuPage({
   const itemsIn = (categoryId: string) => allItems.filter(i => i.category_id === categoryId)
 
   const editingItem = editable ? allItems.find(i => i.id === search.menu) : undefined
-  const editingCategory = editable ? categories.data.find(c => c.id === search.kategori) : undefined
-  const deletingCategory = editable ? categories.data.find(c => c.id === search['hapus-kategori']) : undefined
   const activeItems = allItems.filter(i => i.active).length
   const hidden = <input type="hidden" name="business" value={id} />
 
@@ -82,11 +72,10 @@ export default async function MenuPage({
           Nama Menu
           <input className="field" name="name" defaultValue={item?.name} maxLength={60} autoFocus={!item} required />
         </label>
-        <Select
-          label="Kategori"
-          name="category"
+        <CategoryPicker
+          business={id}
+          categories={categories.data.map(c => ({ id: c.id, name: c.name, active: c.active, items: itemsIn(c.id).length }))}
           defaultValue={item?.category_id ?? search.di ?? categories.data[0]?.id}
-          options={categories.data.map(c => ({ value: c.id, label: c.name, hint: c.active ? undefined : 'Nonaktif' }))}
         />
         <label className="block">
           Harga Dasar
@@ -165,18 +154,10 @@ export default async function MenuPage({
           </p>
         </div>
         {editable && (
-          <div className="flex gap-2">
-            <Link href={`${base}?panel=tambah-kategori`} scroll={false} className="btn">
-              <Plus className="size-4" />
-              Tambah Kategori
-            </Link>
-            {categories.data.length > 0 && (
-              <Link href={`${base}?panel=tambah-menu`} scroll={false} className="btn btn-primary">
-                <Plus className="size-4" />
-                Tambah Menu
-              </Link>
-            )}
-          </div>
+          <Link href={`${base}?panel=tambah-menu`} scroll={false} className="btn btn-primary">
+            <Plus className="size-4" />
+            Tambah Menu
+          </Link>
         )}
       </div>
 
@@ -188,9 +169,9 @@ export default async function MenuPage({
 
       {categories.data.length === 0 && (
         <div className="card text-center">
-          <p className="font-semibold">Belum Ada Kategori</p>
+          <p className="font-semibold">Belum Ada Menu</p>
           <p className="small mt-1 text-ink-muted">
-            Buat kategori dulu, misalnya Makanan dan Minuman, lalu tambahkan menu ke dalamnya.
+            Klik Tambah Menu. Kategori seperti Makanan dan Minuman dibuat dari pilihan Kategori di form itu.
           </p>
         </div>
       )}
@@ -210,7 +191,7 @@ export default async function MenuPage({
               <span className="tag">{inCategory.length} menu</span>
               {!category.active && <span className="tag">Nonaktif</span>}
               {editable && (
-                <div className="ml-auto flex gap-1">
+                <div className="ml-auto">
                   <Link
                     href={`${base}?panel=tambah-menu&di=${category.id}`}
                     scroll={false}
@@ -220,26 +201,6 @@ export default async function MenuPage({
                   >
                     <Plus className="size-4" />
                   </Link>
-                  <Link
-                    href={`${base}?kategori=${category.id}`}
-                    scroll={false}
-                    className="btn btn-ghost btn-icon tip tip-left"
-                    aria-label={`Ubah Kategori ${category.name}`}
-                    data-tip="Ubah Kategori"
-                  >
-                    <Pencil className="size-4" />
-                  </Link>
-                  {inCategory.length === 0 && (
-                    <Link
-                      href={`${base}?hapus-kategori=${category.id}`}
-                      scroll={false}
-                      className="btn btn-ghost btn-icon tip tip-left text-error"
-                      aria-label={`Hapus Kategori ${category.name}`}
-                      data-tip="Hapus Kategori"
-                    >
-                      <Trash2 className="size-4" />
-                    </Link>
-                  )}
                 </div>
               )}
             </div>
@@ -309,20 +270,7 @@ export default async function MenuPage({
         )
       })}
 
-      {editable && search.panel === 'tambah-kategori' && (
-        <Drawer title="Tambah Kategori" closeHref={base}>
-          <ActionForm action={addCategory} submit="Tambah Kategori" extra={<CancelLink href={base} />}>
-            {hidden}
-            <label className="block">
-              Nama Kategori
-              <input className="field" name="name" maxLength={40} autoFocus required />
-              <span className="hint">Contoh: Makanan, Minuman, Camilan.</span>
-            </label>
-          </ActionForm>
-        </Drawer>
-      )}
-
-      {editable && search.panel === 'tambah-menu' && categories.data.length > 0 && (
+      {editable && search.panel === 'tambah-menu' && (
         <Drawer title="Tambah Menu" closeHref={base}>
           <ActionForm action={addItem} submit="Tambah Menu" extra={<CancelLink href={base} />}>
             {hidden}
@@ -361,53 +309,6 @@ export default async function MenuPage({
         </Drawer>
       )}
 
-      {editingCategory && (
-        <Drawer title={`Ubah Kategori ${editingCategory.name}`} closeHref={base}>
-          <div className="space-y-8">
-            <ActionForm action={updateCategory} submit="Simpan Nama" extra={<CancelLink href={base} />}>
-              {hidden}
-              <input type="hidden" name="category" value={editingCategory.id} />
-              <label className="block">
-                Nama Kategori
-                <input className="field" name="name" defaultValue={editingCategory.name} maxLength={40} autoFocus required />
-              </label>
-            </ActionForm>
-
-            <div className="space-y-3 border-t border-line pt-6">
-              <h3 className="font-semibold">{editingCategory.active ? 'Nonaktifkan Kategori' : 'Aktifkan Kategori'}</h3>
-              <p className="small text-ink-muted">
-                {editingCategory.active
-                  ? 'Kategori dan semua menunya tidak muncul di kasir. Menunya tidak ikut berubah dan bisa dipindah ke kategori lain.'
-                  : 'Kategori dan menu aktif di dalamnya akan muncul lagi di kasir.'}
-              </p>
-              <ActionForm
-                action={setCategoryActive}
-                submit={editingCategory.active ? `Nonaktifkan ${editingCategory.name}` : `Aktifkan ${editingCategory.name}`}
-                variant={editingCategory.active ? 'danger' : 'secondary'}
-              >
-                {hidden}
-                <input type="hidden" name="category" value={editingCategory.id} />
-                <input type="hidden" name="active" value={String(!editingCategory.active)} />
-              </ActionForm>
-            </div>
-          </div>
-        </Drawer>
-      )}
-
-      {deletingCategory && (
-        <Confirm title={`Hapus Kategori ${deletingCategory.name}?`} closeHref={base}>
-          <p className="text-ink-muted">Kategori kosong ini akan hilang. Tidak ada menu yang terpengaruh.</p>
-          <ActionForm
-            action={deleteCategory}
-            submit={`Hapus ${deletingCategory.name}`}
-            variant="danger-solid"
-            extra={<CancelLink href={base} />}
-          >
-            {hidden}
-            <input type="hidden" name="category" value={deletingCategory.id} />
-          </ActionForm>
-        </Confirm>
-      )}
     </div>
   )
 }
