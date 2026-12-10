@@ -24,6 +24,12 @@ export interface DashboardBreakdown {
   by_channel: { name: string; logo: string | null; receipts: number; net: number }[]
   /** Pesanan Online aktif dan ada kanal terpasang di salah satu outlet. */
   channels_active: boolean
+  top_menu: { name: string; qty: number; value: number }[]
+  /** Paling sedikit terjual, di luar lima teratas. */
+  bottom_menu: { name: string; qty: number; value: number }[]
+  unsold_count: number
+  /** Paling banyak sepuluh nama, urut abjad. */
+  unsold: string[]
 }
 
 export interface DashboardData {
@@ -32,6 +38,10 @@ export interface DashboardData {
   outlets: number
   current: DashboardTotals
   previous: DashboardTotals
+  /** Untuk Hari Ini yang masih berjalan: pembanding hanya sampai saat ini kemarin. */
+  previous_until?: string | null
+  /** Struk pada hari bisnis yang belum di-Settlement. */
+  unsettled?: { days: number; receipts: number }
   breakdown: DashboardBreakdown
   by_day: { date: string; net: number; receipts: number }[]
   by_hour: { hour: number; net: number; receipts: number }[]

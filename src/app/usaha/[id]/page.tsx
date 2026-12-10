@@ -1,9 +1,10 @@
-import { ArrowDownRight, ArrowUpRight, ChevronRight } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChevronRight, Info } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { BreakdownList } from '@/components/breakdown-list'
 import { ChannelLogo } from '@/components/channel-logo'
+import { MenuRanking } from '@/components/menu-ranking'
 import { PeriodPicker } from '@/components/period-picker'
 import { SalesChart, type ChartBar } from '@/components/sales-chart'
 import { SalesStatement } from '@/components/sales-statement'
@@ -32,11 +33,11 @@ const dateFormat = new Intl.DateTimeFormat('id-ID', {
 })
 
 /** Perubahan dibanding periode sebelumnya: panah + kata, tidak warna saja. */
-function Change({ current, previous }: { current: number; previous: number }) {
+function Change({ current, previous, against }: { current: number; previous: number; against: string }) {
   const pct = change(current, previous)
   if (pct === null) return <p className="small mt-1 text-ink-muted">Tidak ada pembanding</p>
   const rounded = Math.round(pct)
-  if (rounded === 0) return <p className="small mt-1 text-ink-muted">Sama dengan periode sebelumnya</p>
+  if (rounded === 0) return <p className="small mt-1 text-ink-muted">Sama dengan {against}</p>
   const up = rounded > 0
   const Icon = up ? ArrowUpRight : ArrowDownRight
   return (
@@ -45,7 +46,7 @@ function Change({ current, previous }: { current: number; previous: number }) {
         <Icon className="size-4" aria-hidden="true" />
         {up ? 'Naik' : 'Turun'} {Math.abs(rounded).toLocaleString('id-ID')}%
       </span>
-      <span className="text-ink-muted">dari periode sebelumnya</span>
+      <span className="text-ink-muted">dari {against}</span>
     </p>
   )
 }
@@ -110,6 +111,12 @@ export default async function OverviewPage({ params, searchParams }: { params: P
   const data = dash?.data as DashboardData | undefined
 
   const single = range.from === range.to
+  // Hari Ini yang masih berjalan dibanding kemarin sampai jam yang sama.
+  const timezone = outlet?.timezone ?? list[0]?.timezone ?? 'Asia/Jakarta'
+  const untilTime = data?.previous_until
+    ? new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: timezone }).format(new Date(data.previous_until))
+    : null
+  const against = untilTime ? `kemarin pukul ${untilTime}` : single ? 'hari sebelumnya' : 'periode sebelumnya'
   const rangeLabel = single ? formatBusinessDate(range.from) : `${formatBusinessDate(range.from)} – ${formatBusinessDate(range.to)}`
   const bars: ChartBar[] = !data
     ? []
@@ -161,15 +168,29 @@ export default async function OverviewPage({ params, searchParams }: { params: P
           {/* Periode; outlet dipilih di header. */}
           {isManager && <PeriodPicker base={base} period={range.period} from={range.from} to={range.to} today={today} />}
 
+          {data.unsettled && data.unsettled.receipts > 0 && (
+            <p className="small flex items-start gap-2 rounded-lg border border-line bg-surface-200 px-3 py-2">
+              <Info className="mt-0.5 size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+              <span>
+                {data.unsettled.receipts.toLocaleString('id-ID')} struk dari {data.unsettled.days.toLocaleString('id-ID')} hari bisnis belum
+                Settlement. Angkanya masih bisa berubah sampai hari bisnis ditutup.
+              </span>
+            </p>
+          )}
+
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <Stat label="Revenue Net" value={formatRupiah(data.current.net)}>
-              <Change current={data.current.net} previous={data.previous.net} />
+              <Change current={data.current.net} previous={data.previous.net} against={against} />
             </Stat>
             <Stat label="Transaksi" value={data.current.receipts.toLocaleString('id-ID')}>
-              <Change current={data.current.receipts} previous={data.previous.receipts} />
+              <Change current={data.current.receipts} previous={data.previous.receipts} against={against} />
             </Stat>
             <Stat label="Rata-rata per Transaksi" value={formatRupiah(average(data.current.net, data.current.receipts))}>
-              <Change current={average(data.current.net, data.current.receipts)} previous={average(data.previous.net, data.previous.receipts)} />
+              <Change
+                current={average(data.current.net, data.current.receipts)}
+                previous={average(data.previous.net, data.previous.receipts)}
+                against={against}
+              />
             </Stat>
             <Stat label="Diskon & Compliment" value={formatRupiah(data.current.discount + data.current.compliment)}>
               <p className="small mt-1 text-ink-muted">
@@ -182,7 +203,7 @@ export default async function OverviewPage({ params, searchParams }: { params: P
           </div>
           <p className="small text-ink-muted">
             Revenue Net: sesudah diskon dan void, tanpa service dan pajak. Pembanding:{' '}
-            {single ? 'hari sebelumnya' : `${dayCount(range.from, range.to)} hari sebelumnya`}.
+            {untilTime ? `kemarin sampai pukul ${untilTime}` : single ? 'hari sebelumnya' : `${dayCount(range.from, range.to)} hari sebelumnya`}.
           </p>
 
           <div className="rounded-lg border border-line bg-surface-200 p-4">
@@ -196,7 +217,11 @@ export default async function OverviewPage({ params, searchParams }: { params: P
 
           {/* Kosong bila database belum diperbarui. */}
           {data.current.item_sales !== undefined && (
-            <SalesStatement current={data.current} previous={data.previous} previousLabel={single ? 'Hari Sebelumnya' : 'Periode Sebelumnya'} />
+            <SalesStatement
+              current={data.current}
+              previous={data.previous}
+              previousLabel={untilTime ? `Kemarin s.d. ${untilTime}` : single ? 'Hari Sebelumnya' : 'Periode Sebelumnya'}
+            />
           )}
 
           {/* Rincian periode yang sama. Kanal hanya tampil bila dipakai. Kosong bila database belum diperbarui. */}
@@ -239,6 +264,40 @@ export default async function OverviewPage({ params, searchParams }: { params: P
                   }))}
                 />
               )}
+            </div>
+          )}
+
+          {/* Menu terlaris, paling sedikit terjual, dan tidak terjual. Kosong bila database belum diperbarui. */}
+          {data.breakdown?.top_menu && (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <MenuRanking title="Menu Terlaris" note="Urut porsi terjual." menus={data.breakdown.top_menu} />
+              {data.breakdown.bottom_menu.length > 0 && (
+                <MenuRanking title="Paling Sedikit Terjual" note="Di luar lima menu terlaris." menus={data.breakdown.bottom_menu} />
+              )}
+              <section className="rounded-lg border border-line bg-surface-200 p-4">
+                <h3 className="heading">Tidak Terjual</h3>
+                {data.breakdown.unsold_count === 0 ? (
+                  <p className="small py-6 text-center text-ink-muted">Semua menu yang dijual terjual pada periode ini.</p>
+                ) : (
+                  <>
+                    <p className="small text-ink-muted">
+                      {data.breakdown.unsold_count.toLocaleString('id-ID')} menu dijual di outlet tetapi tidak terjual pada periode ini.
+                    </p>
+                    <ul className="mt-3 flex flex-wrap gap-2">
+                      {data.breakdown.unsold.map(name => (
+                        <li key={name} className="tag">
+                          {name}
+                        </li>
+                      ))}
+                      {data.breakdown.unsold_count > data.breakdown.unsold.length && (
+                        <li className="small self-center text-ink-muted">
+                          dan {(data.breakdown.unsold_count - data.breakdown.unsold.length).toLocaleString('id-ID')} lainnya
+                        </li>
+                      )}
+                    </ul>
+                  </>
+                )}
+              </section>
             </div>
           )}
         </section>

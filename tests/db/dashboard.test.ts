@@ -99,8 +99,21 @@ type Breakdown = {
   by_order_type: { order_type: string; receipts: number; net: number }[]
   by_channel: { name: string; receipts: number; net: number }[]
   channels_active: boolean
+  top_menu: { name: string; qty: number; value: number }[]
+  bottom_menu: { name: string; qty: number; value: number }[]
+  unsold_count: number
+  unsold: string[]
 }
-type Dash = { outlets: number; current: Totals; previous: Totals; breakdown: Breakdown; by_day: { date: string; net: number; receipts: number }[]; by_hour: { hour: number; net: number }[] }
+type Dash = {
+  outlets: number
+  current: Totals
+  previous: Totals
+  previous_until: string | null
+  unsettled: { days: number; receipts: number }
+  breakdown: Breakdown
+  by_day: { date: string; net: number; receipts: number }[]
+  by_hour: { hour: number; net: number }[]
+}
 
 const today = async () => (await db.query<{ d: string }>(`select business_date::text as d from business_days limit 1`)).rows[0]!.d
 const dash = async (user: string, outletId: string | null, from: string, to: string) =>
@@ -162,6 +175,41 @@ describe('ringkasan penjualan', () => {
     await db.query(`update order_type_settings set enabled = true where outlet_id = '${outlet}' and order_type = 'online'`)
     expect((await dash(users.owner, null, d, d)).breakdown.channels_active).toBe(true)
     await db.query(`update order_type_settings set enabled = false where outlet_id = '${outlet}' and order_type = 'online'`)
+  })
+
+  it('struk belum Settlement ditandai; Hari Ini dibanding kemarin sampai jam yang sama', async () => {
+    const d = await today()
+    const r = await dash(users.owner, null, d, d)
+    expect(r.unsettled).toEqual({ days: 1, receipts: 2 })
+    const jakarta = (await db.query<{ d: string }>(`select (now() at time zone 'Asia/Jakarta')::date::text as d`)).rows[0]!.d
+    if (d === jakarta) expect(r.previous_until).not.toBeNull()
+    const from = (await db.query<{ d: string }>(`select ('${d}'::date - 1)::text as d`)).rows[0]!.d
+    expect((await dash(users.owner, null, from, d)).previous_until).toBeNull()
+
+    // Batas waktu: struk yang dibayar sesudah batas tidak dihitung.
+    const totals = async (until: string) =>
+      (await db.query<{ n: number }>(`select (app.dashboard_totals(array['${outlet}']::uuid[], '${d}', '${d}', ${until}) ->> 'receipts')::int as n`)).rows[0]!.n
+    expect(await totals(`now() - interval '1 hour'`)).toBe(0)
+    expect(await totals(`now()`)).toBe(2)
+  })
+
+  it('menu terlaris, paling sedikit terjual, dan tidak terjual', async () => {
+    const d = await today()
+    const b = (await dash(users.owner, null, d, d)).breakdown
+    // Kopi 3 porsi; Es Teh 1 porsi compliment (nilai nol). Yang di-void tidak dihitung.
+    expect(b.top_menu).toEqual([
+      { name: 'Kopi', qty: 3, value: 45000 },
+      { name: 'Es Teh', qty: 1, value: 0 },
+    ])
+    // Hanya dua menu terjual: semuanya masuk lima teratas.
+    expect(b.bottom_menu).toEqual([])
+    // Menu baru dengan harga di outlet tetapi belum terjual.
+    const roti = (await one(users.owner, `insert into menu_items (business_id, category_id, name, price) select '${business}', category_id, 'Roti Bakar', 20000 from menu_items where id = '${kopi}' returning id`)).id as string
+    const after = (await dash(users.owner, null, d, d)).breakdown
+    expect(after.unsold).toContain('Roti Bakar')
+    expect(after.unsold_count).toBeGreaterThanOrEqual(1)
+    await db.query(`update menu_items set active = false where id = '${roti}'`)
+    expect((await dash(users.owner, null, d, d)).breakdown.unsold).not.toContain('Roti Bakar')
   })
 
   it('rentang tidak valid ditolak', async () => {
