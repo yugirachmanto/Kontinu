@@ -29,7 +29,7 @@ function niceMax(max: number): number {
 }
 
 /**
- * Grafik batang satu seri (Penjualan Bersih). Satu warna merek, batang tipis dengan ujung
+ * Grafik batang satu seri (Revenue Net). Satu warna merek, batang tipis dengan ujung
  * membulat di atas, garis bantu samar, tooltip saat diarahkan atau difokus, dan tabel untuk pembaca layar.
  */
 export function SalesChart({ bars, caption, labelEvery = 1 }: { bars: readonly ChartBar[]; caption: string; labelEvery?: number }) {
@@ -116,7 +116,7 @@ export function SalesChart({ bars, caption, labelEvery = 1 }: { bars: readonly C
             <tr>
               <th scope="col">Waktu</th>
               <th scope="col" className="text-right">
-                Penjualan Bersih
+                Revenue Net
               </th>
               <th scope="col" className="text-right">
                 Transaksi

@@ -6,6 +6,7 @@ import { BreakdownList } from '@/components/breakdown-list'
 import { ChannelLogo } from '@/components/channel-logo'
 import { PeriodPicker } from '@/components/period-picker'
 import { SalesChart, type ChartBar } from '@/components/sales-chart'
+import { SalesStatement } from '@/components/sales-statement'
 import { average, change, dayCount, formatHour, formatShortDate, resolvePeriod, todayIn, type DashboardData } from '@/lib/dashboard'
 import { formatRupiah } from '@/lib/menu'
 import { orderTypeName, type OrderType } from '@/lib/order-types'
@@ -161,7 +162,7 @@ export default async function OverviewPage({ params, searchParams }: { params: P
           {isManager && <PeriodPicker base={base} period={range.period} from={range.from} to={range.to} today={today} />}
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <Stat label="Penjualan Bersih" value={formatRupiah(data.current.net)}>
+            <Stat label="Revenue Net" value={formatRupiah(data.current.net)}>
               <Change current={data.current.net} previous={data.previous.net} />
             </Stat>
             <Stat label="Transaksi" value={data.current.receipts.toLocaleString('id-ID')}>
@@ -180,18 +181,23 @@ export default async function OverviewPage({ params, searchParams }: { params: P
             </Stat>
           </div>
           <p className="small text-ink-muted">
-            Penjualan Bersih dihitung sesudah diskon dan void, sebelum service dan pajak. Total dengan service dan pajak{' '}
-            {formatRupiah(data.current.total)}. Pembanding: {single ? 'hari sebelumnya' : `${dayCount(range.from, range.to)} hari sebelumnya`}.
+            Revenue Net: sesudah diskon dan void, tanpa service dan pajak. Pembanding:{' '}
+            {single ? 'hari sebelumnya' : `${dayCount(range.from, range.to)} hari sebelumnya`}.
           </p>
 
           <div className="rounded-lg border border-line bg-surface-200 p-4">
-            <h3 className="heading mb-4">{single ? 'Penjualan Bersih per Jam' : 'Penjualan Bersih per Hari'}</h3>
+            <h3 className="heading mb-4">{single ? 'Revenue Net per Jam' : 'Revenue Net per Hari'}</h3>
             {data.current.receipts === 0 && data.current.net === 0 ? (
               <p className="small py-12 text-center text-ink-muted">Belum ada penjualan pada periode ini.</p>
             ) : (
-              <SalesChart bars={bars} caption={`Penjualan bersih ${rangeLabel}`} labelEvery={labelEvery} />
+              <SalesChart bars={bars} caption={`Revenue Net ${rangeLabel}`} labelEvery={labelEvery} />
             )}
           </div>
+
+          {/* Kosong bila database belum diperbarui. */}
+          {data.current.item_sales !== undefined && (
+            <SalesStatement current={data.current} previous={data.previous} previousLabel={single ? 'Hari Sebelumnya' : 'Periode Sebelumnya'} />
+          )}
 
           {/* Rincian periode yang sama. Kanal hanya tampil bila dipakai. Kosong bila database belum diperbarui. */}
           {data.breakdown && (

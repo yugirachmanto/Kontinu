@@ -92,7 +92,7 @@ beforeAll(async () => {
 
 afterAll(() => db.close())
 
-type Totals = { receipts: number; gross: number; discount: number; net: number; tax: number; total: number; compliment: number; voids: number; refund: number }
+type Totals = { item_sales: number; void_value: number; receipts: number; gross: number; discount: number; net: number; tax: number; total: number; compliment: number; voids: number; refund: number }
 type Breakdown = {
   by_method: { name: string; kind: string; amount: number }[]
   by_category: { name: string; qty: number; value: number }[]
@@ -112,6 +112,10 @@ describe('ringkasan penjualan', () => {
     const r = await dash(users.owner, null, d, d)
     // Kopi 2 (30.000 + pajak 3.000) dan Kopi 1 (15.000 + 1.500); Es Teh yang di-void menjadi nol.
     expect(r.current).toMatchObject({ receipts: 2, gross: 45000, discount: 0, net: 45000, tax: 4500, total: 49500, compliment: 10000, voids: 1, refund: 11000 })
+    // Item Sales 55.000 (Kopi 3 + Es Teh 1; compliment tidak dihitung), Void 10.000 (Es Teh, harga menu).
+    // Item Sales − Diskon − Void = 45.000; pajak 10% di luar harga menambah 4.500 menjadi Revenue Gross 49.500.
+    expect(r.current).toMatchObject({ item_sales: 55000, void_value: 10000 })
+    expect(r.current.item_sales - r.current.void_value).toBe(r.current.gross)
     expect(r.outlets).toBe(1)
     expect(r.previous).toMatchObject({ receipts: 0, net: 0 })
     const settled = (await db.query<{ s: Record<string, number> }>(`select app.day_summary(id) as s from business_days limit 1`)).rows[0]!.s

@@ -1,6 +1,10 @@
 /** Ringkasan back office: periode, perbandingan, dan bentuk data dari sales_dashboard. */
 
 export interface DashboardTotals {
+  /** Nilai menu sebelum diskon dan void (harga menu, tanpa compliment). */
+  item_sales: number
+  /** Nilai menu yang di-void (harga menu). */
+  void_value: number
   receipts: number
   gross: number
   discount: number
