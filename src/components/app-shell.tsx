@@ -249,7 +249,7 @@ export function AppShell({ businessName, email, groups, signOut, headerEnd, mobi
           {/* Panel konten bersudut tumpul di atas latar putih, isinya memakai seluruh lebar. */}
           <main
             className={`min-w-0 flex-1 bg-surface-100 p-3 md:mr-3 md:mb-3 md:rounded-xl md:border md:border-line md:p-6 ${
-              bottom.length ? 'pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-6' : ''
+              bottom.length ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-6' : ''
             }`}
           >
             {children}
@@ -262,7 +262,8 @@ export function AppShell({ businessName, email, groups, signOut, headerEnd, mobi
 }
 
 /**
- * Navigasi bawah khusus HP: bilah bulat yang melayang di atas konten (dan di atas garis gestur iPhone),
+ * Navigasi bawah khusus HP: bilah bulat yang melayang di atas konten, tepat di atas garis gestur iPhone
+ * (jarak aman dikurangi 14 px: garisnya sendiri hanya menempati bagian bawah area itu),
  * dengan pekerjaan utama peran ini berupa tombol bulat yang menonjol di tengah; tombol aktif berwarna hijau tebal. Halaman yang tidak ada di sini
  * (dibuka dari kotak modul di Beranda) menandai Beranda, jalan kembalinya.
  */
@@ -279,7 +280,7 @@ function BottomNav({ items, primary, path }: { items: NavItem[]; primary?: strin
   return (
     <nav
       aria-label="Navigasi Utama"
-      className="fixed inset-x-3 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-full border border-line bg-surface-200/95 shadow-[0_8px_28px_rgb(17_27_33/0.14)] backdrop-blur md:hidden"
+      className="fixed inset-x-3 bottom-[max(0.5rem,calc(env(safe-area-inset-bottom)-0.875rem))] z-30 mx-auto max-w-md rounded-full border border-line bg-surface-200/95 shadow-[0_8px_28px_rgb(17_27_33/0.14)] backdrop-blur md:hidden"
     >
       <ul className="flex h-[60px] items-center px-2">
         {slots.map((item, index) => {
