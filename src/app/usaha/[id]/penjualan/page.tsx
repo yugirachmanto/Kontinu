@@ -97,7 +97,7 @@ export default async function SalesPage({
   const shiftId = isUuid(search.shift) ? search.shift : null
   let billQuery = supabase.from('bills').select(billSelect).eq('business_day_id', day.id).order('paid_at', { ascending: false }).limit(1000)
   if (shiftId) billQuery = billQuery.eq('orders.shift_id', shiftId)
-  const [shifts, bills, canVoid, cash] = await Promise.all([
+  const [shifts, bills, canVoid, cash, cashSetting] = await Promise.all([
     supabase.from('shifts').select('id, number, closed_at, devices(number)').eq('business_day_id', day.id).order('number'),
     billQuery,
     supabase.rpc('can_i', {
@@ -105,6 +105,7 @@ export default async function SalesPage({
       target_permission: 'void_sale',
     }),
     supabase.from('payment_methods').select('id, name, kind').eq('business_id', id).eq('kind', 'cash').limit(1).maybeSingle(),
+    supabase.from('charge_settings').select('cash_enabled').eq('outlet_id', outletId).maybeSingle(),
   ])
   if (shifts.error || bills.error) throw new Error('Data tidak bisa dimuat')
 
@@ -247,6 +248,7 @@ export default async function SalesPage({
                     }
                   : null
               }
+              cashEnabled={cashSetting.data?.cash_enabled !== false}
               back={billHref}
             />
           ) : (

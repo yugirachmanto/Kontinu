@@ -268,6 +268,28 @@ describe('void sebagian', () => {
   })
 })
 
+describe('tunai nonaktif di outlet', () => {
+  it('refund tunai hanya untuk struk yang dibayar tunai', async () => {
+    const qrisBill = await sell({ items: [{ menu_item_id: kopi, qty: 1 }], payments: [{ method_id: qris, amount: 16500 }], expected_total: 16500 })
+    const cashBill = await sell({ items: [{ menu_item_id: kopi, qty: 1 }], payments: [{ method_id: cash, tendered: 20000 }], expected_total: 16500 })
+    await as(users.owner, `update charge_settings set cash_enabled = false where outlet_id = '${outlet}'`)
+    try {
+      await expect(voidSale(users.cashier, { bill_id: qrisBill, expected_refund: 16500, refunds: [{ method_id: cash, amount: 16500 }] })).rejects.toThrow(
+        /Tunai tidak aktif/,
+      )
+      expect(await voidSale(users.cashier, { bill_id: qrisBill, expected_refund: 16500, refunds: [{ method_id: qris, amount: 16500 }] })).toMatchObject({
+        refund: 16500,
+      })
+      // Dibayar tunai sebelum Tunai dinonaktifkan: uangnya tetap dikembalikan tunai.
+      expect(await voidSale(users.cashier, { bill_id: cashBill, expected_refund: 16500, refunds: [{ method_id: cash, amount: 16500 }] })).toMatchObject({
+        refund: 16500,
+      })
+    } finally {
+      await as(users.owner, `update charge_settings set cash_enabled = true where outlet_id = '${outlet}'`)
+    }
+  })
+})
+
 describe('izin dan back office', () => {
   it('kasir yang diberi izin Void Penjualan tidak perlu PIN', async () => {
     await as(users.owner, `select set_member_permission('${business}', '${users.cashier}', 'void_sale', true)`)

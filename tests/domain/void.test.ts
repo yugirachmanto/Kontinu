@@ -105,6 +105,13 @@ describe('metode pengembalian', () => {
     expect(refundWith(src, 16500, qris)).toEqual({ refunds: [{ method_id: 'qris', amount: 16500 }], given: 16500, rounding: 0 })
   })
 
+  it('tunai nonaktif: tunai hanya bila struk ini dibayar tunai', () => {
+    expect(refundOptions(src, 16500, cash, false).map(o => o.name)).toEqual(['Tunai', 'QRIS'])
+    const qrisOnly = { ...src, payments: [{ ...qris, amount: 33000 }] }
+    expect(refundOptions(qrisOnly, 16500, cash, false).map(o => o.name)).toEqual(['QRIS'])
+    expect(refundOptions(qrisOnly, 16500, cash).map(o => o.name)).toEqual(['Tunai', 'QRIS'])
+  })
+
   it('pesanan online hanya lewat kanal', () => {
     const online = { ...src, online: true, payments: [{ ...gofood, amount: 33000 }] }
     expect(refundOptions(online, 33000, cash)).toEqual([gofood])

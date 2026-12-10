@@ -24,12 +24,15 @@ export function VoidForm({
   business,
   src,
   cash,
+  cashEnabled,
   back,
 }: {
   business: string
   src: VoidSource
   /** Metode tunai usaha, bila ada. */
   cash: RefundOption | null
+  /** Tunai aktif di outlet struk ini. */
+  cashEnabled: boolean
   /** Kembali ke rincian struk setelah tersimpan, atau bila batal. */
   back: string
 }) {
@@ -51,7 +54,7 @@ export function VoidForm({
   )
   const count = Object.values(take).reduce((s, n) => s + n, 0)
   const plan = count > 0 ? voidPlan(src, take) : null
-  const options = plan ? refundOptions(src, plan.due, cash) : []
+  const options = plan ? refundOptions(src, plan.due, cash, cashEnabled) : []
   const method = options.find(o => o.method_id === methodId) ?? options[0] ?? null
   const refund = plan && method ? refundWith(src, plan.due, method) : null
 

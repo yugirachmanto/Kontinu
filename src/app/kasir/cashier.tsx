@@ -44,6 +44,8 @@ interface CashierInfo {
   cashierName?: string
   /** Logo, alamat, telepon, NPWP, teks penutup outlet. Salinan lama: tidak ada. */
   receiptHeader?: ReceiptHeader
+  /** Tunai aktif di outlet ini. Salinan lama: tidak ada, dianggap aktif. */
+  cashEnabled?: boolean
 }
 
 interface ClosedSummary {
@@ -85,7 +87,7 @@ async function fetchInfo(device: PairedDevice, userId: string) {
     Promise.all([
       supabase.from('devices').select('revoked_at, is_primary').eq('id', device.device_id).maybeSingle(),
       supabase.from('outlets').select('timezone, day_cutoff_minutes').eq('id', device.outlet_id).maybeSingle(),
-      supabase.from('charge_settings').select('opening_cash').eq('outlet_id', device.outlet_id).maybeSingle(),
+      supabase.from('charge_settings').select('opening_cash, cash_enabled').eq('outlet_id', device.outlet_id).maybeSingle(),
       supabase.from('business_days').select('business_date').eq('outlet_id', device.outlet_id).is('closed_at', null).maybeSingle(),
       supabase
         .from('shifts')
@@ -207,6 +209,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         businessName: server.businessName,
         cashierName: server.fullName.trim() || email.split('@')[0],
         receiptHeader: server.receiptHeader ?? cached?.receiptHeader,
+        cashEnabled: (server.settings?.cash_enabled as boolean | undefined) ?? true,
       }
       await setValue(infoKey(d), info).catch(() => undefined)
       // Salinan penyetuju dan PIN-nya untuk persetujuan tanpa internet.
@@ -280,7 +283,8 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
   async function openShift(event: FormEvent) {
     event.preventDefault()
     if (!device || state.kind !== 'ready') return
-    const amount = parsePrice(cash)
+    // Tunai nonaktif: tidak ada laci kas, modal awal nol.
+    const amount = state.info.cashEnabled === false ? 0 : parsePrice(cash)
     if (typeof amount !== 'number') {
       setMessage('Isi modal awal dalam rupiah, misalnya 200.000.')
       return
@@ -325,7 +329,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
   async function closeShift(event: FormEvent) {
     event.preventDefault()
     if (!device || state.kind !== 'ready') return
-    const amount = parsePrice(cash)
+    const amount = countCash ? parsePrice(cash) : 0
     if (typeof amount !== 'number') {
       setMessage('Isi hasil hitung kas dalam rupiah. Isi 0 bila laci kosong.')
       return
@@ -386,6 +390,10 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
   }
 
   const online = outbox.reachable && state.kind === 'ready' && state.online
+  // Hitung kas hanya bila laci dipakai: Tunai aktif, atau shift ini tetap punya uang tunai
+  // (modal awal atau penjualan tunai sebelum Tunai dinonaktifkan, termasuk dari antrean offline).
+  const cashOn = state.kind !== 'ready' || state.info.cashEnabled !== false
+  const countCash = cashOn || (shift ? shift.opening_cash > 0 || localExpectedCash(entries, shift) > 0 : true)
 
   const header = device && (
     <header className="mb-4 flex items-start justify-between gap-3">
@@ -499,27 +507,31 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
               Belum terkirim. Kas seharusnya ini hitungan tablet; server menghitung ulang saat tersambung, dan hasilnya tampil di back office.
             </p>
           )}
-          <dl className="divide-y divide-line">
-            {(
-              [
-                ['Modal Awal', formatRupiah(closed.opening_cash)],
-                ['Kas Seharusnya', formatRupiah(closed.expected_cash)],
-                ['Kas Dihitung', formatRupiah(closed.counted_cash)],
-              ] as const
-            ).map(([label, value]) => (
-              <div key={label} className="flex justify-between gap-4 py-2">
-                <dt className="text-ink-muted">{label}</dt>
-                <dd className="font-mono">{value}</dd>
+          {closed.opening_cash === 0 && closed.expected_cash === 0 && closed.counted_cash === 0 && !cashOn ? (
+            <p className="text-ink-muted">Tunai tidak aktif di outlet ini, jadi tidak ada kas yang dihitung.</p>
+          ) : (
+            <dl className="divide-y divide-line">
+              {(
+                [
+                  ['Modal Awal', formatRupiah(closed.opening_cash)],
+                  ['Kas Seharusnya', formatRupiah(closed.expected_cash)],
+                  ['Kas Dihitung', formatRupiah(closed.counted_cash)],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-4 py-2">
+                  <dt className="text-ink-muted">{label}</dt>
+                  <dd className="font-mono">{value}</dd>
+                </div>
+              ))}
+              <div className="flex justify-between gap-4 py-2 font-semibold">
+                <dt>Selisih</dt>
+                <dd className={`font-mono ${kind === 'exact' ? '' : 'text-error'}`}>
+                  {differenceName[kind]}
+                  {kind !== 'exact' && ` ${formatRupiah(Math.abs(closed.difference))}`}
+                </dd>
               </div>
-            ))}
-            <div className="flex justify-between gap-4 py-2 font-semibold">
-              <dt>Selisih</dt>
-              <dd className={`font-mono ${kind === 'exact' ? '' : 'text-error'}`}>
-                {differenceName[kind]}
-                {kind !== 'exact' && ` ${formatRupiah(Math.abs(closed.difference))}`}
-              </dd>
-            </div>
-          </dl>
+            </dl>
+          )}
           <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => setClosed(null)}>
             Selesai
           </button>
@@ -535,12 +547,16 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         {header}
         <form onSubmit={closeShift} className="card space-y-4">
           <h2 className="heading">{shift?.number ? `Tutup Shift ${shift.number}` : info.otherShift && !shift ? `Tutup Shift ${info.otherShift.number}` : 'Tutup Shift'}</h2>
-          <MoneyField
-            label="Kas Dihitung"
-            value={cash}
-            onChange={setCash}
-            hint="Hitung semua uang tunai di laci, termasuk modal awal. Kas seharusnya ditampilkan setelah disimpan."
-          />
+          {countCash ? (
+            <MoneyField
+              label="Kas Dihitung"
+              value={cash}
+              onChange={setCash}
+              hint="Hitung semua uang tunai di laci, termasuk modal awal. Kas seharusnya ditampilkan setelah disimpan."
+            />
+          ) : (
+            <p className="small text-ink-muted">Tunai tidak aktif di outlet ini, jadi tidak ada kas yang perlu dihitung.</p>
+          )}
           {error}
           <div className="flex gap-2">
             <button type="button" className="btn btn-lg flex-1" onClick={() => setClosing(false)} disabled={busy}>
@@ -596,12 +612,16 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
                 : 'Tidak tersambung. Buka shift tanpa internet hanya bisa dari Perangkat Utama outlet ini.'}
             </p>
           )}
-          <MoneyField
-            label="Modal Awal"
-            value={cash}
-            onChange={setCash}
-            hint="Uang di laci sebelum mulai berjualan. Ubah bila berbeda dari bawaan outlet."
-          />
+          {cashOn ? (
+            <MoneyField
+              label="Modal Awal"
+              value={cash}
+              onChange={setCash}
+              hint="Uang di laci sebelum mulai berjualan. Ubah bila berbeda dari bawaan outlet."
+            />
+          ) : (
+            <p className="small text-ink-muted">Tunai tidak aktif di outlet ini, jadi shift dibuka tanpa modal kas.</p>
+          )}
           {error}
           <button className="btn btn-primary btn-block btn-lg" disabled={busy}>
             {busy ? 'Membuka…' : 'Buka Shift'}
@@ -623,6 +643,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
           timezone={info.timezone}
           userId={userId}
           canVoid={info.can?.void === true}
+          cashEnabled={info.cashEnabled !== false}
           onBack={() => setHistory(false)}
         />
       )}

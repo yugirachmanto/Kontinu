@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Confirm, Drawer } from '@/components/overlay'
 import { Select } from '@/components/select'
-import { invitationResult } from '@/lib/form'
+import { invitationOutcomes, invitationResult } from '@/lib/form'
 import { roleName, roles, type Role } from '@/lib/roles'
 import { requireUser } from '@/lib/supabase/server'
 import { inviteMember, revokeInvitation, setMemberActive } from './actions'
@@ -54,8 +54,8 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
   const pending = invitations.data ?? []
   const changing = isOwner ? members.data.find(m => m.user_id === search.status && m.user_id !== user.id) : undefined
   const revoking = isOwner ? pending.find(i => i.id === search.cabut) : undefined
-  const result = search.undangan as Parameters<typeof invitationResult>[0] | undefined
-  const notice = result && ['sent', 'not-sent', 'not-configured'].includes(result) ? invitationResult(result) : null
+  const result = invitationOutcomes.find(o => o === search.undangan)
+  const notice = result ? invitationResult(result) : null
   const hidden = <input type="hidden" name="business" value={id} />
 
   return (

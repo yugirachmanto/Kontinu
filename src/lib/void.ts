@@ -142,11 +142,11 @@ export interface RefundOption {
 }
 
 /**
- * Metode yang boleh dipakai untuk mengembalikan "due" dalam satu metode: tunai selalu (kecuali
- * pesanan online), non-tunai hanya metode yang dipakai struk ini dan cukup sisanya. Pesanan
- * online hanya lewat kanal.
+ * Metode yang boleh dipakai untuk mengembalikan "due" dalam satu metode: tunai (kecuali pesanan
+ * online), non-tunai hanya metode yang dipakai struk ini dan cukup sisanya. Pesanan online hanya
+ * lewat kanal. Di outlet yang menonaktifkan Tunai, tunai hanya bila struk ini dibayar tunai.
  */
-export function refundOptions(src: VoidSource, due: number, cash: RefundOption | null): RefundOption[] {
+export function refundOptions(src: VoidSource, due: number, cash: RefundOption | null, cashEnabled = true): RefundOption[] {
   const left = new Map<string, number>()
   for (const p of src.payments) left.set(p.method_id, (left.get(p.method_id) ?? 0) + p.amount)
   for (const r of src.refunded) left.set(r.method_id, (left.get(r.method_id) ?? 0) - r.amount)
@@ -155,7 +155,8 @@ export function refundOptions(src: VoidSource, due: number, cash: RefundOption |
   const nonCash = used
     .filter(p => p.kind !== 'cash' && p.kind !== 'channel' && (left.get(p.method_id) ?? 0) >= due)
     .map(({ method_id, name, kind }) => ({ method_id, name, kind }))
-  return [...(cash ? [cash] : []), ...nonCash]
+  const cashAllowed = cash && (cashEnabled || src.payments.some(p => p.kind === 'cash'))
+  return [...(cashAllowed ? [cash] : []), ...nonCash]
 }
 
 export interface RefundEntry {

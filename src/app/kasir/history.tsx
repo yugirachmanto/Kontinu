@@ -52,6 +52,7 @@ export function ShiftHistory({
   timezone,
   userId,
   canVoid,
+  cashEnabled,
   onBack,
 }: {
   device: PairedDevice
@@ -62,6 +63,8 @@ export function ShiftHistory({
   userId: string
   /** Kasir ini punya izin Void Penjualan; tanpa izin, void perlu PIN penyetuju. */
   canVoid: boolean
+  /** Tunai aktif di outlet ini; bila tidak, refund tunai hanya untuk struk yang dibayar tunai. */
+  cashEnabled: boolean
   onBack: () => void
 }) {
   const entries = useMemo(() => outbox.entries ?? [], [outbox.entries])
@@ -276,6 +279,7 @@ export function ShiftHistory({
           src={voiding}
           methods={methods}
           can={canVoid}
+          cashEnabled={cashEnabled}
           userId={userId}
           shiftId={shift.id}
           onSubmit={submitVoid}

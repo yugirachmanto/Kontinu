@@ -32,6 +32,7 @@ export function VoidSheet({
   src,
   methods,
   can,
+  cashEnabled,
   userId,
   shiftId,
   onSubmit,
@@ -43,6 +44,8 @@ export function VoidSheet({
   methods: readonly RefundOption[]
   /** Kasir ini punya izin Void Penjualan. */
   can: boolean
+  /** Tunai aktif di outlet ini. */
+  cashEnabled: boolean
   userId: string
   shiftId: string
   onSubmit: (request: Record<string, unknown>, meta: VoidMeta) => Promise<string | null>
@@ -68,7 +71,7 @@ export function VoidSheet({
   const count = Object.values(take).reduce((s, n) => s + n, 0)
   const plan = useMemo(() => (count > 0 ? voidPlan(src, take) : null), [count, src, take])
   const cash = methods.find(m => m.kind === 'cash') ?? null
-  const options = useMemo(() => (plan ? refundOptions(src, plan.due, cash) : []), [cash, plan, src])
+  const options = useMemo(() => (plan ? refundOptions(src, plan.due, cash, cashEnabled) : []), [cash, cashEnabled, plan, src])
   const method = options.find(o => o.method_id === methodId) ?? options[0] ?? null
   const refund = plan && method ? refundWith(src, plan.due, method) : null
 
@@ -82,7 +85,10 @@ export function VoidSheet({
     if (!reason) return 'Pilih alasan void.'
     if (reason === 'other' && !note.trim()) return 'Isi catatan untuk alasan Lainnya.'
     if (plan.due > 0 && !method) {
-      return src.online ? 'Metode kanal pesanan ini tidak ditemukan di tablet. Muat ulang kasir saat tersambung.' : 'Tidak ada metode tunai di usaha ini.'
+      if (src.online) return 'Metode kanal pesanan ini tidak ditemukan di tablet. Muat ulang kasir saat tersambung.'
+      return cashEnabled
+        ? 'Tidak ada metode tunai di usaha ini.'
+        : 'Tunai tidak aktif di outlet ini, dan tidak ada metode non-tunai struk ini yang sisanya cukup untuk pengembalian.'
     }
     return null
   }
