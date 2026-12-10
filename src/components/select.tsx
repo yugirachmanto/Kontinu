@@ -8,6 +8,8 @@ export interface SelectOption {
   label: string
   /** Keterangan kecil di bawah label, misalnya "boleh" atau "tidak boleh". */
   hint?: string
+  /** Teks tombol di HP bila label terlalu panjang, misalnya kode outlet. */
+  short?: string
 }
 
 interface Props {
@@ -150,7 +152,18 @@ export function Select({ label, name, options, defaultValue, help, onChange, hid
         onKeyDown={onButtonKey}
       >
         <span id={`${id}-value`} className="flex-1 truncate">
-          {selected?.label ?? <span className="text-ink-muted">{placeholder ?? 'Pilih'}</span>}
+          {selected ? (
+            selected.short ? (
+              <>
+                <span className="sm:hidden">{selected.short}</span>
+                <span className="hidden sm:inline">{selected.label}</span>
+              </>
+            ) : (
+              selected.label
+            )
+          ) : (
+            <span className="text-ink-muted">{placeholder ?? 'Pilih'}</span>
+          )}
         </span>
         <ChevronDown className={`size-4 shrink-0 text-ink-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>

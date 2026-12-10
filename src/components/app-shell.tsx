@@ -219,7 +219,7 @@ export function AppShell({ businessName, email, groups, signOut, headerEnd, mobi
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface-200/95 px-3 backdrop-blur md:border-b-0 md:px-4">
+          <header className="sticky top-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-line bg-surface-200/95 px-3 pt-[env(safe-area-inset-top)] backdrop-blur md:border-b-0 md:px-4">
             <button
               type="button"
               className={`btn btn-ghost btn-icon md:hidden ${bottom.length ? 'hidden' : ''}`}
@@ -249,7 +249,7 @@ export function AppShell({ businessName, email, groups, signOut, headerEnd, mobi
           {/* Panel konten bersudut tumpul di atas latar putih, isinya memakai seluruh lebar. */}
           <main
             className={`min-w-0 flex-1 bg-surface-100 p-3 md:mr-3 md:mb-3 md:rounded-xl md:border md:border-line md:p-6 ${
-              bottom.length ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-6' : ''
+              bottom.length ? 'pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-6' : ''
             }`}
           >
             {children}
@@ -262,8 +262,8 @@ export function AppShell({ businessName, email, groups, signOut, headerEnd, mobi
 }
 
 /**
- * Navigasi bawah khusus HP, gaya tombol tengah: pekerjaan utama peran ini berupa tombol bulat yang
- * melayang di tengah bilah; tombol aktif berwarna hijau tebal. Halaman yang tidak ada di sini
+ * Navigasi bawah khusus HP: bilah bulat yang melayang di atas konten (dan di atas garis gestur iPhone),
+ * dengan pekerjaan utama peran ini berupa tombol bulat yang menonjol di tengah; tombol aktif berwarna hijau tebal. Halaman yang tidak ada di sini
  * (dibuka dari kotak modul di Beranda) menandai Beranda, jalan kembalinya.
  */
 function BottomNav({ items, primary, path }: { items: NavItem[]; primary?: string; path: string }) {
@@ -279,9 +279,9 @@ function BottomNav({ items, primary, path }: { items: NavItem[]; primary?: strin
   return (
     <nav
       aria-label="Navigasi Utama"
-      className="fixed inset-x-0 bottom-0 z-30 rounded-t-2xl bg-surface-200 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgb(17_27_33/0.08)] md:hidden"
+      className="fixed inset-x-3 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-full border border-line bg-surface-200/95 shadow-[0_8px_28px_rgb(17_27_33/0.14)] backdrop-blur md:hidden"
     >
-      <ul className="mx-auto flex h-[60px] max-w-md items-center px-2">
+      <ul className="flex h-[60px] items-center px-2">
         {slots.map((item, index) => {
           if (!item) return <li key={`kosong-${index}`} className="flex-1" aria-hidden="true" />
           const Icon = icons[item.icon]
@@ -294,7 +294,7 @@ function BottomNav({ items, primary, path }: { items: NavItem[]; primary?: strin
                   href={item.href}
                   aria-label={label}
                   aria-current={active ? 'page' : undefined}
-                  className="-mt-7 grid size-[52px] place-items-center rounded-full bg-brand text-on-brand shadow-[0_6px_16px_rgb(7_94_84/0.3)] ring-4 ring-surface-100 active:scale-95"
+                  className="-mt-6 grid size-[52px] place-items-center rounded-full bg-brand text-on-brand shadow-[0_6px_16px_rgb(7_94_84/0.3)] ring-4 ring-surface-100 active:scale-95"
                 >
                   <Icon className="size-6" aria-hidden="true" />
                 </Link>
@@ -306,7 +306,7 @@ function BottomNav({ items, primary, path }: { items: NavItem[]; primary?: strin
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex h-12 w-full max-w-[72px] flex-col items-center justify-center gap-1 rounded-xl text-[10px] leading-none active:bg-surface-100 ${
+                className={`flex h-12 w-full max-w-[72px] flex-col items-center justify-center gap-1 rounded-full text-[10px] leading-none active:bg-surface-100 ${
                   active ? 'font-bold text-brand' : 'font-medium text-ink-muted'
                 }`}
               >

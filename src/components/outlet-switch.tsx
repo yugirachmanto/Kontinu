@@ -42,7 +42,7 @@ export function OutletSwitch({ businessId, outlets, current }: { businessId: str
   }
 
   return (
-    <div className="w-44 sm:w-64">
+    <div className="sm:w-64">
       <Select
         key={current}
         label="Outlet"
@@ -58,6 +58,7 @@ export function OutletSwitch({ businessId, outlets, current }: { businessId: str
           ...outlets.map(o => ({
             value: o.id,
             label: `${o.code} · ${o.name}`,
+            short: o.code,
             hint: o.active ? undefined : 'Nonaktif',
           })),
         ]}
