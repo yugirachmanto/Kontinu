@@ -270,3 +270,7 @@ body {
 }
 
 @keyframes flow-draw { 0% { stroke-dashoffset: 1; } 50% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1; } }
+
+/* Splash POS (components/kontinu-splash.css): huruf dari next/font lewat variabel di app/kasir/layout.tsx. */
+.ks-fonts .ks { font-family: var(--font-ks-sans), system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.ks-fonts .ks-foot { font-family: var(--font-ks-mono), ui-monospace, Menlo, monospace; }

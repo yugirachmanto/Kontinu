@@ -65,6 +65,7 @@ import { Sheet } from './sheet'
 import { KitchenList, TableBoard, TableSheet, UnseatedList, printKitchen } from './tables'
 import { useSeating } from './seating'
 import { sendCommand, type Outbox } from './use-outbox'
+import { useSplashReady } from '@/components/splash-gate'
 
 interface TypeSetting {
   order_type: OrderType
@@ -486,6 +487,9 @@ export function SaleScreen({
       )
     }
   }, [totals, orderDiscount, data, freeBps])
+
+  // Splash POS menunggu menu dan pesanan meja termuat (atau gagal dengan pesan).
+  useSplashReady(Boolean(data && orders) || Boolean(loadError))
 
   if (loadError) {
     return (
