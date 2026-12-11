@@ -4,7 +4,8 @@ import {
   Armchair,
   Bike,
   Calculator,
-  ChevronLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   ClipboardCheck,
   CreditCard,
   Gift,
@@ -26,7 +27,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import Link from 'next/link'
+import Link, { useLinkStatus } from 'next/link'
 import { usePathname } from 'next/navigation'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
@@ -171,10 +172,11 @@ export function AppShell({ businessName, email, groups, signOut, headerEnd, mobi
             </Link>
           </div>
 
-          <nav className={`flex-1 space-y-5 py-3 ${narrow ? 'px-2' : 'overflow-y-auto px-3'}`}>
+          {/* Jarak rapat agar semua modul muat di layar laptop (±800 px) tanpa digulir. */}
+          <nav className={`flex-1 space-y-3 py-2 ${narrow ? 'px-2' : 'overflow-y-auto px-3'}`}>
             {groups.map(group => (
               <div key={group.label}>
-                {!narrow && <h3 className="mb-1 px-3 text-[10px] font-bold tracking-widest text-ink-muted uppercase">{group.label}</h3>}
+                {!narrow && <h3 className="mb-0.5 px-3 text-[10px] font-bold tracking-widest text-ink-muted uppercase">{group.label}</h3>}
                 <ul className="space-y-0.5">
                   {group.items.map(item => {
                     const active = isActive(path, item)
@@ -186,11 +188,11 @@ export function AppShell({ businessName, email, groups, signOut, headerEnd, mobi
                           aria-current={active ? 'page' : undefined}
                           aria-label={narrow ? item.label : undefined}
                           data-tip={narrow ? item.label : undefined}
-                          className={`tip tip-right flex h-9 items-center gap-3 rounded-md text-sm font-medium ${
+                          className={`tip tip-right flex h-8 items-center gap-3 rounded-md text-sm font-medium ${
                             narrow ? 'justify-center' : 'px-3'
                           } ${active ? 'bg-surface-300 text-brand-strong' : 'text-ink-muted hover:bg-surface-100 hover:text-ink'}`}
                         >
-                          <Icon className="size-[18px] shrink-0" />
+                          <NavIcon icon={Icon} className="size-[18px] shrink-0" />
                           {!narrow && <span className="truncate">{item.label}</span>}
                         </Link>
                       </li>
@@ -236,7 +238,7 @@ export function AppShell({ businessName, email, groups, signOut, headerEnd, mobi
               aria-expanded={!collapsed}
               onClick={toggle}
             >
-              <ChevronLeft className={`size-5 transition-transform ${collapsed ? 'rotate-180' : ''}`} />
+              {collapsed ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
             </button>
             <div className="mx-2 hidden h-4 w-px bg-line md:block" aria-hidden="true" />
             <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink-muted">
@@ -297,7 +299,7 @@ function BottomNav({ items, primary, path }: { items: NavItem[]; primary?: strin
                   aria-current={active ? 'page' : undefined}
                   className="-mt-6 grid size-[52px] place-items-center rounded-full bg-brand text-on-brand shadow-[0_6px_16px_rgb(7_94_84/0.3)] ring-4 ring-surface-100 active:scale-95"
                 >
-                  <Icon className="size-6" aria-hidden="true" />
+                  <NavIcon icon={Icon} className="size-6" />
                 </Link>
               </li>
             )
@@ -311,7 +313,7 @@ function BottomNav({ items, primary, path }: { items: NavItem[]; primary?: strin
                   active ? 'font-bold text-brand' : 'font-medium text-ink-muted'
                 }`}
               >
-                <Icon className="size-5" strokeWidth={active ? 2.5 : 1.75} aria-hidden="true" />
+                <NavIcon icon={Icon} className="size-5" strokeWidth={active ? 2.5 : 1.75} />
                 <span className="max-w-full truncate px-1">{label}</span>
               </Link>
             </li>
@@ -371,7 +373,7 @@ function Tile({ item, onClick }: { item: NavItem; onClick?: () => void }) {
   const Icon = icons[item.icon]
   const body = (
     <>
-      <Icon className="size-5 text-brand" aria-hidden="true" />
+      <NavIcon icon={Icon} className="size-5 text-brand" />
       <span className="line-clamp-2">{item.short ?? item.label}</span>
     </>
   )
@@ -464,5 +466,20 @@ function MoreSheet({ items, onClose }: { items: NavItem[]; onClose: () => void }
         ))}
       </ul>
     </dialog>
+  )
+}
+
+/**
+ * Ikon menu di dalam <Link>: berdenyut selama halaman tujuan dimuat, supaya ketukan langsung
+ * terasa. Ukurannya tetap, jadi tidak menggeser tata letak.
+ */
+function NavIcon({ icon: Icon, className, strokeWidth }: { icon: LucideIcon; className: string; strokeWidth?: number }) {
+  const { pending } = useLinkStatus()
+  return (
+    <Icon
+      className={`${className} transition-opacity ${pending ? 'opacity-40 motion-safe:animate-pulse' : ''}`}
+      strokeWidth={strokeWidth}
+      aria-hidden="true"
+    />
   )
 }

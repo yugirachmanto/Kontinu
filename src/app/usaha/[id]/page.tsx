@@ -53,11 +53,12 @@ function Change({ current, previous, against }: { current: number; previous: num
   )
 }
 
-function Stat({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
+function Stat({ label, value, children, wide = false }: { label: string; value: ReactNode; children?: ReactNode; wide?: boolean }) {
+  // HP: dua kolom; angka utama selebar dua kolom.
   return (
-    <div className="stat">
+    <div className={`stat min-w-0 ${wide ? 'col-span-2 sm:col-span-1' : ''}`}>
       <p className="caps">{label}</p>
-      <p className="mt-2 font-mono text-[24px] leading-8 font-medium">{value}</p>
+      <p className="mt-2 font-mono text-[18px] leading-7 font-medium break-all sm:text-[24px] sm:leading-8">{value}</p>
       {children}
     </div>
   )
@@ -140,6 +141,8 @@ export default async function OverviewPage({ params, searchParams }: { params: P
   const data = dash?.data as DashboardData | undefined
 
   const single = range.from === range.to
+  // Satu keadaan kosong menggantikan kartu, grafik, dan rincian yang semuanya nol.
+  const empty = !!data && data.current.receipts === 0 && data.current.net === 0 && data.current.voids === 0
   // Hari Ini yang masih berjalan dibanding kemarin sampai jam yang sama.
   const timezone = outlet?.timezone ?? list[0]?.timezone ?? 'Asia/Jakarta'
   const untilTime = data?.previous_until
@@ -183,9 +186,9 @@ export default async function OverviewPage({ params, searchParams }: { params: P
         )}
       </div>
 
-      <ModuleTiles />
+      {!data && <ModuleTiles />}
 
-      {staleDays.length > 0 && (
+      {staleDays.length > 0 && !empty && (
         <div role="status" className="space-y-2 rounded-lg border border-amber/40 bg-amber/10 px-3 py-3">
           {staleDays.map(d => (
             <p key={d.id} className="small">
@@ -230,128 +233,159 @@ export default async function OverviewPage({ params, searchParams }: { params: P
             </p>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <Stat label="Revenue Net" value={formatRupiah(data.current.net)}>
-              <Change current={data.current.net} previous={data.previous.net} against={against} />
-            </Stat>
-            <Stat label="Transaksi" value={data.current.receipts.toLocaleString('id-ID')}>
-              <Change current={data.current.receipts} previous={data.previous.receipts} against={against} />
-            </Stat>
-            <Stat label="Rata-rata per Transaksi" value={formatRupiah(average(data.current.net, data.current.receipts))}>
-              <Change
-                current={average(data.current.net, data.current.receipts)}
-                previous={average(data.previous.net, data.previous.receipts)}
-                against={against}
-              />
-            </Stat>
-            <Stat label="Diskon & Compliment" value={formatRupiah(data.current.discount + data.current.compliment)}>
-              <p className="small mt-1 text-ink-muted">
-                Diskon {formatRupiah(data.current.discount)} · Compliment {formatRupiah(data.current.compliment)}
+          {empty ? (
+            <div className="rounded-lg border border-line bg-surface-200 px-4 py-8 text-center">
+              <p className="font-semibold">Belum ada penjualan {single ? 'pada tanggal ini' : 'pada periode ini'}</p>
+              {staleDays.length > 0 ? (
+                <>
+                  <p className="small mx-auto mt-1 max-w-md text-ink-muted">
+                    Penjualan terbaru tercatat di hari bisnis {formatBusinessDate(staleDays[0]!.date)} yang belum di-Settlement.
+                  </p>
+                  {isManager && (
+                    <Link href={`${base}/settlement?outlet=${staleDays[0]!.outlet.id}&hari=${staleDays[0]!.id}`} className="btn btn-primary mt-4">
+                      Buka Settlement
+                    </Link>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p className="small mx-auto mt-1 max-w-md text-ink-muted">Transaksi dari POS akan muncul di sini setelah dibayar.</p>
+                  <Link href="/kasir" className="btn btn-primary mt-4">
+                    Buka POS
+                  </Link>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
+                <Stat label="Revenue Net" value={formatRupiah(data.current.net)} wide>
+                  <Change current={data.current.net} previous={data.previous.net} against={against} />
+                </Stat>
+                <Stat label="Transaksi" value={data.current.receipts.toLocaleString('id-ID')}>
+                  <Change current={data.current.receipts} previous={data.previous.receipts} against={against} />
+                </Stat>
+                <Stat label="Rata-rata per Transaksi" value={formatRupiah(average(data.current.net, data.current.receipts))}>
+                  <Change
+                    current={average(data.current.net, data.current.receipts)}
+                    previous={average(data.previous.net, data.previous.receipts)}
+                    against={against}
+                  />
+                </Stat>
+                <Stat label="Diskon & Compliment" value={formatRupiah(data.current.discount + data.current.compliment)}>
+                  <p className="small mt-1 text-ink-muted">
+                    Diskon {formatRupiah(data.current.discount)} · Compliment {formatRupiah(data.current.compliment)}
+                  </p>
+                </Stat>
+                <Stat label="Void & Refund" value={formatRupiah(data.current.refund)}>
+                  <p className="small mt-1 text-ink-muted">{data.current.voids.toLocaleString('id-ID')} void</p>
+                </Stat>
+              </div>
+              <p className="small text-ink-muted">
+                Revenue Net: sesudah diskon dan void, tanpa service dan pajak. Pembanding:{' '}
+                {untilTime ? `kemarin sampai pukul ${untilTime}` : single ? 'hari sebelumnya' : `${dayCount(range.from, range.to)} hari sebelumnya`}.
               </p>
-            </Stat>
-            <Stat label="Void & Refund" value={formatRupiah(data.current.refund)}>
-              <p className="small mt-1 text-ink-muted">{data.current.voids.toLocaleString('id-ID')} void</p>
-            </Stat>
-          </div>
-          <p className="small text-ink-muted">
-            Revenue Net: sesudah diskon dan void, tanpa service dan pajak. Pembanding:{' '}
-            {untilTime ? `kemarin sampai pukul ${untilTime}` : single ? 'hari sebelumnya' : `${dayCount(range.from, range.to)} hari sebelumnya`}.
-          </p>
 
-          <div className="rounded-lg border border-line bg-surface-200 p-4">
-            <h3 className="heading mb-4">{single ? 'Revenue Net per Jam' : 'Revenue Net per Hari'}</h3>
-            {data.current.receipts === 0 && data.current.net === 0 ? (
-              <p className="small py-12 text-center text-ink-muted">Belum ada penjualan pada periode ini.</p>
-            ) : (
-              <SalesChart bars={bars} caption={`Revenue Net ${rangeLabel}`} labelEvery={labelEvery} />
-            )}
-          </div>
+              {/* HP: kotak modul di bawah angka penjualan. */}
+              <ModuleTiles />
 
-          {/* Kosong bila database belum diperbarui. */}
-          {data.current.item_sales !== undefined && (
-            <SalesStatement
-              current={data.current}
-              previous={data.previous}
-              previousLabel={untilTime ? `Kemarin s.d. ${untilTime}` : single ? 'Hari Sebelumnya' : 'Periode Sebelumnya'}
-            />
-          )}
+              <div className="rounded-lg border border-line bg-surface-200 p-4">
+                <h3 className="heading mb-4">{single ? 'Revenue Net per Jam' : 'Revenue Net per Hari'}</h3>
+                {data.current.receipts === 0 && data.current.net === 0 ? (
+                  <p className="small py-12 text-center text-ink-muted">Belum ada penjualan pada periode ini.</p>
+                ) : (
+                  <SalesChart bars={bars} caption={`Revenue Net ${rangeLabel}`} labelEvery={labelEvery} />
+                )}
+              </div>
 
-          {/* Rincian periode yang sama. Kanal hanya tampil bila dipakai. Kosong bila database belum diperbarui. */}
-          {data.breakdown && (
-            <div className="grid gap-4 md:grid-cols-2">
-              <BreakdownList
-                title="Metode Bayar"
-                note="Uang diterima, sesudah refund."
-                rows={data.breakdown.by_method.map(m => ({
-                  key: `${m.kind}-${m.name}`,
-                  label: m.name,
-                  value: m.amount,
-                  // Jenis metode hanya ditulis bila berbeda dari namanya.
-                  detail: paymentKindName[m.kind as PaymentKind] === m.name ? undefined : paymentKindName[m.kind as PaymentKind],
-                }))}
-              />
-              <BreakdownList
-                title="Kategori"
-                note="Nilai menu sesudah void, sebelum diskon pesanan."
-                rows={data.breakdown.by_category.map(c => ({ key: c.name, label: c.name, value: c.value, detail: `${c.qty} porsi` }))}
-              />
-              <BreakdownList
-                title="Jenis Pesanan"
-                rows={data.breakdown.by_order_type.map(t => ({
-                  key: t.order_type,
-                  label: orderTypeName[t.order_type as OrderType] ?? t.order_type,
-                  value: t.net,
-                  detail: `${t.receipts} transaksi`,
-                }))}
-              />
-              {(data.breakdown.channels_active || data.breakdown.by_channel.length > 0) && (
-                <BreakdownList
-                  title="Kanal"
-                  rows={data.breakdown.by_channel.map(c => ({
-                    key: c.name,
-                    label: c.name,
-                    value: c.net,
-                    detail: `${c.receipts} transaksi`,
-                    icon: <ChannelLogo logo={c.logo} name={c.name} size={20} />,
-                  }))}
+              {/* Kosong bila database belum diperbarui. */}
+              {data.current.item_sales !== undefined && (
+                <SalesStatement
+                  current={data.current}
+                  previous={data.previous}
+                  previousLabel={untilTime ? `Kemarin s.d. ${untilTime}` : single ? 'Hari Sebelumnya' : 'Periode Sebelumnya'}
                 />
               )}
-            </div>
-          )}
 
-          {/* Menu terlaris, paling sedikit terjual, dan tidak terjual. Kosong bila database belum diperbarui. */}
-          {data.breakdown?.top_menu && (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              <MenuRanking title="Menu Terlaris" note="Urut porsi terjual." menus={data.breakdown.top_menu} />
-              {data.breakdown.bottom_menu.length > 0 && (
-                <MenuRanking title="Paling Sedikit Terjual" note="Di luar lima menu terlaris." menus={data.breakdown.bottom_menu} />
+              {/* Rincian periode yang sama. Kanal hanya tampil bila dipakai. Kosong bila database belum diperbarui. */}
+              {data.breakdown && (
+                <div className="grid gap-4 md:grid-cols-2">
+                  <BreakdownList
+                    title="Metode Bayar"
+                    note="Uang diterima, sesudah refund."
+                    rows={data.breakdown.by_method.map(m => ({
+                      key: `${m.kind}-${m.name}`,
+                      label: m.name,
+                      value: m.amount,
+                      // Jenis metode hanya ditulis bila berbeda dari namanya.
+                      detail: paymentKindName[m.kind as PaymentKind] === m.name ? undefined : paymentKindName[m.kind as PaymentKind],
+                    }))}
+                  />
+                  <BreakdownList
+                    title="Kategori"
+                    note="Nilai menu sesudah void, sebelum diskon pesanan."
+                    rows={data.breakdown.by_category.map(c => ({ key: c.name, label: c.name, value: c.value, detail: `${c.qty} porsi` }))}
+                  />
+                  <BreakdownList
+                    title="Jenis Pesanan"
+                    rows={data.breakdown.by_order_type.map(t => ({
+                      key: t.order_type,
+                      label: orderTypeName[t.order_type as OrderType] ?? t.order_type,
+                      value: t.net,
+                      detail: `${t.receipts} transaksi`,
+                    }))}
+                  />
+                  {(data.breakdown.channels_active || data.breakdown.by_channel.length > 0) && (
+                    <BreakdownList
+                      title="Kanal"
+                      rows={data.breakdown.by_channel.map(c => ({
+                        key: c.name,
+                        label: c.name,
+                        value: c.net,
+                        detail: `${c.receipts} transaksi`,
+                        icon: <ChannelLogo logo={c.logo} name={c.name} size={20} />,
+                      }))}
+                    />
+                  )}
+                </div>
               )}
-              <section className="rounded-lg border border-line bg-surface-200 p-4">
-                <h3 className="heading">Tidak Terjual</h3>
-                {data.breakdown.unsold_count === 0 ? (
-                  <p className="small py-6 text-center text-ink-muted">Semua menu yang dijual terjual pada periode ini.</p>
-                ) : (
-                  <>
-                    <p className="small text-ink-muted">
-                      {data.breakdown.unsold_count.toLocaleString('id-ID')} menu dijual di outlet tetapi tidak terjual pada periode ini.
-                    </p>
-                    <ul className="mt-3 flex flex-wrap gap-2">
-                      {data.breakdown.unsold.map(name => (
-                        <li key={name} className="tag">
-                          {name}
-                        </li>
-                      ))}
-                      {data.breakdown.unsold_count > data.breakdown.unsold.length && (
-                        <li className="small self-center text-ink-muted">
-                          dan {(data.breakdown.unsold_count - data.breakdown.unsold.length).toLocaleString('id-ID')} lainnya
-                        </li>
-                      )}
-                    </ul>
-                  </>
-                )}
-              </section>
-            </div>
+
+              {/* Menu terlaris, paling sedikit terjual, dan tidak terjual. Kosong bila database belum diperbarui. */}
+              {data.breakdown?.top_menu && (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  <MenuRanking title="Menu Terlaris" note="Urut porsi terjual." menus={data.breakdown.top_menu} />
+                  {data.breakdown.bottom_menu.length > 0 && (
+                    <MenuRanking title="Paling Sedikit Terjual" note="Di luar lima menu terlaris." menus={data.breakdown.bottom_menu} />
+                  )}
+                  <section className="rounded-lg border border-line bg-surface-200 p-4">
+                    <h3 className="heading">Tidak Terjual</h3>
+                    {data.breakdown.unsold_count === 0 ? (
+                      <p className="small py-6 text-center text-ink-muted">Semua menu yang dijual terjual pada periode ini.</p>
+                    ) : (
+                      <>
+                        <p className="small text-ink-muted">
+                          {data.breakdown.unsold_count.toLocaleString('id-ID')} menu dijual di outlet tetapi tidak terjual pada periode ini.
+                        </p>
+                        <ul className="mt-3 flex flex-wrap gap-2">
+                          {data.breakdown.unsold.map(name => (
+                            <li key={name} className="tag">
+                              {name}
+                            </li>
+                          ))}
+                          {data.breakdown.unsold_count > data.breakdown.unsold.length && (
+                            <li className="small self-center text-ink-muted">
+                              dan {(data.breakdown.unsold_count - data.breakdown.unsold.length).toLocaleString('id-ID')} lainnya
+                            </li>
+                          )}
+                        </ul>
+                      </>
+                    )}
+                  </section>
+                </div>
+              )}
+            </>
           )}
+          {empty && <ModuleTiles />}
         </section>
       )}
 

@@ -16,10 +16,12 @@ export async function proxy(request: NextRequest) {
       },
     },
   })
-  const { data } = await supabase.auth.getUser()
+  // getClaims memeriksa token secara lokal dengan kunci publik proyek (ES256) dan menyegarkan sesi
+  // yang kedaluwarsa; tidak perlu bertanya ke server Auth di setiap permintaan.
+  const { data } = await supabase.auth.getClaims()
   const path = request.nextUrl.pathname
   const open = path === '/masuk' || path === '/lupa-sandi' || path.startsWith('/auth/')
-  if (!data.user && !open) {
+  if (!data?.claims && !open) {
     return NextResponse.redirect(new URL('/masuk', request.url))
   }
   return response

@@ -208,7 +208,40 @@ export default async function MenuPage({
             {inCategory.length === 0 ? (
               <p className="small px-4 py-4 text-ink-muted">Belum ada menu di kategori ini.</p>
             ) : (
-              <table className="data-table">
+              <>
+              {/* HP: satu kartu per menu; nama, harga, dan status satu baris, rincian di bawahnya. */}
+              <ul className="divide-y divide-line md:hidden">
+                {inCategory.map(item => {
+                  const attached = groupsOf(item.id)
+                  return (
+                    <li key={item.id} className={`flex items-start gap-2 px-3 py-3 ${item.active ? '' : 'text-ink-muted'}`}>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="flex items-baseline gap-2">
+                          <span className="min-w-0 flex-1 truncate font-semibold">{item.name}</span>
+                          <span className="shrink-0 font-mono">{formatRupiah(item.price)}</span>
+                        </p>
+                        <p className="small flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-muted">
+                          <span className={item.active ? 'tag tag-ok' : 'tag'}>{item.active ? 'Aktif' : 'Nonaktif'}</span>
+                          {editable && <span>HPP {costOf.has(item.id) ? <span className="font-mono">{formatRupiah(costOf.get(item.id)!)}</span> : '—'}</span>}
+                          {attached.length > 0 && <span className="min-w-0 truncate">{attached.map(g => groupName.get(g)).join(', ')}</span>}
+                        </p>
+                      </div>
+                      {editable && (
+                        <Link
+                          href={`${base}?menu=${item.id}`}
+                          scroll={false}
+                          className="btn btn-ghost btn-icon tip tip-left -my-1 shrink-0"
+                          aria-label={`Ubah Menu ${item.name}`}
+                          data-tip="Ubah Menu"
+                        >
+                          <Pencil className="size-4" />
+                        </Link>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+              <table className="data-table hidden md:table">
                 <thead>
                   <tr>
                     <th scope="col">Menu</th>
@@ -265,6 +298,7 @@ export default async function MenuPage({
                   })}
                 </tbody>
               </table>
+              </>
             )}
           </section>
         )

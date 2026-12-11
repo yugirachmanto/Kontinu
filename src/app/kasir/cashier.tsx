@@ -479,6 +479,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
             </p>
           )}
           <p className="small text-ink-muted">Minta kode pasang di back office: Outlet, tab Perangkat, Tambah Perangkat.</p>
+          <AddDeviceLinks />
           <Link href="/pasang" className="btn btn-primary btn-block btn-lg">
             Pasang Perangkat
           </Link>
@@ -737,3 +738,48 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
 }
 
 export type { Entry }
+
+/**
+ * Untuk pemilik dan manager yang membuka POS di perangkat yang belum dipasang: tautan langsung ke
+ * Tambah Perangkat per outlet yang boleh mereka atur. Kosong bila tidak punya izin atau tidak tersambung.
+ */
+function AddDeviceLinks() {
+  const [outlets, setOutlets] = useState<{ id: string; code: string; name: string; business_id: string }[]>([])
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try {
+        const supabase = browserClient()
+        const { data } = await supabase.from('outlets').select('id, code, name, business_id').eq('active', true).order('code')
+        const list = (data ?? []) as { id: string; code: string; name: string; business_id: string }[]
+        const businesses = [...new Set(list.map(o => o.business_id))]
+        const allowed = await Promise.all(
+          businesses.map(async b => (await supabase.rpc('can_i', { target_business: b, target_permission: 'manage_devices' })).data === true),
+        )
+        const can = new Set(businesses.filter((_, i) => allowed[i]))
+        if (live) setOutlets(list.filter(o => can.has(o.business_id)))
+      } catch {
+        // Tidak tersambung: cukup petunjuk teks di atas.
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [])
+  if (outlets.length === 0) return null
+  return (
+    <div className="space-y-2 rounded-md border border-line bg-surface-200 p-3">
+      <p className="small font-semibold">Pasang perangkat ini ke outlet:</p>
+      <ul className="space-y-1">
+        {outlets.map(o => (
+          <li key={o.id}>
+            <Link href={`/usaha/${o.business_id}/outlet/${o.id}/perangkat?panel=tambah`} className="small font-semibold text-brand underline">
+              Tambah Perangkat di {o.code} {o.name}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className="small text-ink-muted">Tautan membuka back office untuk membuat kode pasang. Masukkan kodenya di perangkat ini lewat Pasang Perangkat.</p>
+    </div>
+  )
+}
