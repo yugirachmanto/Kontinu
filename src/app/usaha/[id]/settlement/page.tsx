@@ -152,7 +152,7 @@ export default async function SettlementPage({
         <button className="btn">Tampilkan</button>
       </form>
 
-      <section className="card max-w-3xl space-y-3">
+      <section className="card space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="heading">{formatBusinessDate(p.business_date)}</h2>
           <span className={stateTag[state]}>{dayStateName[state]}</span>
@@ -187,7 +187,7 @@ export default async function SettlementPage({
       </section>
 
       {state !== 'settled' && (
-        <section className="card max-w-3xl space-y-4">
+        <section className="card space-y-4">
           <h2 className="heading">Daftar Syarat</h2>
           <Check ok={chk.open_shifts.length === 0} title="Semua Shift Ditutup">
             {chk.open_shifts.length === 0
@@ -253,7 +253,7 @@ export default async function SettlementPage({
         </section>
       )}
 
-      <section className="max-w-5xl space-y-4">
+      <section className="space-y-4">
         <h2 className="heading">Ringkasan{state !== 'settled' ? ' Sementara' : ''}</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Stat label="Struk" value={String(sum.receipts)} sub={sum.receipts_voided ? `${sum.receipts_voided} di-void` : undefined} />
@@ -382,7 +382,7 @@ export default async function SettlementPage({
       </section>
 
       {history.data.length > 0 && (
-        <section className="card max-w-3xl space-y-3">
+        <section className="card space-y-3">
           <h2 className="heading">Riwayat Settlement</h2>
           <ol className="space-y-3">
             {history.data.map(h => (
