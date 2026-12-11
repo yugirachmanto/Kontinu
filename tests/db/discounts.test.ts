@@ -330,6 +330,6 @@ describe('data untuk akuntansi', () => {
     expect(gaps.lines_without_cost).toBeGreaterThan(0)
     expect(gaps.lines).toBeGreaterThan(gaps.lines_without_cost)
     expect(gaps.items.map(i => i.name)).toEqual(['Kopi'])
-    await expect(as(users.cashier, `select day_cost_gaps('${day}')`)).rejects.toThrow(/izin/)
+    await expect(as(users.waiter, `select day_cost_gaps('${day}')`)).rejects.toThrow(/izin/)
   })
 })
