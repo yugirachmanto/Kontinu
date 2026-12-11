@@ -1,14 +1,10 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import KontinuSplash from './KontinuSplash'
 
-declare global {
-  interface Window {
-    /** Sudah ada halaman Kontinu yang tampil di dokumen ini (navigasi di dalam aplikasi, bukan buka atau muat ulang). */
-    __kontinuBooted?: boolean
-  }
-}
+/** Splash sudah tampil di dokumen ini; modul dimuat ulang hanya saat aplikasi dibuka atau dimuat ulang. */
+let played = false
 
 const SplashReady = createContext<(() => void) | null>(null)
 
@@ -24,9 +20,17 @@ export function SplashGate({ children, version, className }: { children: ReactNo
   const [ready, setReady] = useState(false)
   const [splash, setSplash] = useState(true)
   const markReady = useCallback(() => setReady(true), [])
+  const decided = useRef(false)
 
   useLayoutEffect(() => {
-    if (window.__kontinuBooted) setSplash(false)
+    if (decided.current) return // efek dijalankan dua kali di mode pengembangan
+    decided.current = true
+    // Hanya bila dokumen ini memang dimuat di halaman ini (buka aplikasi atau muat ulang), bukan sampai
+    // ke sini lewat navigasi di dalam aplikasi, dan hanya sekali per dokumen.
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+    const loadedHere = !nav || new URL(nav.name).pathname === window.location.pathname
+    if (played || !loadedHere) setSplash(false)
+    played = true
   }, [])
 
   useEffect(() => {
@@ -50,12 +54,4 @@ export function useSplashReady(done: boolean) {
   useEffect(() => {
     if (done) mark?.()
   }, [done, mark])
-}
-
-/** Di root layout: menandai dokumen ini sudah menampilkan halaman, untuk membedakan buka aplikasi dari pindah halaman. */
-export function BootMarker() {
-  useEffect(() => {
-    window.__kontinuBooted = true
-  }, [])
-  return null
 }
