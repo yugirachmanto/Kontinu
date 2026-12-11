@@ -121,6 +121,11 @@ export default async function BusinessLayout({ children, params }: { children: R
               },
             ]
           : []),
+        // Bagan Akun milik Core: pemilik dan manager melihat, hanya pemilik yang mengubah.
+        ...(isOwner ? [{ href: `${base}/profil-keuangan`, label: 'Profil Keuangan', icon: 'finance' as const }] : []),
+        ...(isManager
+          ? [{ href: `${base}/bagan-akun`, label: 'Bagan Akun', icon: 'coa' as const, match: { prefix: `${base}/bagan-akun` } }]
+          : []),
         // Database hanya memperlihatkan daftar anggota kepada pemilik dan manager.
         ...(isManager
           ? [

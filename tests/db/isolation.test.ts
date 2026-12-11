@@ -90,6 +90,7 @@ const tenantTables = [
   'modifier_groups', 'modifiers', 'item_modifier_groups', 'charge_settings', 'order_type_settings',
   'sales_channels', 'outlet_sales_channels', 'channel_item_prices', 'devices', 'device_pair_codes',
   'payment_methods', 'outlet_payment_methods', 'business_days', 'shifts',
+  'coa_accounts', 'coa_roles', 'payment_method_accounts',
   'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
   'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds', 'receipt_settings', 'seatings',
 ]
