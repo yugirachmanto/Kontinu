@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { failure, text, type FormState } from '@/lib/form'
-import { parsePrice } from '@/lib/menu'
+import { guessRevenueGroup, isRevenueGroup, parsePrice, type RevenueGroup } from '@/lib/menu'
 import { requireUser } from '@/lib/supabase/server'
 
 // Izin, usaha, dan langganan ditegakkan database; pesan di sini hanya agar jelas.
@@ -37,7 +37,7 @@ function readPrice(data: FormData): number | FormState {
 
 // Kategori diatur dari dialog di form menu, tanpa pindah halaman: hasilnya dikembalikan, bukan dialihkan.
 
-export type CategoryResult = { ok: true; id?: string } | { ok: false; message: string }
+export type CategoryResult = { ok: true; id?: string; group?: RevenueGroup } | { ok: false; message: string }
 
 const failed = (state: FormState): CategoryResult => ({ ok: false, message: state.message })
 const menuPath = (business: string) => `/usaha/${business}/menu`
@@ -56,15 +56,21 @@ export async function createCategory(business: string, rawName: string): Promise
     .maybeSingle()
   const { data, error } = await supabase
     .from('menu_categories')
-    .insert({ business_id: business, name, position: ((last?.position as number | undefined) ?? 0) + 1 })
-    .select('id')
+    .insert({
+      business_id: business,
+      name,
+      position: ((last?.position as number | undefined) ?? 0) + 1,
+      // Tebakan awal dari nama; bisa diganti di Kelola Kategori.
+      revenue_group: guessRevenueGroup(name),
+    })
+    .select('id, revenue_group')
     .single()
   if (error) return failed(explain(error, `Kategori "${name}" sudah ada.`))
   revalidatePath(menuPath(business))
-  return { ok: true, id: data.id as string }
+  return { ok: true, id: data.id as string, group: data.revenue_group as RevenueGroup }
 }
 
-async function changeCategory(business: string, category: string, values: { name?: string; active?: boolean }, duplicate = '') {
+async function changeCategory(business: string, category: string, values: { name?: string; active?: boolean; revenue_group?: RevenueGroup }, duplicate = '') {
   const { supabase } = await requireUser()
   const { data: changed, error } = await supabase
     .from('menu_categories')
@@ -86,6 +92,12 @@ export async function renameCategory(business: string, category: string, rawName
 
 export async function setCategoryActive(business: string, category: string, active: boolean): Promise<CategoryResult> {
   return changeCategory(business, category, { active })
+}
+
+/** Kelompok pendapatan untuk jurnal penjualan. Penjualan lama tetap memakai kelompok saat dijual. */
+export async function setCategoryGroup(business: string, category: string, group: string): Promise<CategoryResult> {
+  if (!isRevenueGroup(group)) return { ok: false, message: 'Pilih Makanan, Minuman, atau Lainnya.' }
+  return changeCategory(business, category, { revenue_group: group })
 }
 
 /** Hanya kategori kosong yang bisa dihapus (database menolak bila masih ada menunya). */

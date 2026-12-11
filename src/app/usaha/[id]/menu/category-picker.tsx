@@ -4,12 +4,15 @@ import { ArrowDown, ArrowUp, Check, Pencil, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent } from 'react'
 import { openModal } from '@/components/overlay'
 import { Select } from '@/components/select'
-import { createCategory, deleteCategory, moveCategory, renameCategory, setCategoryActive, type CategoryResult } from './actions'
+import { revenueGroups, type RevenueGroup } from '@/lib/menu'
+import { createCategory, deleteCategory, moveCategory, renameCategory, setCategoryActive, setCategoryGroup, type CategoryResult } from './actions'
 
 export interface PickerCategory {
   id: string
   name: string
   active: boolean
+  /** Kelompok pendapatan untuk laporan dan jurnal penjualan. */
+  group: RevenueGroup
   /** Jumlah menu di kategori ini; hanya kategori kosong yang bisa dihapus. */
   items: number
 }
@@ -106,7 +109,7 @@ function CategoryDialog({
       () => createCategory(business, trimmed),
       result => {
         if (result.id) {
-          setList(l => [...l, { id: result.id!, name: trimmed, active: true, items: 0 }])
+          setList(l => [...l, { id: result.id!, name: trimmed, active: true, group: result.group ?? 'food', items: 0 }])
           onAdded(result.id)
         }
       },
@@ -214,7 +217,10 @@ function CategoryDialog({
             <h3 id={`${titleId}-kelola`} className="font-semibold">
               Kelola Kategori
             </h3>
-            <p className="small text-ink-muted">Urutan ini juga urutan kategori di kasir. Kategori nonaktif dan menunya tidak muncul di kasir.</p>
+            <p className="small text-ink-muted">
+              Urutan ini juga urutan kategori di kasir. Kategori nonaktif dan menunya tidak muncul di kasir. Kelompok (Makanan, Minuman, Lainnya)
+              memisahkan pendapatan di laporan dan jurnal.
+            </p>
             <ul className="divide-y divide-line rounded-md border border-line">
               {list.map((category, index) => (
                 <li key={category.id} className="flex min-h-12 flex-wrap items-center gap-x-1 py-1 pr-1 pl-3">
@@ -282,6 +288,25 @@ function CategoryDialog({
                         </span>
                       </span>
                       <span className="ml-auto flex shrink-0 items-center gap-1">
+                        <select
+                          className="field mt-0 h-9 w-auto py-0 text-sm"
+                          aria-label={`Kelompok pendapatan ${category.name}`}
+                          value={category.group}
+                          disabled={pending}
+                          onChange={event => {
+                            const group = event.target.value as RevenueGroup
+                            run(
+                              () => setCategoryGroup(business, category.id, group),
+                              () => setList(l => l.map(c => (c.id === category.id ? { ...c, group } : c))),
+                            )
+                          }}
+                        >
+                          {revenueGroups.map(g => (
+                            <option key={g.value} value={g.value}>
+                              {g.label}
+                            </option>
+                          ))}
+                        </select>
                         <button
                           type="button"
                           className={`btn btn-ghost h-9 shrink-0 px-2 text-sm ${category.active ? '' : 'text-brand-strong'}`}

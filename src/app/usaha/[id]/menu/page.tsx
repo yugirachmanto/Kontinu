@@ -2,7 +2,7 @@ import { Pencil, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Drawer } from '@/components/overlay'
-import { formatAmount, formatRupiah, selectionRule } from '@/lib/menu'
+import { formatAmount, formatRupiah, revenueGroupLabel, selectionRule, type RevenueGroup } from '@/lib/menu'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { addItem, setItemActive, updateItem } from './actions'
@@ -38,7 +38,7 @@ export default async function MenuPage({
   const { supabase } = await requireUser()
   await requireAnyPermission(supabase, id, ['manage_menu'])
   const [categories, items, groups, links, canEdit, costs] = await Promise.all([
-    supabase.from('menu_categories').select('id, name, active').eq('business_id', id).order('position').order('name'),
+    supabase.from('menu_categories').select('id, name, active, revenue_group').eq('business_id', id).order('position').order('name'),
     supabase.from('menu_items').select('id, category_id, name, price, active').eq('business_id', id).order('name'),
     supabase.from('modifier_groups').select('id, name, min_select, max_select, active').eq('business_id', id).order('name'),
     supabase.from('item_modifier_groups').select('menu_item_id, group_id').eq('business_id', id),
@@ -60,6 +60,10 @@ export default async function MenuPage({
 
   const editingItem = editable ? allItems.find(i => i.id === search.menu) : undefined
   const activeItems = allItems.filter(i => i.active).length
+  // Menu aktif di kategori aktif yang belum punya HPP: laporan laba dan jurnal HPP-nya jadi tidak lengkap.
+  const activeCategory = new Set(categories.data.filter(c => c.active).map(c => c.id as string))
+  const missingCost = (item: Item) => item.active && activeCategory.has(item.category_id) && !costOf.has(item.id)
+  const costGaps = editable ? allItems.filter(missingCost) : []
   const hidden = <input type="hidden" name="business" value={id} />
 
   const itemFields = (item?: Item) => {
@@ -74,7 +78,7 @@ export default async function MenuPage({
         </label>
         <CategoryPicker
           business={id}
-          categories={categories.data.map(c => ({ id: c.id, name: c.name, active: c.active, items: itemsIn(c.id).length }))}
+          categories={categories.data.map(c => ({ id: c.id, name: c.name, active: c.active, group: c.revenue_group as RevenueGroup, items: itemsIn(c.id).length }))}
           defaultValue={item?.category_id ?? search.di ?? categories.data[0]?.id}
         />
         <label className="block">
@@ -167,6 +171,19 @@ export default async function MenuPage({
         </p>
       )}
 
+      {costGaps.length > 0 && (
+        <div role="status" className="small rounded-md border border-line bg-surface-200 px-4 py-3">
+          <p className="font-semibold">
+            {costGaps.length} menu aktif belum punya HPP
+          </p>
+          <p className="mt-1 text-ink-muted">
+            Penjualannya tetap jalan, tapi laba dan jurnal HPP untuk menu ini belum bisa dihitung. Isi HPP lewat Ubah Menu:{' '}
+            {costGaps.slice(0, 5).map(i => i.name).join(', ')}
+            {costGaps.length > 5 ? `, dan ${costGaps.length - 5} lainnya.` : '.'}
+          </p>
+        </div>
+      )}
+
       {categories.data.length === 0 && (
         <div className="card text-center">
           <p className="font-semibold">Belum Ada Menu</p>
@@ -189,6 +206,7 @@ export default async function MenuPage({
                 {category.name}
               </h2>
               <span className="tag">{inCategory.length} menu</span>
+              <span className="tag">{revenueGroupLabel(category.revenue_group as RevenueGroup)}</span>
               {!category.active && <span className="tag">Nonaktif</span>}
               {editable && (
                 <div className="ml-auto">
@@ -222,7 +240,12 @@ export default async function MenuPage({
                         </p>
                         <p className="small flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-muted">
                           <span className={item.active ? 'tag tag-ok' : 'tag'}>{item.active ? 'Aktif' : 'Nonaktif'}</span>
-                          {editable && <span>HPP {costOf.has(item.id) ? <span className="font-mono">{formatRupiah(costOf.get(item.id)!)}</span> : '—'}</span>}
+                          {editable &&
+                            (missingCost(item) ? (
+                              <span className="tag tag-warn">Belum Ada HPP</span>
+                            ) : (
+                              <span>HPP {costOf.has(item.id) ? <span className="font-mono">{formatRupiah(costOf.get(item.id)!)}</span> : '—'}</span>
+                            ))}
                           {attached.length > 0 && <span className="min-w-0 truncate">{attached.map(g => groupName.get(g)).join(', ')}</span>}
                         </p>
                       </div>
@@ -271,7 +294,13 @@ export default async function MenuPage({
                         <td className="text-right font-mono">{formatRupiah(item.price)}</td>
                         {editable && (
                           <td className="text-right font-mono text-ink-muted">
-                            {costOf.has(item.id) ? formatRupiah(costOf.get(item.id)!) : '—'}
+                            {missingCost(item) ? (
+                              <span className="tag tag-warn font-sans">Belum Ada HPP</span>
+                            ) : costOf.has(item.id) ? (
+                              formatRupiah(costOf.get(item.id)!)
+                            ) : (
+                              '—'
+                            )}
                           </td>
                         )}
                         <td className="small text-ink-muted">

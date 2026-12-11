@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatRupiah, parsePrice, selectionRule } from '../../src/lib/menu'
+import { formatRupiah, guessRevenueGroup, isRevenueGroup, parsePrice, revenueGroupLabel, selectionRule } from '../../src/lib/menu'
 
 describe('parsePrice', () => {
   it.each([
@@ -26,5 +26,23 @@ describe('tampilan', () => {
     expect(selectionRule(0, 3)).toBe('Opsional, Maks 3')
     expect(selectionRule(1, 1)).toBe('Wajib Pilih 1')
     expect(selectionRule(1, 2)).toBe('Wajib Pilih 1–2')
+  })
+})
+
+describe('kelompok pendapatan', () => {
+  it.each([
+    ['Minuman', 'beverage'],
+    ['Kopi Susu', 'beverage'],
+    ['Es Teh', 'beverage'],
+    ['Juices', 'beverage'],
+    ['Makanan Berat', 'food'],
+    ['Steak', 'food'],
+    ['Tehnik', 'food'],
+  ])('%s → %s', (name, group) => expect(guessRevenueGroup(name)).toBe(group))
+
+  it('label dan pengecekan nilai', () => {
+    expect(revenueGroupLabel('other')).toBe('Lainnya')
+    expect(isRevenueGroup('beverage')).toBe(true)
+    expect(isRevenueGroup('drinks')).toBe(false)
   })
 })

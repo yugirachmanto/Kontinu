@@ -10,12 +10,14 @@ import { formatRupiah } from '@/lib/menu'
 import { paymentKindName } from '@/lib/payment-methods'
 import { orderLabel } from '@/lib/sales-history'
 import {
+  costGapText,
   dayState,
   dayStateName,
   defaultDay,
   isLatestSettled,
   queueStatusText,
   signed,
+  type DayCostGaps,
   type SettlementPreview,
 } from '@/lib/settlement'
 import { formatBusinessDate } from '@/lib/shifts'
@@ -90,18 +92,21 @@ export default async function SettlementPage({
   const day = (isUuid(search.hari) ? days.data.find(d => d.id === search.hari) : undefined) ?? defaultDay(days.data)
   if (!day) return note('Belum ada hari bisnis di outlet ini. Hari bisnis dibuka otomatis saat kasir membuka shift pertama.', picker)
 
-  const [preview, history] = await Promise.all([
+  const [preview, history, costGaps] = await Promise.all([
     supabase.rpc('settlement_preview', { target_day: day.id }),
     supabase
       .from('settlements')
       .select('id, version, settled_at, settled_by, cash_note, unknown_confirmed, reopened_at, reopened_by, reopen_reason')
       .eq('business_day_id', day.id)
       .order('version', { ascending: false }),
+    // Hanya peringatan; bila gagal dimuat, halaman tetap tampil tanpa peringatan ini.
+    supabase.rpc('day_cost_gaps', { target_day: day.id }),
   ])
   if (preview.error) return note(preview.error.code === 'P0001' ? preview.error.message : 'Data tidak bisa dimuat.', picker)
   if (history.error) throw new Error('Data tidak bisa dimuat')
   const p = preview.data as SettlementPreview
   const { checklist: chk, summary: sum } = p
+  const costGap = costGapText(costGaps.error ? null : (costGaps.data as DayCostGaps))
   const state = dayState(day)
 
   const people = [...new Set(history.data.flatMap(h => [h.settled_by, h.reopened_by]).filter((u): u is string => !!u))]
@@ -123,6 +128,7 @@ export default async function SettlementPage({
     sum.flags.conflict_shifts > 0 && `${sum.flags.conflict_shifts} shift bentrok (dibuka offline bersamaan)`,
     sum.flags.late_voids > 0 && `${sum.flags.late_voids} void yang masuk setelah Settlement`,
     chk.failed > 0 && `${chk.failed} kiriman tablet ditolak server dan perlu tindakan di tablet`,
+    costGap && `${costGap} Laba dan jurnal HPP hari ini belum lengkap`,
   ].filter((f): f is string => !!f)
 
   return (
@@ -233,6 +239,11 @@ export default async function SettlementPage({
                 Settlement.
               </p>
             )}
+          </Check>
+          <Check ok={!costGap} warn title="Semua Menu Punya HPP">
+            {costGap
+              ? `${costGap} Tidak menghalangi Settlement, tapi laba dan jurnal HPP hari ini belum lengkap. Isi HPP-nya di Daftar Menu.`
+              : 'Semua menu yang terjual sudah punya HPP.'}
           </Check>
           <Check ok={chk.differences.length === 0} warn title="Kas Sesuai">
             {chk.differences.length === 0

@@ -144,6 +144,16 @@ Total dihitung sekali di tingkat pesanan, lalu dibagikan ke bill, sehingga jumla
 **Untuk Accounting nanti**
 - `outbox_events` mencatat kejadian untuk modul lain. Sekarang terisi `day_settled` (per versi Settlement) dan `day_reopened` (beserta alasan); bill lunas, refund, dan void menyusul. Tidak terbaca pengguna mana pun. Accounting membaca kejadian ini, tidak menulis tabel POS.
 
+## 5a. Data untuk Accounting (Tahap A)
+
+Disiapkan supaya jurnal penjualan harian per outlet bisa dibuat tanpa mengubah alur kasir. Semua kolom baru diisi database (trigger), jadi `record_sale` dan perangkat kasir tidak berubah.
+
+- **Kelompok pendapatan.** `menu_categories.revenue_group` (food, beverage, other) dipilih di Kelola Kategori; kategori baru ditebak dari namanya. Disalin ke `order_items.revenue_group` saat terjual, jadi penjualan lama tidak ikut berubah bila kategorinya diganti.
+- **Diskon pesanan per baris.** `order_items.order_discount_share` adalah bagian diskon pesanan untuk baris itu, sebanding nilai baris setelah diskon baris, sisa pembulatan ke pecahan terbesar. Baris compliment tidak ikut. Jumlahnya selalu sama dengan `orders.order_discount`.
+- **Jenis pajak.** `charge_settings.tax_type` (pb1, ppn) per outlet, disalin ke `orders.tax_type`. Pajak struk dipecah ke `bills.tax_pb1` dan `bills.tax_ppn`; `bills.tax` tetap totalnya. Pajak campuran dalam satu outlet (beda per kelompok) belum dibuat karena perlu mengubah hitungan di kasir.
+- **Service charge.** `businesses.service_charge_treatment` (payable = titipan karyawan, revenue = pendapatan usaha), diubah lewat `set_service_charge_treatment`, disalin ke `orders.service_treatment`.
+- **Peringatan HPP.** `menu_cost_gaps(usaha)` untuk Daftar Menu, `day_cost_gaps(hari)` untuk Settlement. Hanya peringatan, tidak menghalangi Settlement.
+
 ## 6. Belum dibuat di versi pertama
 
 Stok dan resep, pelanggan, promo, komisi platform. `menu_items` punya identitas tetap sehingga resep bisa ditempelkan belakangan.
