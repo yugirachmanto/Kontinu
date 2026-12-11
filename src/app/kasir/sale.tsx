@@ -748,7 +748,14 @@ export function SaleScreen({
       table_order: { id: order.id, table_id: order.table_id, opened_at: order.opened_at, charges: order.charges },
       items: payload,
     }
-    const meta: KitchenMeta = { table_order_id: order.id, table_name: order.table_name, lines, sent_at: sentAt, printed: false }
+    const meta: KitchenMeta = {
+      table_order_id: order.id,
+      table_name: order.table_name,
+      lines,
+      sent_at: sentAt,
+      sent_by_name: receiptHead.cashier || undefined,
+      printed: false,
+    }
     setBusy(true)
     try {
       let saved
@@ -933,6 +940,8 @@ export function SaleScreen({
           ].join(' + ') || 'Tanpa Bayar',
       ordered_at: orderedAt,
       item_names: cart.map(l => lineName(data.items.get(l.itemId), l)),
+      discount: totals.discount,
+      compliment: totals.complimentValue,
     }
     // Struk dan, untuk pesanan langsung, tiket dapur: disusun dari keranjang sebelum dikosongkan.
     const receipt: Omit<Receipt, 'billNumber' | 'pending'> = {
@@ -1265,12 +1274,13 @@ export function SaleScreen({
       {tabs}
 
       {order ? (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-brand bg-surface-300 px-3 py-2">
+        <div className="flex flex-col gap-2 rounded-md border border-brand bg-surface-300 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <p>
             <span className="text-lg font-semibold">Meja {order.table_name}</span>
             <span className="small text-ink-muted"> · dibuka {formatTime(order.opened_at, timezone)}</span>
           </p>
-          <div className="flex shrink-0 gap-2">
+          {/* HP: tombol di baris sendiri, dibagi rata; tablet: satu baris dengan judul. */}
+          <div className="flex gap-2 sm:shrink-0 [&>.btn]:flex-1 [&>.btn]:px-2 sm:[&>.btn]:flex-none sm:[&>.btn]:px-4">
             {tableKitchen.length === 0 && drafts.length === 0 && (
               <button type="button" className="btn" onClick={closeEmptyTable}>
                 Tutup Meja

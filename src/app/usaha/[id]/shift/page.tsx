@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import Link from 'next/link'
 import { PageTitle } from '@/components/page-title'
+import { ShiftRecapButton } from '@/components/shift-recap'
 import { OutletPicker, pickOutlet, type PickerOutlet } from '@/components/outlet-picker'
 import { deviceNumber, formatDateTime, formatTime } from '@/lib/devices'
 import { formatShortDate } from '@/lib/dashboard'
@@ -9,6 +10,7 @@ import { cashDifference, formatBusinessDate, type ShiftRow } from '@/lib/shifts'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
+import { shiftRecap } from './actions'
 
 /** Shift: hari bisnis yang sedang terbuka dan riwayat shift per outlet. Shift dibuka dan ditutup dari perangkat kasir. */
 export default async function ShiftPage({
@@ -45,7 +47,7 @@ export default async function ShiftPage({
     )
   }
   const outletId = outlet.id
-  const [days, shifts, devices, canClose] = await Promise.all([
+  const [days, shifts, devices, canClose, canView] = await Promise.all([
     supabase
       .from('business_days')
       .select('id, business_date, opened_at, closed_at, late_data')
@@ -63,6 +65,10 @@ export default async function ShiftPage({
       target_business: id,
       target_permission: 'close_day',
     }),
+    supabase.rpc('can_i', {
+      target_business: id,
+      target_permission: 'view_sales',
+    }),
   ])
   if (days.error || shifts.error || devices.error) throw new Error('Data tidak bisa dimuat')
 
@@ -78,6 +84,8 @@ export default async function ShiftPage({
   const openDay = days.data.find(d => !d.closed_at)
   const openShift = all.find(s => !s.closed_at)
   const canSettle = canClose.data === true
+  // Rekap chat butuh data penjualan shift, jadi hanya untuk yang boleh Lihat Penjualan.
+  const canRecap = canView.data === true
 
   return (
     <div className="space-y-6">
@@ -168,6 +176,11 @@ export default async function ShiftPage({
                     </>
                   )}
                 </dl>
+                {canRecap && shift.closed_at && (
+                  <div className="border-t border-line p-3 [&>.btn]:w-full">
+                    <ShiftRecapButton load={shiftRecap.bind(null, id, shift.id)} />
+                  </div>
+                )}
               </details>
             </li>
           )
@@ -191,6 +204,11 @@ export default async function ShiftPage({
               <th scope="col" className="text-right">Kas Seharusnya</th>
               <th scope="col" className="text-right">Kas Dihitung</th>
               <th scope="col" className="text-right">Selisih</th>
+              {canRecap && (
+                <th scope="col">
+                  <span className="sr-only">Rekap</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -241,12 +259,13 @@ export default async function ShiftPage({
                   <td className={`text-right font-mono ${diff ? 'text-error' : ''}`}>
                     {diff === null ? '—' : diff > 0 ? `+${formatRupiah(diff)}` : diff < 0 ? `−${formatRupiah(-diff)}` : formatRupiah(0)}
                   </td>
+                  {canRecap && <td className="w-12 text-right">{shift.closed_at && <ShiftRecapButton load={shiftRecap.bind(null, id, shift.id)} icon />}</td>}
                 </tr>
               )
             })}
             {all.length === 0 && (
               <tr>
-                <td colSpan={8} className="small py-6 text-center text-ink-muted">
+                <td colSpan={canRecap ? 9 : 8} className="small py-6 text-center text-ink-muted">
                   Belum ada shift. Shift dibuka dari perangkat kasir yang terpasang di outlet ini.
                 </td>
               </tr>

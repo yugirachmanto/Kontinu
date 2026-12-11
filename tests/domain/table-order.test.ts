@@ -106,7 +106,7 @@ describe('pesanan meja', () => {
       kitchenTicket({ table_name: 'T1', sent_at: '2026-12-09T05:07:00Z', lines: [line({ qty: 2, note: 'tanpa es' }), line({ menu_item_id: 'kopi', name: 'Kopi', modifiers: [{ id: 'aren', group_name: 'Gula', name: 'Gula Aren', extra_price: 3000 }] })] }, 3, 'Asia/Jakarta'),
     )
     expect(text).toContain('MEJA T1')
-    expect(text).toContain('Kiriman 3 - 12:07')
+    expect(text).toContain('Kiriman 3 - 12:07:00')
     expect(text).toContain('2x Es Teh')
     expect(text).toContain('* tanpa es')
     expect(text).toContain('- Gula Aren')

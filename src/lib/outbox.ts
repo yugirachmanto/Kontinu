@@ -27,6 +27,9 @@ export interface SaleMeta {
   ordered_at: string
   /** Nama item per baris, untuk void dari antrean. Salinan lama: tidak ada. */
   item_names?: string[]
+  /** Diskon dan nilai compliment, untuk rekap shift. Salinan lama: tidak ada. */
+  discount?: number
+  compliment?: number
 }
 
 export interface ShiftMeta {

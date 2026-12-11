@@ -20,10 +20,12 @@ import { toReceiptHeader, type ReceiptHeader, type ReceiptSettingsRow } from '@/
 import { formatBusinessDate } from '@/lib/shifts'
 import { browserClient } from '@/lib/supabase/browser'
 import { newId } from '@/lib/id'
+import { localRecapNumbers, shiftRecapText } from '@/lib/shift-recap'
+import { RecapActions } from '@/components/shift-recap'
 import { ShiftHistory } from './history'
 import { refreshApprovers } from './approval'
 import { OutboxSheet, StatusChip } from './outbox-view'
-import { SaleScreen } from './sale'
+import { SaleScreen, cachedMethods } from './sale'
 import { sendCommand, useOutbox } from './use-outbox'
 
 /** Salinan data outlet di tablet, supaya kasir tetap bisa dibuka tanpa internet. */
@@ -56,6 +58,8 @@ interface ClosedSummary {
   difference: number
   /** Belum terkirim: kas seharusnya hitungan tablet. */
   local: boolean
+  /** Rekap chat shift ini; kosong untuk shift perangkat lain yang ditutup dari sini. */
+  recap?: string
 }
 
 type State =
@@ -363,7 +367,8 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
           outbox.setReachable(true)
           await outbox.enqueue({ kind: 'close_shift', shift_id: shift.id, payload, status: 'sent', result: result.data })
           const r = result.data as Record<string, number>
-          setClosed({ number: r.number ?? shift.number, opening_cash: r.opening_cash!, expected_cash: r.expected_cash!, counted_cash: amount, difference: r.difference!, local: false })
+          const summary = { number: r.number ?? shift.number, opening_cash: r.opening_cash!, expected_cash: r.expected_cash!, counted_cash: amount, difference: r.difference!, local: false }
+          setClosed({ ...summary, recap: await recapFor(summary, payload.closed_at) })
           setClosing(false)
           return
         }
@@ -376,10 +381,34 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
       // Hitung kas tetap buta: kas seharusnya hitungan tablet baru ditampilkan setelah disimpan.
       const expected = localExpectedCash(entries, shift)
       await outbox.enqueue({ kind: 'close_shift', shift_id: shift.id, payload })
-      setClosed({ number: shift.number, opening_cash: shift.opening_cash, expected_cash: expected, counted_cash: amount, difference: amount - expected, local: true })
+      const summary = { number: shift.number, opening_cash: shift.opening_cash, expected_cash: expected, counted_cash: amount, difference: amount - expected, local: true }
+      setClosed({ ...summary, recap: await recapFor(summary, payload.closed_at) })
       setClosing(false)
     } finally {
       setBusy(false)
+    }
+  }
+
+  /** Rekap chat dari antrean tablet; kas dari hasil tutup shift (server bila tersambung). */
+  async function recapFor(summary: ClosedSummary, closedAt: string): Promise<string | undefined> {
+    if (!device || !shift || state.kind !== 'ready') return undefined
+    try {
+      const methods = (await cachedMethods(device)).map(m => ({ id: m.method_id, name: m.name, kind: m.kind }))
+      const numbers = localRecapNumbers(entries, shift.id, methods)
+      return shiftRecapText({
+        ...numbers,
+        outlet: device.outlet_name,
+        shiftNumber: summary.number,
+        businessDate: shift.business_date,
+        openedAt: shift.opened_at,
+        closedAt,
+        timeZone: state.info.timezone,
+        cashier: state.info.cashierName ?? email.split('@')[0] ?? '',
+        cash: countCash ? { opening: summary.opening_cash, expected: summary.expected_cash, counted: summary.counted_cash } : null,
+        unsynced: summary.local || numbers.unsynced,
+      })
+    } catch {
+      return undefined
     }
   }
 
@@ -531,6 +560,12 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
                 </dd>
               </div>
             </dl>
+          )}
+          {closed.recap && (
+            <div className="space-y-2 border-t border-line pt-4">
+              <h3 className="font-semibold">Rekap untuk Dikirim</h3>
+              <RecapActions text={closed.recap} />
+            </div>
           )}
           <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => setClosed(null)}>
             Selesai

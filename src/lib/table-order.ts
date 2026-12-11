@@ -77,6 +77,8 @@ export interface KitchenMeta {
   table_name: string
   lines: SentLine[]
   sent_at: string
+  /** Nama kasir yang menekan Kirim ke Dapur (tiket lama di tablet belum punya). */
+  sent_by_name?: string
   /** Tiket sudah tercetak di printer dapur. */
   printed: boolean
 }
@@ -271,15 +273,22 @@ export function elapsed(from: string, now: Date): string {
 }
 
 /** Tiket dapur 58 mm: meja besar, nomor kiriman, item tanpa harga. */
-export function kitchenTicket(meta: Pick<KitchenMeta, 'table_name' | 'lines' | 'sent_at'>, number: number | null, timeZone: string): PrintDocument {
-  const time = new Intl.DateTimeFormat('id-ID', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(meta.sent_at))
+export function kitchenTicket(
+  meta: Pick<KitchenMeta, 'table_name' | 'lines' | 'sent_at' | 'sent_by_name'>,
+  number: number | null,
+  timeZone: string,
+): PrintDocument {
+  const time = new Intl.DateTimeFormat('id-ID', { timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(
+    new Date(meta.sent_at),
+  )
   const d = newDocument()
   d.ops.push(
     { t: 'text', text: 'TIKET DAPUR', bold: true, align: 'center' },
     { t: 'text', text: `MEJA ${meta.table_name}`, bold: true, align: 'center', large: true },
-    { t: 'text', text: `${number ? `Kiriman ${number}` : 'Kiriman baru'} - ${time.replace('.', ':')}`, align: 'center' },
-    { t: 'rule' },
+    { t: 'text', text: `${number ? `Kiriman ${number}` : 'Kiriman baru'} - ${time.replaceAll('.', ':')}`, align: 'center' },
   )
+  if (meta.sent_by_name) d.ops.push({ t: 'text', text: `Kasir: ${meta.sent_by_name}`, align: 'center' })
+  d.ops.push({ t: 'rule' })
   for (const l of meta.lines) {
     d.ops.push({ t: 'text', text: `${l.qty}x ${l.name}`, bold: true })
     if (l.modifiers.length) d.ops.push({ t: 'text', text: `   - ${l.modifiers.map(m => m.name).join(', ')}` })

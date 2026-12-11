@@ -36,8 +36,8 @@ export const cleanPairCode = (input: string) => input.toUpperCase().replace(/[^A
 
 export const pairCodeLength = 6
 
-export function formatTime(iso: string, timeZone: string) {
-  return new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(iso))
+export function formatTime(iso: string, timeZone: string, seconds = false) {
+  return new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', ...(seconds && { second: '2-digit' }), timeZone }).format(new Date(iso))
 }
 
 export function formatDateTime(iso: string, timeZone: string) {

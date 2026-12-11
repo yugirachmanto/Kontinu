@@ -166,7 +166,8 @@ export function KitchenList({
                   <span className="font-semibold">{number ? `Kiriman ${number}` : 'Kiriman Baru'}</span>
                   <span className="text-ink-muted">
                     {' '}
-                    · {formatTime(meta.sent_at, timezone)} · {count} item
+                    · {formatTime(meta.sent_at, timezone, true)}
+                    {meta.sent_by_name && ` · ${meta.sent_by_name}`} · {count} item
                   </span>
                 </p>
                 <p className="mt-1 flex flex-wrap gap-1">
