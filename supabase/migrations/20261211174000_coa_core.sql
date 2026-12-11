@@ -624,7 +624,7 @@ begin
 end
 $$;
 
-create trigger coa_account before delete on public.sales_channels
+create trigger coa_account_delete before delete on public.sales_channels
   for each row execute function app.trg_channel_account_delete();
 
 -- Outlet beralih ke PPN: akun PPN keluaran ikut aktif.
@@ -650,7 +650,8 @@ create trigger coa_tax_type after insert or update of tax_type on public.charge_
 --   pkp: boolean
 --   cash_accounts: [{ id?, kind: 'bank'|'ewallet', name }] - daftar lengkap. Bank pertama
 --     menjadi rekening utama (peran bank_default). Yang tidak ada di daftar dinonaktifkan.
---   channels: [sales_channel_id] - kanal online yang dipakai; akun piutangnya aktif.
+--   channels: [sales_channel_id atau logo: 'gofood' | 'grabfood' | 'shopeefood'] - kanal online
+--     yang dipakai; akun piutangnya aktif.
 
 create function public.set_business_profile(target_business uuid, profile jsonb)
 returns void language plpgsql security definer set search_path = '' as $$
@@ -735,7 +736,11 @@ begin
 
   if jsonb_typeof(profile -> 'channels') = 'array' then
     update public.coa_accounts a set active = (
-        a.sales_channel_id in (select (value #>> '{}')::uuid from jsonb_array_elements(profile -> 'channels'))
+        a.sales_channel_id in (
+          select c.id from public.sales_channels c
+          where c.business_id = target_business
+            and (c.id::text in (select value #>> '{}' from jsonb_array_elements(profile -> 'channels'))
+                 or c.logo in (select value #>> '{}' from jsonb_array_elements(profile -> 'channels'))))
         or exists (select 1 from public.outlet_sales_channels o where o.channel_id = a.sales_channel_id)
       )
       where a.business_id = target_business and a.sales_channel_id is not null;
