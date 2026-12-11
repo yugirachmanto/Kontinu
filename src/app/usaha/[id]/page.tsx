@@ -11,6 +11,7 @@ import { SalesChart, type ChartBar } from '@/components/sales-chart'
 import { SalesStatement } from '@/components/sales-statement'
 import { average, change, dayCount, formatHour, formatShortDate, resolvePeriod, todayIn, type DashboardData } from '@/lib/dashboard'
 import { formatRupiah } from '@/lib/menu'
+import { businessDateAt } from '@/lib/outbox'
 import { orderTypeName, type OrderType } from '@/lib/order-types'
 import { paymentKindName, type PaymentKind } from '@/lib/payment-methods'
 import { roleName, type Role } from '@/lib/roles'
@@ -69,6 +70,7 @@ type OutletRow = {
   name: string
   active: boolean
   timezone: string
+  day_cutoff_minutes: number
 }
 
 /** Ringkasan: penjualan (angka utama dan grafik), lalu outlet dan langganan untuk pemilik dan manager. */
@@ -78,7 +80,12 @@ export default async function OverviewPage({ params, searchParams }: { params: P
   const { supabase, user } = await requireUser()
   const [business, outlets, me, subscriptions, canView, chosen] = await Promise.all([
     supabase.from('businesses').select('name').eq('id', id).maybeSingle(),
-    supabase.from('outlets').select('id, code, name, active, timezone').eq('business_id', id).order('active', { ascending: false }).order('code'),
+    supabase
+      .from('outlets')
+      .select('id, code, name, active, timezone, day_cutoff_minutes')
+      .eq('business_id', id)
+      .order('active', { ascending: false })
+      .order('code'),
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
     supabase.from('subscriptions').select('product, active_until').eq('business_id', id),
     supabase.rpc('can_i', {
@@ -109,6 +116,27 @@ export default async function OverviewPage({ params, searchParams }: { params: P
         })
       : null
   if (dash?.error) throw new Error('Ringkasan tidak bisa dimuat')
+
+  // Hari bisnis yang masih terbuka padahal tanggalnya sudah lewat: penjualan sejak itu masuk ke tanggal lama.
+  const scope = outlet ? [outlet] : list
+  const openDays =
+    canView.data === true && scope.length
+      ? await supabase
+          .from('business_days')
+          .select('id, outlet_id, business_date')
+          .is('closed_at', null)
+          .in(
+            'outlet_id',
+            scope.map(o => o.id),
+          )
+      : null
+  const now = new Date()
+  const staleDays = (openDays?.data ?? []).flatMap(d => {
+    const o = list.find(x => x.id === d.outlet_id)
+    return o && (d.business_date as string) < businessDateAt(now, o.timezone, o.day_cutoff_minutes)
+      ? [{ id: d.id as string, date: d.business_date as string, outlet: o }]
+      : []
+  })
   const data = dash?.data as DashboardData | undefined
 
   const single = range.from === range.to
@@ -156,6 +184,27 @@ export default async function OverviewPage({ params, searchParams }: { params: P
       </div>
 
       <ModuleTiles />
+
+      {staleDays.length > 0 && (
+        <div role="status" className="space-y-2 rounded-lg border border-amber/40 bg-amber/10 px-3 py-3">
+          {staleDays.map(d => (
+            <p key={d.id} className="small">
+              <span className="font-semibold">
+                {scope.length > 1 ? `${d.outlet.code}: ` : ''}Hari bisnis {formatBusinessDate(d.date)} belum di-Settlement.
+              </span>{' '}
+              Penjualan sejak itu tercatat di tanggal tersebut, jadi tidak muncul di Hari Ini.
+              {isManager && (
+                <>
+                  {' '}
+                  <Link href={`${base}/settlement?outlet=${d.outlet.id}&hari=${d.id}`} className="font-semibold text-brand underline">
+                    Buka Settlement
+                  </Link>
+                </>
+              )}
+            </p>
+          ))}
+        </div>
+      )}
 
       {data && (
         <section className="space-y-4" aria-labelledby="ringkasan-penjualan">

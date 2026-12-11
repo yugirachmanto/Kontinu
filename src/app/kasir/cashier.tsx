@@ -635,11 +635,22 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         </main>
       )
     }
+    // Hari bisnis yang terbuka bertanggal lebih lama dari hari ini: belum di-Settlement.
+    const staleDay = info.openDayDate && info.openDayDate < businessDateAt(new Date(), info.timezone, info.cutoff) ? info.openDayDate : null
     return (
       <main className="page space-y-4">
         {header}
         <form onSubmit={openShift} className="card space-y-4">
           <h2 className="heading">Buka Shift</h2>
+          {staleDay && (
+            <div role="alert" className="space-y-1 rounded-md border border-amber/40 bg-amber/10 px-3 py-2">
+              <p className="font-semibold">Hari bisnis {formatBusinessDate(staleDay)} belum di-Settlement</p>
+              <p className="small">
+                Shift dan penjualan berikutnya akan masuk ke tanggal itu, bukan hari ini. Minta pemilik atau manager menjalankan Settlement di
+                back office dulu agar penjualan tercatat di hari ini.
+              </p>
+            </div>
+          )}
           {!online && (
             <p className="small rounded-md border border-line bg-surface-200 px-3 py-2 text-ink-muted">
               {info.isPrimary
