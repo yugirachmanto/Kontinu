@@ -3,6 +3,7 @@
 import {
   Armchair,
   Bike,
+  BookOpen,
   Calculator,
   PanelLeftClose,
   PanelLeftOpen,
@@ -19,6 +20,7 @@ import {
   Clock,
   FileChartColumn,
   KeyRound,
+  Landmark,
   Receipt,
   Users,
   Menu,
@@ -50,6 +52,8 @@ const icons = {
   business: Building2,
   seating: Armchair,
   report: FileChartColumn,
+  coa: BookOpen,
+  finance: Landmark,
 } satisfies Record<string, LucideIcon>
 export type IconName = keyof typeof icons
 

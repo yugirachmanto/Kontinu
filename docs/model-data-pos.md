@@ -154,6 +154,17 @@ Disiapkan supaya jurnal penjualan harian per outlet bisa dibuat tanpa mengubah a
 - **Service charge.** `businesses.service_charge_treatment` (payable = titipan karyawan, revenue = pendapatan usaha), diubah lewat `set_service_charge_treatment`, disalin ke `orders.service_treatment`.
 - **Peringatan HPP.** `menu_cost_gaps(usaha)` untuk Daftar Menu, `day_cost_gaps(hari)` untuk Settlement. Hanya peringatan, tidak menghalangi Settlement.
 
+## 5b. Profil keuangan dan Bagan Akun (Core)
+
+Milik Core, bukan produk POS atau Accounting, supaya setiap produk berjalan sendiri dan Accounting tinggal dinyalakan tanpa setup. Disiapkan sejak usaha dibuat; usaha lama diisi saat migrasi.
+
+- **Profil keuangan.** `businesses.legal_form` (perorangan, cv, pt; bawaan perorangan), `businesses.pkp`, `businesses.finance_profile_at` (kosong = masih bawaan). Diubah hanya lewat `set_business_profile(usaha, profil)`: super admin di halaman Usaha Baru, pemilik di Pengaturan, Profil Keuangan. Profil berisi bentuk usaha, PKP, daftar rekening bank dan e-wallet (nama saja, tanpa nomor rekening), dan kanal online yang dipakai. Semua kunci boleh tidak ada.
+- **Bagan Akun.** `coa_accounts`, satu bagan per usaha; outlet tidak punya akun sendiri. Disalin dari template 257 akun (`app.coa_template`, kode G.S.CC.NNN, kelompok berakhiran .000). Pemilik boleh mengganti nama, menambah akun di kelompok rinci (kode berikutnya otomatis, jenis dari kelompok), dan menonaktifkan; akun tidak bisa dihapus. Manager hanya melihat.
+- **Peran akun.** `coa_roles(usaha, peran, akun)`: jurnal otomatis mencari akun lewat peran (misalnya `cash_drawer`, `sales_food`, `pb1_payable`), bukan lewat kode. Peran bisa dipindah ke akun aktif berjenis sama. Akun yang berperan tidak bisa dinonaktifkan sebelum perannya dipindah. Untuk database: `app.coa_account(usaha, peran)`; peran semu `service_charge` mengikuti `service_charge_treatment`.
+- **Metode bayar.** `payment_method_accounts` memetakan satu metode ke akun aset. Tanpa baris: Tunai ke kas laci, Transfer Bank ke rekening bank utama, QRIS dan kartu ke piutang QRIS dan EDC, Lewat Kanal ke piutang kanal online, Lainnya ke piutang lainnya (`app.payment_method_account`).
+- **Rekening dan kanal.** Tiap rekening dari profil menjadi akun di 1.1.02 (bank) atau 1.1.03 (e-wallet); bank pertama memegang peran `bank_default`. Tiap kanal online punya akun piutang sendiri di 1.2.01, aktif bila dicentang di profil atau aktif di outlet (`app.sales_channel_account`).
+- **Mengikuti profil.** Nama akun modal mengikuti bentuk usaha selama belum diganti pemilik; Modal Dasar hanya aktif untuk PT. PPN masukan aktif bila PKP; PPN keluaran aktif bila PKP atau ada outlet yang memungut PPN.
+
 ## 6. Belum dibuat di versi pertama
 
 Stok dan resep, pelanggan, promo, komisi platform. `menu_items` punya identitas tetap sehingga resep bisa ditempelkan belakangan.

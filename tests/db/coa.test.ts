@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { roleGroups } from '../../src/lib/coa'
 import { createDatabase, id } from './harness'
 
 let db: Awaited<ReturnType<typeof createDatabase>>['db']
@@ -90,6 +91,11 @@ describe('CoA bawaan', () => {
     expect((await account('3.1.01.001')).active).toBe(false)
     expect((await account('1.4.02.001')).active).toBe(false)
     expect((await account('2.1.02.002')).active).toBe(false)
+  })
+
+  it('setiap peran template tampil di halaman Peran Akun', async () => {
+    const roles = (await sys(`select system_role from app.coa_template where system_role is not null`)).map(r => r.system_role)
+    expect(roles.filter(r => !roleGroups.some(g => g.roles.includes(r as string)))).toEqual([])
   })
 
   it('seed_coa tidak menyalin dua kali', async () => {
