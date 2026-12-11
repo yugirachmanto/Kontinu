@@ -22,6 +22,7 @@ import { browserClient } from '@/lib/supabase/browser'
 import { newId } from '@/lib/id'
 import { localRecapNumbers, shiftRecapText } from '@/lib/shift-recap'
 import { RecapActions } from '@/components/shift-recap'
+import { useSplashReady } from '@/components/splash-gate'
 import { ShiftHistory } from './history'
 import { refreshApprovers } from './approval'
 import { OutboxSheet, StatusChip } from './outbox-view'
@@ -419,6 +420,10 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
   }
 
   const online = outbox.reachable && state.kind === 'ready' && state.online
+  // Splash POS: sesi, perangkat, dan antrean sudah termuat. Bila layar jual yang tampil, layar jual
+  // sendiri yang menandai siap setelah menunya termuat.
+  const toSale = !!device && state.kind === 'ready' && !outbox.storageFailed && !closed && !closing && !!shift
+  useSplashReady(device !== undefined && state.kind !== 'loading' && outbox.entries !== null && !toSale)
   // Hitung kas hanya bila laci dipakai: Tunai aktif, atau shift ini tetap punya uang tunai
   // (modal awal atau penjualan tunai sebelum Tunai dinonaktifkan, termasuk dari antrean offline).
   const cashOn = state.kind !== 'ready' || state.info.cashEnabled !== false

@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { AppShell, type MobileNav, type NavGroup } from '@/components/app-shell'
+import { AppSplash } from '@/components/app-splash'
 import { OutletSwitch } from '@/components/outlet-switch'
 import { validChoice } from '@/lib/outlet-choice'
 import { approvalPermissions } from '@/lib/pin'
@@ -188,24 +189,26 @@ export default async function BusinessLayout({ children, params }: { children: R
   }[]
 
   return (
-    <AppShell
-      businessName={business.data.name}
-      email={user.email ?? ''}
-      groups={groups}
-      signOut={signOut}
-      mobileNav={mobileNav}
-      headerEnd={
-        <OutletSwitch
-          businessId={id}
-          outlets={outletList}
-          current={validChoice(
-            chosen ?? undefined,
-            outletList.map(o => o.id),
-          )}
-        />
-      }
-    >
-      {children}
-    </AppShell>
+    <AppSplash>
+      <AppShell
+        businessName={business.data.name}
+        email={user.email ?? ''}
+        groups={groups}
+        signOut={signOut}
+        mobileNav={mobileNav}
+        headerEnd={
+          <OutletSwitch
+            businessId={id}
+            outlets={outletList}
+            current={validChoice(
+              chosen ?? undefined,
+              outletList.map(o => o.id),
+            )}
+          />
+        }
+      >
+        {children}
+      </AppShell>
+    </AppSplash>
   )
 }

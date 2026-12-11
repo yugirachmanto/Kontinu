@@ -1,0 +1,232 @@
+/* Kontinu POS · splash screen (logo arah B, cincin 16 modul)
+   Urutan: modul cincin ditulis satu per satu (0,1–1,2 dtk), node hijau
+   melanjutkan putaran ke slotnya (0,84 dtk), lambang bergeser dan wordmark
+   terbuka (1,18 dtk),
+   label dan pola Langkah naik (1,4–1,9 dtk), indikator muat (2,05 dtk). */
+
+.ks {
+  --ks-bg: #F7F6F0;        /* paper */
+  --ks-ink: #101A14;       /* charcoal */
+  --ks-muted: #4B584E;     /* graphite */
+  --ks-node: #2A7A2B;      /* green */
+  --ks-flash: #2A7A2B;
+  --ks-step: #2A7A2B;
+  --ks-step-top: #1F5F22;  /* green-deep */
+  --ks-pattern: .34;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  container-type: size;
+  background: var(--ks-bg);
+  color: var(--ks-ink);
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  transition: opacity .34s ease, visibility 0s linear .34s;
+}
+.ks[data-theme="dark"] {
+  --ks-bg: #0E2A1B;        /* forest */
+  --ks-ink: #F7F6F0;       /* paper */
+  --ks-muted: #A5B3A6;
+  --ks-node: #9BE564;      /* lime */
+  --ks-flash: #9BE564;
+  --ks-step-top: #9BE564;
+  --ks-pattern: .5;
+}
+@media (prefers-color-scheme: dark) {
+  .ks[data-theme="auto"] {
+    --ks-bg: #0E2A1B;
+    --ks-ink: #F7F6F0;
+    --ks-muted: #A5B3A6;
+    --ks-node: #9BE564;
+    --ks-flash: #9BE564;
+    --ks-step-top: #9BE564;
+    --ks-pattern: .5;
+  }
+}
+
+.ks-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.ks-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(18px, 3.4cqmin, 30px);
+  margin-bottom: 6cqh;
+  transition: transform .34s ease;
+}
+
+/* Lockup: proporsi sama dengan kontinu-logo-short.svg (lebar 397) */
+.ks-lockup {
+  display: flex;
+  align-items: flex-start;
+  width: clamp(220px, 64cqw, 420px);
+  /* Awalnya lambang di tengah layar dan lebih besar; bergeser saat wordmark terbuka */
+  transform-origin: 8.56% 46%;
+  transform: translateX(41.44%) scale(1.5);
+  animation: ks-slide .62s cubic-bezier(.65, 0, .35, 1) 1.18s forwards;
+}
+.ks-mark {
+  flex: none;
+  width: 17.13%;
+  aspect-ratio: 1;
+  overflow: visible;
+  shape-rendering: crispEdges;
+}
+.ks-word {
+  flex: none;
+  width: 75.31%;
+  margin-left: 6.7%;
+  clip-path: inset(0 100% 0 0);
+  animation: ks-wipe .62s cubic-bezier(.65, 0, .35, 1) 1.18s forwards;
+}
+.ks-word svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 299 / 74;
+  fill: var(--ks-ink);
+  transform: translateX(-14%);
+  animation: ks-slide .62s cubic-bezier(.22, 1, .36, 1) 1.18s forwards;
+}
+
+/* Modul cincin: muncul sebagai kursor hijau, lalu mengendap jadi tinta */
+.ks-m {
+  fill: var(--ks-ink);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ks-draw .42s cubic-bezier(.2, .7, .2, 1) calc(.12s + var(--i) * 48ms) forwards;
+}
+/* Node: keluar dari modul terakhir dan naik ke slotnya, menutup putaran */
+.ks-node {
+  fill: var(--ks-node);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ks-node .4s cubic-bezier(.34, 1.56, .64, 1) .84s forwards;
+}
+.ks-ripple {
+  fill: none;
+  stroke: var(--ks-node);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ks-ripple .7s ease-out 1.16s forwards;
+}
+
+.ks-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  opacity: 0;
+  animation: ks-rise .45s cubic-bezier(.22, 1, .36, 1) 1.62s forwards;
+}
+.ks-tag {
+  padding: 5px 7px 4px;
+  border: 1.5px solid currentColor;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: .08em;
+}
+.ks-tagline {
+  color: var(--ks-muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+/* Indikator muat: tiga piksel yang menghitung, tampil bila aplikasi belum siap */
+.ks-load {
+  display: flex;
+  gap: 5px;
+  height: 6px;
+  opacity: 0;
+  animation: ks-in .3s ease 2.05s forwards;
+}
+.ks-load i {
+  width: 6px;
+  height: 6px;
+  background: var(--ks-ink);
+  opacity: .18;
+  animation: ks-tick 1.05s steps(1, end) calc(2.05s + var(--d)) infinite;
+}
+
+.ks-foot {
+  position: absolute;
+  left: max(20px, 4cqw);
+  bottom: max(18px, 3.5cqh);
+  color: var(--ks-muted);
+  font: 500 12px/1 "JetBrains Mono", ui-monospace, Menlo, monospace;
+  opacity: 0;
+  animation: ks-in .4s ease 1.7s forwards;
+}
+
+/* Pola Langkah di sudut kanan bawah: tumbuh per kolom, berundak */
+.ks-steps {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: min(34cqw, 30cqh, 260px);
+  aspect-ratio: 1;
+  opacity: var(--ks-pattern);
+  shape-rendering: crispEdges;
+}
+.ks-steps rect { fill: var(--ks-step); }
+.ks-steps .top { fill: var(--ks-step-top); }
+.ks-steps g {
+  transform-box: fill-box;
+  transform: translateY(105%);
+  animation: ks-grow .56s steps(4, end) calc(1.4s + var(--c) * 80ms) forwards;
+}
+
+/* Keluar: dipicu saat aplikasi siap */
+.ks[data-state="leaving"] { opacity: 0; visibility: hidden; }
+.ks[data-state="leaving"] .ks-center { transform: scale(.985); }
+
+@keyframes ks-draw {
+  0%   { opacity: 0; transform: scale(.2);  fill: var(--ks-flash); }
+  35%  { opacity: 1; transform: scale(1.12); fill: var(--ks-flash); }
+  100% { opacity: 1; transform: scale(1);   fill: var(--ks-ink); }
+}
+@keyframes ks-node {
+  0%   { opacity: 1; transform: translateY(117%) scale(.9); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes ks-ripple {
+  0%   { opacity: .9; transform: scale(1); }
+  100% { opacity: 0;  transform: scale(3); }
+}
+@keyframes ks-wipe  { to { clip-path: inset(0 0 0 0); } }
+@keyframes ks-slide { to { transform: none; } }
+@keyframes ks-rise  { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes ks-in    { to { opacity: 1; } }
+@keyframes ks-grow  { to { transform: none; } }
+@keyframes ks-tick  { 0% { opacity: 1; } 33%, 100% { opacity: .18; } }
+@keyframes ks-breathe { 0%, 100% { opacity: .2; } 50% { opacity: .85; } }
+
+/* Gerakan dikurangi: tampil langsung dalam keadaan akhir, hanya memudar.
+   Berlaku otomatis dari setelan perangkat, atau dipaksa dengan data-motion="reduce". */
+@media (prefers-reduced-motion: reduce) {
+  .ks *, .ks { animation: none !important; transition: opacity .3s ease !important; }
+  .ks .ks-m, .ks .ks-node, .ks .ks-meta, .ks .ks-load, .ks .ks-foot { opacity: 1; }
+  .ks .ks-word { clip-path: none; }
+  .ks .ks-word svg, .ks .ks-steps g, .ks .ks-center, .ks .ks-lockup { transform: none; }
+  .ks .ks-load i { animation: ks-breathe 1.6s ease-in-out calc(var(--d) * 1.5) infinite !important; }
+}
+.ks[data-motion="reduce"] *, .ks[data-motion="reduce"] { animation: none !important; transition: opacity .3s ease !important; }
+.ks[data-motion="reduce"] .ks-m, .ks[data-motion="reduce"] .ks-node, .ks[data-motion="reduce"] .ks-meta,
+.ks[data-motion="reduce"] .ks-load, .ks[data-motion="reduce"] .ks-foot { opacity: 1; }
+.ks[data-motion="reduce"] .ks-word { clip-path: none; }
+.ks[data-motion="reduce"] .ks-word svg, .ks[data-motion="reduce"] .ks-steps g,
+.ks[data-motion="reduce"] .ks-center, .ks[data-motion="reduce"] .ks-lockup { transform: none; }
+.ks[data-motion="reduce"] .ks-load i { animation: ks-breathe 1.6s ease-in-out calc(var(--d) * 1.5) infinite !important; }
