@@ -24,7 +24,7 @@ export default async function CoaMethodsPage({ params }: { params: Promise<{ id:
   const label = (a?: Account) => (a ? `${a.code} ${a.name}` : 'Belum ada akun')
 
   const grid = (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {sortMethods(methods.data as { id: string; name: string; kind: PaymentKind }[]).map(method => {
               const fallback = roleAccount.get(defaultMethodRole[method.kind] ?? 'ar_other')
               const mine = own.get(method.id) ?? ''

@@ -167,6 +167,33 @@ describe('Profil keuangan', () => {
     await as(users.owner, `update charge_settings set tax_type = 'pb1' where outlet_id = '${outlet}'`)
   })
 
+  it('kanal baru dari profil: dibuat, mendapat akun piutang aktif; nama yang sudah ada dipakai ulang', async () => {
+    const before = (await sys(`select count(*)::int as n from sales_channels where business_id = '${business}'`))[0]!.n as number
+    await profile(users.owner, { new_channels: ['Grab Mart', 'maxim', '  '] })
+    const channels = await sys(`select c.name, c.logo, a.active, a.code like '1.2.01.%' as receivable
+      from sales_channels c join coa_accounts a on a.sales_channel_id = c.id
+      where c.business_id = '${business}' and lower(c.name) in ('grab mart', 'maxim') order by c.name`)
+    expect(channels).toEqual([
+      { name: 'Grab Mart', logo: null, active: true, receivable: true },
+      { name: 'Maxim', logo: null, active: true, receivable: true },
+    ])
+    expect((await sys(`select count(*)::int as n from sales_channels where business_id = '${business}'`))[0]!.n).toBe(before + 1)
+
+    // Daftar channels sesudahnya menyalakan dan mematikan; kanal baru di panggilan yang sama tetap menyala.
+    const mart = (await sys(`select id from sales_channels where business_id = '${business}' and name = 'Grab Mart'`))[0]!.id
+    await profile(users.owner, { channels: [], new_channels: ['Lalamove Food'] })
+    const state = await sys(`select c.name, a.active from sales_channels c join coa_accounts a on a.sales_channel_id = c.id
+      where c.business_id = '${business}' and c.name in ('Grab Mart', 'Lalamove Food') order by c.name`)
+    expect(state).toEqual([
+      { name: 'Grab Mart', active: false },
+      { name: 'Lalamove Food', active: true },
+    ])
+    await profile(users.owner, { channels: [mart] })
+    expect((await sys(`select active from coa_accounts where sales_channel_id = '${mart}'`))[0]!.active).toBe(true)
+
+    await expect(profile(users.owner, { new_channels: ['x'.repeat(41)] })).rejects.toThrow(/terlalu panjang/)
+  })
+
   it('hanya pemilik usaha itu atau super admin', async () => {
     for (const user of [users.manager, users.cashier, users.stranger]) {
       await expect(profile(user, { pkp: true })).rejects.toThrow(/pemilik usaha/)

@@ -2,6 +2,7 @@ import { ActionForm } from '@/components/action-form'
 import { PageTitle } from '@/components/page-title'
 import { FinanceProfileFields } from '@/components/finance-profile-fields'
 import { Select } from '@/components/select'
+import { defaultChannels } from '@/lib/channels'
 import { timezoneName, timezones } from '@/lib/outlet'
 import { createBusiness } from './actions'
 
@@ -14,10 +15,10 @@ export default function AdminPage() {
         </PageTitle>
       </div>
 
-      <section className="card max-w-3xl">
+      <section className="card">
         <ActionForm action={createBusiness} submit="Buat Usaha dan Undang Pemilik">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block sm:col-span-2">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <label className="block sm:col-span-2 xl:col-span-1">
               Nama Usaha
               <input className="field" name="business_name" autoFocus required />
             </label>
@@ -59,11 +60,7 @@ export default function AdminPage() {
               legalForm="perorangan"
               pkp={false}
               cash={[]}
-              channels={[
-                { value: 'gofood', name: 'GoFood', logo: 'gofood', checked: false },
-                { value: 'grabfood', name: 'GrabFood', logo: 'grabfood', checked: false },
-                { value: 'shopeefood', name: 'ShopeeFood', logo: 'shopeefood', checked: false },
-              ]}
+              channels={defaultChannels.map(c => ({ value: c.logo, name: c.name, logo: c.logo, checked: false }))}
             />
           </div>
         </ActionForm>
