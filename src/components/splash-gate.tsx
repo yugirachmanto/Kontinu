@@ -12,12 +12,23 @@ const SplashReady = createContext<(() => void) | null>(null)
 const maxWaitMs = 10_000
 
 /**
- * Splash POS: tampil sekali saat aplikasi kasir dibuka atau dimuat ulang, menunggu sampai
- * pemuatan awal kasir selesai (lihat useSplashReady), lalu memudar. Tidak tampil saat kasir
- * dibuka dari back office lewat navigasi di dalam aplikasi.
+ * Splash Kontinu: tampil sekali saat POS atau back office dibuka atau dimuat ulang, lalu memudar
+ * (di POS setelah pemuatan awal kasir selesai, lihat useSplashReady). Tidak tampil saat sampai
+ * ke halaman lewat navigasi di dalam aplikasi, mis. dari back office ke POS.
  */
-export function SplashGate({ children, version, className }: { children: ReactNode; version?: string; className?: string }) {
-  const [ready, setReady] = useState(false)
+export function SplashGate({
+  children,
+  version,
+  className,
+  waitForReady = false,
+}: {
+  children: ReactNode
+  version?: string
+  className?: string
+  /** Tunggu useSplashReady dari halaman; tanpa ini splash menutup setelah intro. */
+  waitForReady?: boolean
+}) {
+  const [ready, setReady] = useState(!waitForReady)
   const [splash, setSplash] = useState(true)
   const markReady = useCallback(() => setReady(true), [])
   const decided = useRef(false)
