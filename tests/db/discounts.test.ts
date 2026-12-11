@@ -155,6 +155,11 @@ describe('diskon', () => {
       { name: 'Kopi', discount: 3000, unit_cost: null },
       { name: 'Es Teh', discount: 0, unit_cost: 4000 },
     ])
+    // Diskon pesanan dibagi ke baris sebanding nilai setelah diskon baris (27.000 : 10.000), sisa pembulatan ke pecahan terbesar.
+    expect(await rows(users.cashier, `select name, order_discount_share from order_items where order_id = '${result.order_id}' order by line_no`)).toEqual([
+      { name: 'Kopi', order_discount_share: 1459 },
+      { name: 'Es Teh', order_discount_share: 541 },
+    ])
     const adjustments = await rows(users.cashier, `select kind, mode, value, amount, reason, given_by, approval, approved_by, approved_by_name,
       order_item_id is null as whole from sale_adjustments where order_id = '${result.order_id}' order by amount desc`)
     expect(adjustments).toEqual([
@@ -270,5 +275,61 @@ describe('penjualan susulan', () => {
       charges: { tax_bps: 1000, tax_included: false, service_bps: 0, service_included: false, service_taxable: true, cash_rounding_step: 100, discount_free_bps: 2000 },
     })
     expect(result).toMatchObject({ approval_issue: false, price_mismatch: true })
+  })
+})
+
+describe('data untuk akuntansi', () => {
+  let day: string
+
+  it('pajak PB1 bawaan tercatat di kolom PB1; kelompok pendapatan dan perlakuan service disalin ke pesanan', async () => {
+    const result = await record(users.cashier, { items: [{ menu_item_id: teh, qty: 1 }], payments: pay(11000), expected_total: 11000 })
+    expect(await one(users.cashier, `select tax_type, service_treatment from orders where id = '${result.order_id}'`)).toEqual({
+      tax_type: 'pb1',
+      service_treatment: 'payable',
+    })
+    const bill = await one(users.cashier, `select tax, tax_pb1, tax_ppn, business_day_id from bills where order_id = '${result.order_id}'`)
+    expect(bill).toMatchObject({ tax: 1000, tax_pb1: 1000, tax_ppn: 0 })
+    day = bill.business_day_id as string
+    // Kategori dibuat tanpa memilih kelompok: bawaannya Makanan.
+    expect(await one(users.cashier, `select revenue_group from order_items where order_id = '${result.order_id}'`)).toEqual({ revenue_group: 'food' })
+  })
+
+  it('outlet PPN dan kategori Minuman: pajak di kolom PPN, kelompok baris Minuman; penjualan lama tidak berubah', async () => {
+    await as(users.owner, `update charge_settings set tax_type = 'ppn' where outlet_id = '${outlet}'`)
+    await as(users.owner, `update menu_categories set revenue_group = 'beverage' where business_id = '${business}'`)
+    const result = await record(users.cashier, { items: [{ menu_item_id: teh, qty: 1 }], payments: pay(11000), expected_total: 11000 })
+    expect(await one(users.cashier, `select tax_type from orders where id = '${result.order_id}'`)).toEqual({ tax_type: 'ppn' })
+    expect(await one(users.cashier, `select tax_pb1, tax_ppn from bills where order_id = '${result.order_id}'`)).toEqual({ tax_pb1: 0, tax_ppn: 1000 })
+    expect(await one(users.cashier, `select revenue_group from order_items where order_id = '${result.order_id}'`)).toEqual({ revenue_group: 'beverage' })
+    expect((await one(users.cashier, `select count(*)::int as n from order_items where revenue_group = 'food'`)).n).toBeGreaterThan(0)
+    await as(users.owner, `update charge_settings set tax_type = 'pb1' where outlet_id = '${outlet}'`)
+  })
+
+  it('kelompok dan jenis pajak hanya menerima nilai yang dikenal; kasir tidak bisa mengubah', async () => {
+    await expect(as(users.owner, `update menu_categories set revenue_group = 'drinks' where business_id = '${business}'`)).rejects.toThrow(/check constraint/)
+    await expect(as(users.owner, `update charge_settings set tax_type = 'vat' where outlet_id = '${outlet}'`)).rejects.toThrow(/check constraint/)
+    expect(await rows(users.cashier, `update menu_categories set revenue_group = 'other' where business_id = '${business}' returning id`)).toEqual([])
+  })
+
+  it('perlakuan service per usaha: pemilik bisa mengubah, kasir ditolak, pesanan baru ikut', async () => {
+    await expect(as(users.cashier, `select set_service_charge_treatment('${business}', 'revenue')`)).rejects.toThrow(/izin/)
+    await expect(as(users.owner, `select set_service_charge_treatment('${business}', 'tip')`)).rejects.toThrow(/Pilih perlakuan/)
+    await as(users.owner, `select set_service_charge_treatment('${business}', 'revenue')`)
+    expect(await one(users.owner, `select service_charge_treatment from businesses where id = '${business}'`)).toEqual({ service_charge_treatment: 'revenue' })
+    const result = await record(users.cashier, { items: [{ menu_item_id: teh, qty: 1 }], payments: pay(11000), expected_total: 11000 })
+    expect(await one(users.cashier, `select service_treatment from orders where id = '${result.order_id}'`)).toEqual({ service_treatment: 'revenue' })
+    await as(users.owner, `select set_service_charge_treatment('${business}', 'payable')`)
+  })
+
+  it('peringatan HPP: menu aktif tanpa HPP dan menu terjual tanpa HPP di satu hari', async () => {
+    expect(await one(users.manager, `select menu_cost_gaps('${business}') as r`)).toEqual({
+      r: [{ menu_item_id: kopi, name: 'Kopi', category_name: 'Minuman' }],
+    })
+    await expect(as(users.cashier, `select menu_cost_gaps('${business}')`)).rejects.toThrow(/izin/)
+    const gaps = (await one(users.owner, `select day_cost_gaps('${day}') as r`)).r as { lines: number; lines_without_cost: number; items: { name: string }[] }
+    expect(gaps.lines_without_cost).toBeGreaterThan(0)
+    expect(gaps.lines).toBeGreaterThan(gaps.lines_without_cost)
+    expect(gaps.items.map(i => i.name)).toEqual(['Kopi'])
+    await expect(as(users.cashier, `select day_cost_gaps('${day}')`)).rejects.toThrow(/izin/)
   })
 })

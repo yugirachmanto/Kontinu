@@ -3,7 +3,18 @@
 import { useState, type ReactNode } from 'react'
 import { calculateTotals } from '@/domain/bill'
 import { roundToStep } from '@/domain/money'
-import { cashRoundingName, cashRoundingSteps, formatRate, parseRate, toChargeSettings, type ChargeRow } from '@/lib/charges'
+import {
+  cashRoundingName,
+  cashRoundingSteps,
+  formatRate,
+  parseRate,
+  serviceTreatmentName,
+  taxTypeName,
+  toChargeSettings,
+  type ChargeRow,
+  type ServiceTreatment,
+  type TaxType,
+} from '@/lib/charges'
 import { formatAmount, formatRupiah } from '@/lib/menu'
 
 /** Contoh pesanan di pratinjau; cukup satu angka yang mudah dibayangkan. */
@@ -72,8 +83,20 @@ function Row({ label, value, strong, muted }: { label: string; value: string; st
 }
 
 /** Isian pajak, service, dan pembulatan tunai, dengan contoh hitungan yang ikut berubah. */
-export function ChargeFields({ initial, openingCash, discountFreeBps }: { initial: ChargeRow; openingCash: number; discountFreeBps: number }) {
+export function ChargeFields({
+  initial,
+  openingCash,
+  discountFreeBps,
+  serviceTreatment,
+}: {
+  initial: ChargeRow
+  openingCash: number
+  discountFreeBps: number
+  /** Berlaku untuk seluruh usaha, bukan hanya outlet ini. */
+  serviceTreatment: ServiceTreatment
+}) {
   const [taxOn, setTaxOn] = useState(initial.tax_enabled)
+  const [taxType, setTaxType] = useState<TaxType>(initial.tax_type ?? 'pb1')
   const [taxRate, setTaxRate] = useState(initial.tax_bps ? formatRate(initial.tax_bps) : '')
   const [taxIncluded, setTaxIncluded] = useState(initial.tax_included)
   const [serviceOn, setServiceOn] = useState(initial.service_enabled)
@@ -106,9 +129,33 @@ export function ChargeFields({ initial, openingCash, discountFreeBps }: { initia
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
       <div className="space-y-6">
-        <Section title="Pajak (PB1)">
+        <Section title={`Pajak (${taxTypeName[taxType]})`}>
           <Toggle name="tax_enabled" label="Kenakan Pajak" checked={taxOn} onChange={setTaxOn} />
           <div hidden={!taxOn}>
+            <fieldset className="py-2">
+              <legend className="mb-2">Jenis Pajak</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(Object.keys(taxTypeName) as TaxType[]).map(value => (
+                  <label
+                    key={value}
+                    className={`flex h-12 cursor-pointer items-center gap-3 rounded-md border px-3 ${
+                      taxType === value ? 'border-brand bg-surface-100' : 'border-line hover:bg-surface-100'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="tax_type"
+                      value={value}
+                      checked={taxType === value}
+                      onChange={() => setTaxType(value)}
+                      className="check"
+                    />
+                    {value === 'pb1' ? 'PB1 (Pajak Restoran)' : 'PPN'}
+                  </label>
+                ))}
+              </div>
+              <span className="hint">Dicatat terpisah di setiap tagihan, supaya jurnal pajaknya masuk ke akun yang benar.</span>
+            </fieldset>
             <RateField name="tax_rate" label="Tarif Pajak" value={taxRate} onChange={setTaxRate} />
             <Toggle
               name="tax_included"
@@ -138,6 +185,23 @@ export function ChargeFields({ initial, openingCash, discountFreeBps }: { initia
               onChange={setServiceTaxable}
             />
           </div>
+          <fieldset className="py-3">
+            <legend className="mb-2">Service Dicatat Sebagai</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(Object.keys(serviceTreatmentName) as ServiceTreatment[]).map(value => (
+                <label
+                  key={value}
+                  className="flex h-12 cursor-pointer items-center gap-3 rounded-md border border-line px-3 hover:bg-surface-100 has-[:checked]:border-brand has-[:checked]:bg-surface-100"
+                >
+                  <input type="radio" name="service_treatment" value={value} defaultChecked={serviceTreatment === value} className="check" />
+                  {serviceTreatmentName[value]}
+                </label>
+              ))}
+            </div>
+            <span className="hint">
+              Titipan: service dibagikan ke karyawan, jadi dicatat sebagai utang. Pendapatan: service milik usaha. Berlaku untuk semua outlet.
+            </span>
+          </fieldset>
           <p className="small py-3 text-ink-muted">Jenis pesanan yang tidak kena service, misalnya bawa pulang, diatur di Jenis Pesanan.</p>
         </Section>
 
@@ -220,7 +284,7 @@ export function ChargeFields({ initial, openingCash, discountFreeBps }: { initia
               <Row label={`Sebelum ${included.join(' & ')}`} value={formatRupiah(totals.net)} muted />
             )}
             {serviceOn && <Row label={`Service ${serviceRate}%`} value={formatRupiah(totals.service)} />}
-            {taxOn && <Row label={`Pajak ${taxRate}%`} value={formatRupiah(totals.tax)} />}
+            {taxOn && <Row label={`${taxTypeName[taxType]} ${taxRate}%`} value={formatRupiah(totals.tax)} />}
             <div className="my-2 border-t border-line" />
             <Row label="Total di Struk" value={formatRupiah(totals.total)} strong />
             <Row label="Dibayar Tunai" value={formatRupiah(cash)} />

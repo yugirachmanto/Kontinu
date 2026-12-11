@@ -1,6 +1,6 @@
 import { ActionForm } from '@/components/action-form'
 import { ChargeFields } from '@/components/charge-fields'
-import { cashRoundingName, formatRate, isCashRoundingStep, type ChargeRow } from '@/lib/charges'
+import { cashRoundingName, formatRate, isCashRoundingStep, serviceTreatmentName, taxTypeName, type ChargeRow, type ServiceTreatment } from '@/lib/charges'
 import { formatRupiah } from '@/lib/menu'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
@@ -12,27 +12,30 @@ export default async function ChargesPage({ params }: { params: Promise<{ id: st
   const { id, outletId } = await params
   const { supabase } = await requireUser()
   await requireAnyPermission(supabase, id, ['manage_charges'], `/usaha/${id}/outlet/${outletId}`)
-  const [settings, canEdit] = await Promise.all([
+  const [settings, canEdit, business] = await Promise.all([
     supabase
       .from('charge_settings')
-      .select('tax_enabled, tax_bps, tax_included, service_enabled, service_bps, service_included, service_taxable, cash_rounding_step, opening_cash, discount_free_bps')
+      .select('tax_enabled, tax_bps, tax_included, tax_type, service_enabled, service_bps, service_included, service_taxable, cash_rounding_step, opening_cash, discount_free_bps')
       .eq('outlet_id', outletId)
       .maybeSingle(),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_charges' }),
+    supabase.from('businesses').select('service_charge_treatment').eq('id', id).maybeSingle(),
   ])
   // Outlet sudah diperiksa di layout tab; setiap outlet selalu punya satu baris pengaturan.
   if (settings.error || !settings.data) throw new Error('Data tidak bisa dimuat')
   const row = settings.data as ChargeRow
+  const serviceTreatment = ((business.data?.service_charge_treatment as ServiceTreatment | undefined) ?? 'payable') as ServiceTreatment
   const { opening_cash: openingCash, discount_free_bps: discountFreeBps } = settings.data as { opening_cash: number; discount_free_bps: number }
 
   if (canEdit.data !== true) {
     const items: [string, string][] = [
-      ['Pajak', row.tax_enabled ? `${formatRate(row.tax_bps)}%${row.tax_included ? ', sudah termasuk harga' : ''}` : 'Tidak Dikenakan'],
+      ['Pajak', row.tax_enabled ? `${taxTypeName[row.tax_type ?? 'pb1']} ${formatRate(row.tax_bps)}%${row.tax_included ? ', sudah termasuk harga' : ''}` : 'Tidak Dikenakan'],
       [
         'Service Charge',
         row.service_enabled ? `${formatRate(row.service_bps)}%${row.service_included ? ', sudah termasuk harga' : ''}` : 'Tidak Dikenakan',
       ],
       ['Service Ikut Dikenai Pajak', yesNo(row.service_taxable)],
+      ['Service Dicatat Sebagai', serviceTreatmentName[serviceTreatment]],
       ['Pembulatan Tunai', isCashRoundingStep(row.cash_rounding_step) ? cashRoundingName[row.cash_rounding_step] : '—'],
       ['Modal Awal Bawaan', formatRupiah(openingCash)],
       ['Batas Diskon Tanpa Persetujuan', `${formatRate(discountFreeBps)}%`],
@@ -60,7 +63,7 @@ export default async function ChargesPage({ params }: { params: Promise<{ id: st
       <ActionForm action={saveCharges} submit="Simpan Pengaturan">
         <input type="hidden" name="business" value={id} />
         <input type="hidden" name="outlet" value={outletId} />
-        <ChargeFields initial={row} openingCash={openingCash} discountFreeBps={discountFreeBps} />
+        <ChargeFields initial={row} openingCash={openingCash} discountFreeBps={discountFreeBps} serviceTreatment={serviceTreatment} />
       </ActionForm>
     </div>
   )

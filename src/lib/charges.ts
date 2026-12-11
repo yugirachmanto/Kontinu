@@ -34,6 +34,19 @@ export function formatRate(bps: number): string {
   return fraction ? `${whole},${fraction}` : String(whole)
 }
 
+/** Jenis pajak outlet: PB1 (pajak daerah restoran) atau PPN. Disalin ke setiap pesanan untuk jurnal. */
+export type TaxType = 'pb1' | 'ppn'
+export const taxTypeName: Record<TaxType, string> = { pb1: 'PB1', ppn: 'PPN' }
+export const isTaxType = (value: unknown): value is TaxType => value === 'pb1' || value === 'ppn'
+
+/** Perlakuan service charge di pembukuan, satu untuk seluruh usaha. */
+export type ServiceTreatment = 'payable' | 'revenue'
+export const serviceTreatmentName: Record<ServiceTreatment, string> = {
+  payable: 'Titipan untuk Karyawan',
+  revenue: 'Pendapatan Usaha',
+}
+export const isServiceTreatment = (value: unknown): value is ServiceTreatment => value === 'payable' || value === 'revenue'
+
 /** Baris charge_settings seperti yang disimpan database. */
 export interface ChargeRow {
   tax_enabled: boolean
@@ -44,6 +57,8 @@ export interface ChargeRow {
   service_included: boolean
   service_taxable: boolean
   cash_rounding_step: number
+  /** Kosong (data lama atau perangkat lama) dianggap PB1. */
+  tax_type?: TaxType
   /** Tunai bisa dipakai di outlet ini. Kosong (data lama) dianggap aktif. */
   cash_enabled?: boolean
 }

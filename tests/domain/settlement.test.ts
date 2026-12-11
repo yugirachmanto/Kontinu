@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canVoidOn, dayState, defaultDay, isLatestSettled, queueStatusText, signed } from '../../src/lib/settlement'
+import { canVoidOn, costGapText, dayState, defaultDay, isLatestSettled, queueStatusText, signed } from '../../src/lib/settlement'
 
 const day = (id: string, closed: boolean, reopened = false) => ({
   id,
@@ -50,5 +50,23 @@ describe('tampilan', () => {
     expect(signed(5000, rp)).toBe('+Rp 5000')
     expect(signed(-2000, rp)).toBe('−Rp 2000')
     expect(signed(0, rp)).toBe('Rp 0')
+  })
+})
+
+describe('peringatan HPP', () => {
+  const item = (name: string) => ({ menu_item_id: name, name, qty: 1, amount: 10000 })
+
+  it('kosong bila semua menu punya HPP', () => {
+    expect(costGapText(null)).toBe('')
+    expect(costGapText({ lines: 3, lines_without_cost: 0, items: [] })).toBe('')
+  })
+
+  it('menyebut nama menu dan sisanya', () => {
+    expect(costGapText({ lines: 4, lines_without_cost: 2, items: [item('Es Teh'), item('Nasi Goreng')] })).toBe(
+      '2 menu terjual tanpa HPP: Es Teh, Nasi Goreng.',
+    )
+    expect(costGapText({ lines: 9, lines_without_cost: 3, items: ['A', 'B', 'C'].map(item) }, 2)).toBe(
+      '3 menu terjual tanpa HPP: A, B, dan 1 lainnya.',
+    )
   })
 })

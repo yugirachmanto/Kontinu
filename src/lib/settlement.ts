@@ -124,3 +124,21 @@ export function isLatestSettled<T extends { id: string; closed_at: string | null
 export function signed(amount: number, format: (n: number) => string): string {
   return amount > 0 ? `+${format(amount)}` : amount < 0 ? `−${format(-amount)}` : format(0)
 }
+
+/** Hasil `day_cost_gaps`: baris terjual di hari itu yang menunya belum punya HPP. */
+export interface DayCostGaps {
+  lines: number
+  lines_without_cost: number
+  items: { menu_item_id: string; name: string; qty: number; amount: number }[]
+}
+
+/**
+ * Kalimat peringatan HPP di Settlement; kosong bila semua baris punya HPP. Hanya peringatan:
+ * Settlement tetap boleh, tapi laba dan jurnal HPP hari itu belum lengkap.
+ */
+export function costGapText(gaps: DayCostGaps | null | undefined, max = 5): string {
+  if (!gaps || gaps.items.length === 0) return ''
+  const names = gaps.items.slice(0, max).map(i => i.name)
+  const more = gaps.items.length - names.length
+  return `${gaps.items.length} menu terjual tanpa HPP: ${names.join(', ')}${more > 0 ? `, dan ${more} lainnya` : ''}.`
+}

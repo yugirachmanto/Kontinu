@@ -27,3 +27,21 @@ export function selectionRule(min: number, max: number): string {
   if (min === max) return `Wajib Pilih ${min}`
   return `Wajib Pilih ${min}–${max}`
 }
+
+/** Kelompok pendapatan untuk jurnal penjualan: setiap kategori menu masuk salah satunya. */
+export type RevenueGroup = 'food' | 'beverage' | 'other'
+
+export const revenueGroups: { value: RevenueGroup; label: string }[] = [
+  { value: 'food', label: 'Makanan' },
+  { value: 'beverage', label: 'Minuman' },
+  { value: 'other', label: 'Lainnya' },
+]
+
+export const revenueGroupLabel = (group: RevenueGroup) => revenueGroups.find(g => g.value === group)?.label ?? 'Makanan'
+
+export const isRevenueGroup = (value: unknown): value is RevenueGroup => revenueGroups.some(g => g.value === value)
+
+/** Tebakan awal dari nama kategori baru; pengguna tetap bisa menggantinya. Hanya kata utuh, supaya "Steak" tidak terbaca "tea". */
+export function guessRevenueGroup(name: string): RevenueGroup {
+  return /\b(minum\w*|drinks?|beverages?|kopi|coffee|teh|tea|jus|juices?)\b/i.test(name) ? 'beverage' : 'food'
+}
