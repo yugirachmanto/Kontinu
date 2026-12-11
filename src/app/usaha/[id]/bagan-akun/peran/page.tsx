@@ -27,7 +27,7 @@ export default async function CoaRolesPage({ params }: { params: Promise<{ id: s
   const sections = groups.map(group => (
           <section key={group.label} className="card space-y-3">
             <h2 className="font-semibold">{group.label}</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {group.roles.map(role => {
                 const account = byId.get(current.get(role)!)
                 if (!account) return null

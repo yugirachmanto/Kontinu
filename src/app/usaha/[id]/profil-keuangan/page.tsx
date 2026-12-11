@@ -59,7 +59,7 @@ export default async function FinanceProfilePage({
         </p>
       )}
 
-      <section className="card max-w-3xl">
+      <section className="card">
         <ActionForm action={saveFinanceProfile} submit="Simpan Profil Keuangan">
           <input type="hidden" name="business" value={id} />
           <FinanceProfileFields
@@ -71,7 +71,8 @@ export default async function FinanceProfilePage({
               value: c.id as string,
               name: c.name as string,
               logo: c.logo as string | null,
-              checked: activeChannel.has(c.id as string) || inOutlet.has(c.id as string),
+              checked: activeChannel.has(c.id as string),
+              inOutlet: inOutlet.has(c.id as string),
             }))}
           />
         </ActionForm>

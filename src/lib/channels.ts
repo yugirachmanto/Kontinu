@@ -3,6 +3,13 @@ import { BPS, divRound, roundToStep } from '../domain/money'
 export const channelLogos = ['gofood', 'grabfood', 'shopeefood'] as const
 export type ChannelLogo = (typeof channelLogos)[number]
 
+/** Kanal yang disiapkan database untuk setiap usaha baru (app.create_default_channels). */
+export const defaultChannels: { logo: ChannelLogo; name: string }[] = [
+  { logo: 'gofood', name: 'GoFood' },
+  { logo: 'grabfood', name: 'GrabFood' },
+  { logo: 'shopeefood', name: 'ShopeeFood' },
+]
+
 export const isChannelLogo = (value: unknown): value is ChannelLogo =>
   typeof value === 'string' && (channelLogos as readonly string[]).includes(value)
 

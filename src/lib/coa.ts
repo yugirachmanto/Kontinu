@@ -273,32 +273,99 @@ export interface FinanceProfile {
   legal_form?: LegalForm
   pkp?: boolean
   cash_accounts?: CashEntry[]
+  /** Kanal yang dipakai: id kanal, atau logo kanal bawaan untuk usaha yang belum dibuat. */
   channels?: string[]
+  /** Nama kanal baru yang ikut dibuat. */
+  new_channels?: string[]
+}
+
+/** Bank yang umum dipakai usaha di Indonesia; yang tidak ada di daftar diketik sendiri. */
+export const bankProviders = [
+  'BCA',
+  'Mandiri',
+  'BRI',
+  'BNI',
+  'BSI',
+  'BTN',
+  'CIMB Niaga',
+  'Permata',
+  'Danamon',
+  'OCBC',
+  'Maybank',
+  'Panin',
+  'UOB',
+  'Bank Mega',
+  'Sinarmas',
+  'SMBC Indonesia',
+  'BJB',
+  'Bank DKI',
+  'Bank Jatim',
+  'Bank Jateng',
+  'Bank Jago',
+  'SeaBank',
+  'blu by BCA Digital',
+  'Allo Bank',
+] as const
+
+export const ewalletProviders = ['GoPay', 'OVO', 'DANA', 'ShopeePay', 'LinkAja', 'AstraPay', 'DOKU', 'i.Saku', 'Sakuku'] as const
+
+export const cashProviders: Record<CashKind, readonly string[]> = { bank: bankProviders, ewallet: ewalletProviders }
+
+/** Pemisah antara nama bank dan keterangannya di nama akun, misalnya "BCA - Operasional". */
+const noteSeparator = ' - '
+
+/** Nama akun rekening dari pilihan bank (atau nama yang diketik) dan keterangan. */
+export function cashAccountName(provider: string, note: string): string {
+  const base = provider.trim()
+  const extra = note.trim()
+  if (!base) return extra
+  return extra ? base + noteSeparator + extra : base
+}
+
+/** Kebalikan cashAccountName untuk mengisi form: bank dari daftar, atau nama ketikan sendiri. */
+export function splitCashAccountName(kind: CashKind, name: string): { provider: string; custom: string; note: string } {
+  const provider = [...cashProviders[kind]]
+    .sort((a, b) => b.length - a.length)
+    .find(p => name === p || name.startsWith(p + noteSeparator))
+  if (provider) return { provider, custom: '', note: name.slice(provider.length + noteSeparator.length) }
+  const at = name.indexOf(noteSeparator)
+  return at > 0 ? { provider: '', custom: name.slice(0, at), note: name.slice(at + noteSeparator.length) } : { provider: '', custom: name, note: '' }
 }
 
 /**
  * Profil keuangan dari form: bentuk usaha, PKP, daftar rekening (baris cash_id, cash_kind,
- * cash_name berurutan), dan kanal yang dicentang. Baris rekening tanpa nama dilewati.
+ * cash_provider, cash_custom, cash_note berurutan), kanal yang dinyalakan, dan kanal baru.
+ * Baris rekening dan kanal baru yang kosong dilewati.
  */
 export function profileFromForm(data: FormData): FinanceProfile {
   const form = String(data.get('legal_form') ?? '')
-  const ids = data.getAll('cash_id').map(String)
-  const kinds = data.getAll('cash_kind').map(String)
-  const names = data.getAll('cash_name').map(v => String(v).trim())
+  const all = (key: string) => data.getAll(key).map(v => String(v).trim())
+  const ids = all('cash_id')
+  const kinds = all('cash_kind')
+  const providers = all('cash_provider')
+  const customs = all('cash_custom')
+  const notes = all('cash_note')
   const cash: CashEntry[] = []
-  names.forEach((name, i) => {
+  kinds.forEach((k, i) => {
+    const name = cashAccountName(providers[i] || customs[i] || '', notes[i] ?? '')
     if (!name) return
-    const kind = kinds[i] === 'ewallet' ? 'ewallet' : 'bank'
+    const kind: CashKind = k === 'ewallet' ? 'ewallet' : 'bank'
     cash.push(ids[i] ? { id: ids[i], kind, name } : { kind, name })
   })
+  const fresh = [...new Map(all('new_channel').filter(Boolean).map(n => [n.toLowerCase(), n])).values()]
   return {
     ...(isLegalForm(form) ? { legal_form: form } : {}),
     pkp: data.get('pkp') === 'on',
     cash_accounts: cash,
-    channels: data.getAll('channel').map(String),
+    channels: all('channel').filter(Boolean),
+    ...(fresh.length ? { new_channels: fresh } : {}),
   }
 }
 
 /** Isian yang berbeda dari bawaan; super admin boleh melewati semuanya. */
 export const isDefaultProfile = (p: FinanceProfile) =>
-  (p.legal_form ?? 'perorangan') === 'perorangan' && !p.pkp && !p.cash_accounts?.length && !p.channels?.length
+  (p.legal_form ?? 'perorangan') === 'perorangan' &&
+  !p.pkp &&
+  !p.cash_accounts?.length &&
+  !p.channels?.length &&
+  !p.new_channels?.length
