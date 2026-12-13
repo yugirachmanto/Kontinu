@@ -1,6 +1,6 @@
 /** Bagan Akun dan profil keuangan: nama untuk tampilan. Aturannya ditegakkan database. */
 
-import { isServiceTreatment, type ServiceTreatment } from '@/lib/charges'
+import { isServiceTreatment, type ServiceTreatment } from './charges'
 
 export const legalForms = ['perorangan', 'cv', 'pt'] as const
 export type LegalForm = (typeof legalForms)[number]

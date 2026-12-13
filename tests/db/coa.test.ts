@@ -265,7 +265,7 @@ describe('Metode bayar ke akun', () => {
     const bca = (await account('1.1.02.004')).id
     await profile(users.owner, { cash_accounts: [{ id: bca, kind: 'bank', name: 'BCA' }] })
     const expense = (await account('6.6.01.009')).id
-    const map = (account: string) =>
+    const map = (account: unknown) =>
       as(users.owner, `insert into payment_method_accounts (business_id, method_id, account_id) values ('${business}', '${qris}', '${account}')`)
     await expect(map(expense)).rejects.toThrow(/kas, bank, e-wallet, atau piutang/)
     // Aset lain seperti persediaan dan akumulasi penyusutan juga bukan tempat uang masuk.
