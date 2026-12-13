@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   accountLevel,
+  blankCashRowMessage,
   cashAccountName,
   isDefaultProfile,
   isDetailGroup,
@@ -60,6 +61,26 @@ describe('profil keuangan dari form', () => {
     expect(splitCashAccountName('bank', 'Bank Nagari - Gaji')).toEqual({ provider: '', custom: 'Bank Nagari', note: 'Gaji' })
     expect(splitCashAccountName('ewallet', 'GoPay Merchant')).toEqual({ provider: '', custom: 'GoPay Merchant', note: '' })
     expect(cashAccountName('BCA', '')).toBe('BCA')
+  })
+
+  it('baris rekening tanpa nama bank ditolak, bukan dilewati diam-diam', () => {
+    const row = (provider: string, custom: string, note: string): [string, string][] => [
+      ['cash_id', ''],
+      ['cash_kind', 'bank'],
+      ['cash_provider', provider],
+      ['cash_custom', custom],
+      ['cash_note', note],
+    ]
+    expect(blankCashRowMessage(form([...row('BCA', '', ''), ...row('', 'Bank Nagari', '')]))).toBeUndefined()
+    expect(blankCashRowMessage(form([...row('BCA', '', ''), ...row('', '', 'Gaji')]))).toMatch(/setiap baris rekening/)
+    expect(blankCashRowMessage(form([]))).toBeUndefined()
+  })
+
+  it('pencatatan service ikut profil; pendapatan bukan bawaan', () => {
+    expect(profileFromForm(form([['service_treatment', 'revenue']])).service_charge_treatment).toBe('revenue')
+    expect(profileFromForm(form([['service_treatment', 'lain']])).service_charge_treatment).toBeUndefined()
+    expect(isDefaultProfile({ service_charge_treatment: 'revenue' })).toBe(false)
+    expect(isDefaultProfile({ service_charge_treatment: 'payable' })).toBe(true)
   })
 
   it('form kosong sama dengan bawaan', () => {

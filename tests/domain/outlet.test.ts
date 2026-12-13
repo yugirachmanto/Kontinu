@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCutoff, normalizeOutletCode, parseCutoff } from '../../src/lib/outlet'
+import { defaultCutoffMinutes, formatCutoff, normalizeOutletCode, parseCutoff } from '../../src/lib/outlet'
 
 describe('kode outlet', () => {
   it.each([
@@ -22,4 +22,6 @@ describe('jam ganti hari', () => {
   })
 
   it.each(['24:00', '4:30', '12:60', 'x'])('menolak "%s"', text => expect(parseCutoff(text)).toBeNull())
+
+  it('outlet baru berganti hari pukul 04:00', () => expect(formatCutoff(defaultCutoffMinutes)).toBe('04:00'))
 })

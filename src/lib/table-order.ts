@@ -5,7 +5,7 @@
  * table_order_id, dan server mencocokkan tagihan dengan semua tiket dapur meja itu.
  * Fungsi di sini murni; penyimpanannya di offline-db.ts.
  */
-import type { ChargeRow } from './charges'
+import type { ChargeRow, TaxType } from './charges'
 import type { Entry } from './outbox'
 import { newDocument, type PrintDocument } from './printing/escpos'
 import { modifiersOf, type CartLine, type SellItem } from './sale'
@@ -30,6 +30,8 @@ export interface TableCharges {
   service_taxable: boolean
   cash_rounding_step: number
   discount_free_bps: number
+  /** Jenis pajak saat meja dibuka. Meja lama atau tablet lama: tidak ada, server memakai pengaturan outlet. */
+  tax_type?: TaxType
 }
 
 export interface SentModifier {
@@ -93,6 +95,7 @@ export function tableCharges(charges: ChargeRow, serviceCharge: boolean, discoun
     service_taxable: charges.service_taxable,
     cash_rounding_step: charges.cash_rounding_step,
     discount_free_bps: discountFreeBps,
+    ...(charges.tax_type ? { tax_type: charges.tax_type } : {}),
   }
 }
 
@@ -107,6 +110,7 @@ export function chargeRowOf(t: TableCharges): ChargeRow {
     service_included: t.service_included,
     service_taxable: t.service_taxable,
     cash_rounding_step: t.cash_rounding_step,
+    ...(t.tax_type ? { tax_type: t.tax_type } : {}),
   }
 }
 

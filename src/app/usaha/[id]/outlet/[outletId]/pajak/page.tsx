@@ -10,9 +10,9 @@ const yesNo = (value: boolean) => (value ? 'Ya' : 'Tidak')
 
 export default async function ChargesPage({ params }: { params: Promise<{ id: string; outletId: string }> }) {
   const { id, outletId } = await params
-  const { supabase } = await requireUser()
+  const { supabase, user } = await requireUser()
   await requireAnyPermission(supabase, id, ['manage_charges'], `/usaha/${id}/outlet/${outletId}`)
-  const [settings, canEdit, business] = await Promise.all([
+  const [settings, canEdit, business, me] = await Promise.all([
     supabase
       .from('charge_settings')
       .select('tax_enabled, tax_bps, tax_included, tax_type, service_enabled, service_bps, service_included, service_taxable, cash_rounding_step, opening_cash, discount_free_bps')
@@ -20,7 +20,10 @@ export default async function ChargesPage({ params }: { params: Promise<{ id: st
       .maybeSingle(),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_charges' }),
     supabase.from('businesses').select('service_charge_treatment').eq('id', id).maybeSingle(),
+    supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
   ])
+  // Pencatatan service berlaku untuk seluruh usaha dan hanya diubah pemilik di Profil Keuangan.
+  const profileHref = me.data?.role === 'owner' && me.data.active ? `/usaha/${id}/profil-keuangan` : undefined
   // Outlet sudah diperiksa di layout tab; setiap outlet selalu punya satu baris pengaturan.
   if (settings.error || !settings.data) throw new Error('Data tidak bisa dimuat')
   const row = settings.data as ChargeRow
@@ -63,7 +66,7 @@ export default async function ChargesPage({ params }: { params: Promise<{ id: st
       <ActionForm action={saveCharges} submit="Simpan Pengaturan">
         <input type="hidden" name="business" value={id} />
         <input type="hidden" name="outlet" value={outletId} />
-        <ChargeFields initial={row} openingCash={openingCash} discountFreeBps={discountFreeBps} serviceTreatment={serviceTreatment} />
+        <ChargeFields initial={row} openingCash={openingCash} discountFreeBps={discountFreeBps} serviceTreatment={serviceTreatment} profileHref={profileHref} />
       </ActionForm>
     </div>
   )

@@ -134,6 +134,20 @@ describe('penjualan susulan', () => {
     expect(r).toMatchObject({ total: 19800, change: 200, price_mismatch: true })
   })
 
+  it('jenis pajak di tablet ikut tersimpan di pesanan susulan, bukan pengaturan server saat ini', async () => {
+    const charges = { tax_bps: 1000, tax_included: false, service_bps: 0, service_included: false, service_taxable: true, cash_rounding_step: 100 }
+    const sale = (extra: Record<string, unknown>) =>
+      recordSale(users.cashier, k1, kopiSale(shiftId, {
+        offline: true, charges: { ...charges, ...extra }, expected_total: 19800, payments: [{ method_id: cash, tendered: 20000 }],
+      }, 18000))
+    const typeOf = async (order: unknown) => (await one(users.owner, `select tax_type from orders where id = '${order}'`)).tax_type
+    // Server memakai PB1 (bawaan); tablet masih PPN saat transaksi.
+    expect(await typeOf((await sale({ tax_type: 'ppn' })).order_id)).toBe('ppn')
+    // Tablet lama tanpa jenis pajak: pengaturan server.
+    expect(await typeOf((await sale({})).order_id)).toBe('pb1')
+    await expect(sale({ tax_type: 'vat' })).rejects.toThrow(/tidak sah/)
+  })
+
   it('harga tablet tidak masuk akal ditolak', async () => {
     await expect(recordSale(users.cashier, k1, kopiSale(shiftId, { offline: true }, 0))).rejects.toThrow(/Harga item baris 1 tidak sah/)
   })

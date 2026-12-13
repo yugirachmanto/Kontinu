@@ -201,3 +201,23 @@ describe('penanda pesanan langsung', () => {
     expect(await one(users.manager, `select customer_label, table_name from orders where id = '${r.order_id}'`)).toEqual({ customer_label: null, table_name: 'T2' })
   })
 })
+
+describe('jenis pajak meja', () => {
+  it('meja yang dibuka saat PB1 tetap PB1 walau outlet beralih ke PPN sebelum dibayar', async () => {
+    const order = open(meja2)
+    await send(order, [{ menu_item_id: teh, qty: 1 }])
+    expect(await one(users.manager, `select charges->>'tax_type' as t from table_orders where id = '${order.id}'`)).toEqual({ t: 'pb1' })
+    await as(users.owner, `update charge_settings set tax_type = 'ppn' where outlet_id = '${outlet}'`)
+    const r = await pay(order.id, [{ menu_item_id: teh, qty: 1, unit_price: 10000 }], 11000)
+    expect(await one(users.manager, `select tax_type from orders where id = '${r.order_id}'`)).toEqual({ tax_type: 'pb1' })
+    // Pajak tagihan masuk ke PB1, bukan PPN keluaran.
+    expect(await one(users.manager, `select tax_pb1::int as pb1, tax_ppn::int as ppn from bills where order_id = '${r.order_id}'`)).toEqual({ pb1: 1000, ppn: 0 })
+
+    // Meja baru setelah beralih memakai PPN.
+    const next = open(meja2)
+    await send(next, [{ menu_item_id: teh, qty: 1 }])
+    const paid = await pay(next.id, [{ menu_item_id: teh, qty: 1, unit_price: 10000 }], 11000)
+    expect(await one(users.manager, `select tax_type from orders where id = '${paid.order_id}'`)).toEqual({ tax_type: 'ppn' })
+    await as(users.owner, `update charge_settings set tax_type = 'pb1' where outlet_id = '${outlet}'`)
+  })
+})

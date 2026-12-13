@@ -14,6 +14,7 @@ import {
   type CashKind,
   type LegalForm,
 } from '@/lib/coa'
+import { serviceTreatmentName, type ServiceTreatment } from '@/lib/charges'
 
 export interface CashRow {
   id?: string
@@ -36,6 +37,8 @@ interface Props {
   pkp: boolean
   cash: CashRow[]
   channels: ChannelChoice[]
+  /** Pencatatan service charge untuk semua outlet; bawaan titipan karyawan. */
+  serviceTreatment?: ServiceTreatment
 }
 
 interface CashState {
@@ -57,7 +60,7 @@ const otherLabel: Record<CashKind, string> = { bank: 'Bank lain, ketik sendiri',
  * Isian profil keuangan: dipakai super admin saat mendaftarkan usaha dan pemilik di
  * pengaturan usaha. Semua isian punya bawaan, jadi boleh dibiarkan.
  */
-export function FinanceProfileFields({ legalForm, pkp, cash, channels }: Props) {
+export function FinanceProfileFields({ legalForm, pkp, cash, channels, serviceTreatment = 'payable' }: Props) {
   const [rows, setRows] = useState<CashState[]>(() =>
     cash.map(row => {
       const parts = splitCashAccountName(row.kind, row.name)
@@ -101,6 +104,24 @@ export function FinanceProfileFields({ legalForm, pkp, cash, channels }: Props) 
           </label>
         </fieldset>
       </div>
+
+      <fieldset>
+        <legend className="mb-2">Service Charge Dicatat Sebagai</legend>
+        <div className="grid gap-2 sm:grid-cols-2 lg:max-w-xl">
+          {(Object.keys(serviceTreatmentName) as ServiceTreatment[]).map(value => (
+            <label
+              key={value}
+              className="flex h-12 cursor-pointer items-center gap-3 rounded-md border border-line px-3 hover:bg-surface-100 has-[:checked]:border-brand"
+            >
+              <input type="radio" name="service_treatment" value={value} defaultChecked={serviceTreatment === value} className="check" />
+              {serviceTreatmentName[value]}
+            </label>
+          ))}
+        </div>
+        <span className="hint">
+          Titipan: service dibagikan ke karyawan, jadi dicatat sebagai utang. Pendapatan: service milik usaha. Berlaku untuk semua outlet.
+        </span>
+      </fieldset>
 
       <fieldset>
         <legend className="mb-2">Rekening Bank dan E-Wallet</legend>

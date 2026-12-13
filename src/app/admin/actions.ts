@@ -1,6 +1,6 @@
 'use server'
 
-import { isDefaultProfile, profileFromForm } from '@/lib/coa'
+import { blankCashRowMessage, isDefaultProfile, profileFromForm } from '@/lib/coa'
 import { failure, invitationResult, text, type FormState } from '@/lib/form'
 import { sendInvitationEmail } from '@/lib/supabase/admin'
 import { requireUser } from '@/lib/supabase/server'
@@ -8,6 +8,8 @@ import { requireUser } from '@/lib/supabase/server'
 export async function createBusiness(_: FormState, data: FormData): Promise<FormState> {
   const { supabase } = await requireUser()
   const email = text(data, 'owner_email')
+  const blank = blankCashRowMessage(data)
+  if (blank) return { ok: false, message: blank }
   const profile = profileFromForm(data)
   const { data: business, error } = await supabase.rpc('create_business', {
     business_name: text(data, 'business_name'),

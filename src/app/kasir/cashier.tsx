@@ -37,11 +37,14 @@ interface CashierInfo {
   isPrimary: boolean
   /** Hari bisnis yang terbuka di server saat terakhir tersambung. */
   openDayDate: string | null
+  /** Hari bisnis terakhir yang sudah di-Settlement (tanpa hari terbuka). Salinan lama: tidak ada. */
+  settledDay?: { date: string; closedAt: string } | null
   /** Shift terbuka di perangkat lain outlet ini (dari server). */
   otherShift: { id: string; number: number; device_number: number; opened_at: string; revoked: boolean } | null
   /** Izin kasir ini sendiri; tanpa izin, diskon dan compliment perlu PIN penyetuju. Salinan lama: tidak ada. */
   /** office: tombol Back Office, hanya untuk yang boleh mengatur perangkat (pemilik, manager). */
-  can?: { discount: boolean; compliment: boolean; void?: boolean; office?: boolean }
+  /** resume: boleh membuka ulang hari dari kasir (izin Settlement atau Buka Ulang Hari). */
+  can?: { discount: boolean; compliment: boolean; void?: boolean; office?: boolean; resume?: boolean }
   /** Untuk kepala struk. Salinan lama: tidak ada. */
   businessName?: string
   cashierName?: string
@@ -88,12 +91,19 @@ function withTimeout<T>(promise: PromiseLike<T>, ms = 8_000): Promise<T> {
 /** Ambil keadaan outlet dan perangkat dari server; gagal bila tidak tersambung. */
 async function fetchInfo(device: PairedDevice, userId: string) {
   const supabase = browserClient()
-  const [me, outlet, settings, day, shifts, canDiscount, canCompliment, canVoid, canOffice, business, profile, receipt] = await withTimeout(
+  const [me, outlet, settings, day, lastDay, shifts, canDiscount, canCompliment, canVoid, canOffice, canClose, canReopen, business, profile, receipt] = await withTimeout(
     Promise.all([
       supabase.from('devices').select('revoked_at, is_primary').eq('id', device.device_id).maybeSingle(),
       supabase.from('outlets').select('timezone, day_cutoff_minutes').eq('id', device.outlet_id).maybeSingle(),
       supabase.from('charge_settings').select('opening_cash, cash_enabled').eq('outlet_id', device.outlet_id).maybeSingle(),
       supabase.from('business_days').select('business_date').eq('outlet_id', device.outlet_id).is('closed_at', null).maybeSingle(),
+      supabase
+        .from('business_days')
+        .select('business_date, closed_at')
+        .eq('outlet_id', device.outlet_id)
+        .order('business_date', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
       supabase
         .from('shifts')
         .select('id, number, device_id, opened_at, opening_cash, conflict, business_days(business_date), devices(number, revoked_at)')
@@ -103,6 +113,8 @@ async function fetchInfo(device: PairedDevice, userId: string) {
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'give_compliment' }),
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'void_sale' }),
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'manage_devices' }),
+      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'close_day' }),
+      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'reopen_day' }),
       supabase.from('businesses').select('name').eq('id', device.business_id).maybeSingle(),
       supabase.from('profiles').select('full_name').eq('user_id', userId).maybeSingle(),
       supabase
@@ -119,9 +131,17 @@ async function fetchInfo(device: PairedDevice, userId: string) {
     outlet: outlet.data,
     settings: settings.data,
     day: day.data,
+    // Gagal dibaca: tidak ada tawaran buka ulang hari; buka shift tetap dicoba seperti biasa.
+    lastDay: lastDay.error ? null : lastDay.data,
     shifts: shifts.data ?? [],
     // Hanya untuk tampilan; server memeriksa ulang izin saat penjualan dicatat.
-    can: { discount: canDiscount.data === true, compliment: canCompliment.data === true, void: canVoid.data === true, office: canOffice.data === true },
+    can: {
+      discount: canDiscount.data === true,
+      compliment: canCompliment.data === true,
+      void: canVoid.data === true,
+      office: canOffice.data === true,
+      resume: canClose.data === true || canReopen.data === true,
+    },
     businessName: (business.data?.name as string | undefined) ?? '',
     fullName: (profile.data?.full_name as string | undefined) ?? '',
     // Gagal dibaca (misalnya migrasi belum ada): struk tetap tercetak tanpa kepala outlet.
@@ -177,6 +197,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
   const [queueOpen, setQueueOpen] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [resumeReason, setResumeReason] = useState('')
 
   const load = useCallback(
     async (d: PairedDevice) => {
@@ -207,6 +228,10 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         defaultCash: (server.settings?.opening_cash as number | undefined) ?? 0,
         isPrimary: server.me.is_primary as boolean,
         openDayDate: (server.day?.business_date as string | undefined) ?? null,
+        settledDay:
+          !server.day && server.lastDay?.closed_at
+            ? { date: server.lastDay.business_date as string, closedAt: server.lastDay.closed_at as string }
+            : null,
         otherShift: other
           ? { id: other.id, number: other.number, device_number: other.devices?.number ?? 0, opened_at: other.opened_at, revoked: !!other.devices?.revoked_at }
           : null,
@@ -326,6 +351,31 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         return
       }
       await outbox.enqueue({ kind: 'open_shift', shift_id: shiftId, payload: { ...payload, offline: true }, meta })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Buka ulang hari bisnis tanggal ini yang sudah di-Settlement, supaya shift baru bisa dibuka. */
+  async function resumeDay() {
+    if (!device || state.kind !== 'ready') return
+    const reason = resumeReason.trim()
+    if (!reason) {
+      setMessage('Isi alasan membuka ulang hari, misalnya "Settlement terlalu cepat, toko masih buka".')
+      return
+    }
+    setBusy(true)
+    setMessage('')
+    try {
+      const { error } = await browserClient().rpc('resume_day', { device_token: device.token, reason })
+      if (error) {
+        setMessage(error.message)
+        return
+      }
+      setResumeReason('')
+      await load(device)
+    } catch {
+      setMessage('Tidak tersambung ke server. Buka ulang hari hanya bisa saat tersambung.')
     } finally {
       setBusy(false)
     }
@@ -642,7 +692,11 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
       )
     }
     // Hari bisnis yang terbuka bertanggal lebih lama dari hari ini: belum di-Settlement.
-    const staleDay = info.openDayDate && info.openDayDate < businessDateAt(new Date(), info.timezone, info.cutoff) ? info.openDayDate : null
+    const todayDate = businessDateAt(new Date(), info.timezone, info.cutoff)
+    const staleDay = info.openDayDate && info.openDayDate < todayDate ? info.openDayDate : null
+    // Hari bisnis tanggal ini sudah di-Settlement (misalnya Settlement lewat tengah malam): shift baru
+    // ditolak server sampai jam ganti hari, kecuali harinya dibuka ulang.
+    const settledToday = online && info.settledDay?.date === todayDate ? info.settledDay : null
     return (
       <main className="page space-y-4">
         {header}
@@ -655,6 +709,45 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
                 Shift dan penjualan berikutnya akan masuk ke tanggal itu, bukan hari ini. Minta pemilik atau manager menjalankan Settlement di
                 back office dulu agar penjualan tercatat di hari ini.
               </p>
+            </div>
+          )}
+          {settledToday && (
+            <div role="alert" className="space-y-3 rounded-md border border-amber/40 bg-amber/10 px-3 py-3">
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  Hari bisnis {formatBusinessDate(settledToday.date)} sudah di-Settlement pukul {formatTime(settledToday.closedAt, info.timezone)}
+                </p>
+                <p className="small">
+                  Shift baru di tanggal ini bisa dibuka setelah harinya dibuka ulang. Penjualan berikutnya masuk ke hari yang sama, lalu
+                  Settlement perlu dijalankan lagi saat tutup.
+                </p>
+              </div>
+              {info.can?.resume ? (
+                <div className="space-y-2">
+                  <label className="block">
+                    Alasan Buka Ulang
+                    <input
+                      className="field"
+                      value={resumeReason}
+                      onChange={event => setResumeReason(event.target.value)}
+                      onKeyDown={event => {
+                        // Enter di sini membuka ulang hari, bukan mengirim form Buka Shift.
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          void resumeDay()
+                        }
+                      }}
+                      maxLength={280}
+                      placeholder="Misalnya: Settlement terlalu cepat, toko masih buka"
+                    />
+                  </label>
+                  <button type="button" className="btn btn-block btn-lg" onClick={() => void resumeDay()} disabled={busy}>
+                    {busy ? 'Membuka Ulang…' : 'Buka Ulang Hari'}
+                  </button>
+                </div>
+              ) : (
+                <p className="small">Minta pemilik, manager, atau kasir yang punya izin Settlement masuk di perangkat ini untuk membuka ulang hari.</p>
+              )}
             </div>
           )}
           {!online && (
@@ -675,7 +768,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
             <p className="small text-ink-muted">Tunai tidak aktif di outlet ini, jadi shift dibuka tanpa modal kas.</p>
           )}
           {error}
-          <button className="btn btn-primary btn-block btn-lg" disabled={busy}>
+          <button className="btn btn-primary btn-block btn-lg" disabled={busy || !!settledToday}>
             {busy ? 'Membuka…' : 'Buka Shift'}
           </button>
         </form>

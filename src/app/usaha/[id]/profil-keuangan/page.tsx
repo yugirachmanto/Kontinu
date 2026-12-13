@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { ActionForm } from '@/components/action-form'
 import { FinanceProfileFields, type CashRow } from '@/components/finance-profile-fields'
 import { PageTitle } from '@/components/page-title'
+import { isServiceTreatment } from '@/lib/charges'
 import { isLegalForm } from '@/lib/coa'
 import { requireUser } from '@/lib/supabase/server'
 import { saveFinanceProfile } from './actions'
@@ -19,7 +20,7 @@ export default async function FinanceProfilePage({
   const { supabase, user } = await requireUser()
   const [me, business, cash, channels, accounts, used] = await Promise.all([
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
-    supabase.from('businesses').select('legal_form, pkp, finance_profile_at').eq('id', id).maybeSingle(),
+    supabase.from('businesses').select('legal_form, pkp, finance_profile_at, service_charge_treatment').eq('id', id).maybeSingle(),
     supabase.from('coa_accounts').select('id, cash_kind, name').eq('business_id', id).not('cash_kind', 'is', null).eq('active', true).order('code'),
     supabase.from('sales_channels').select('id, name, logo').eq('business_id', id).order('name'),
     supabase.from('coa_accounts').select('sales_channel_id, active').eq('business_id', id).not('sales_channel_id', 'is', null),
@@ -66,6 +67,7 @@ export default async function FinanceProfilePage({
             key={business.data.finance_profile_at ?? 'bawaan'}
             legalForm={legalForm}
             pkp={business.data.pkp === true}
+            serviceTreatment={isServiceTreatment(business.data.service_charge_treatment) ? business.data.service_charge_treatment : 'payable'}
             cash={rows}
             channels={channels.data.map(c => ({
               value: c.id as string,

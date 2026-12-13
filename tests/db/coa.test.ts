@@ -265,7 +265,12 @@ describe('Metode bayar ke akun', () => {
     const bca = (await account('1.1.02.004')).id
     await profile(users.owner, { cash_accounts: [{ id: bca, kind: 'bank', name: 'BCA' }] })
     const expense = (await account('6.6.01.009')).id
-    await expect(as(users.owner, `insert into payment_method_accounts (business_id, method_id, account_id) values ('${business}', '${qris}', '${expense}')`)).rejects.toThrow(/akun aset aktif/)
+    const map = (account: string) =>
+      as(users.owner, `insert into payment_method_accounts (business_id, method_id, account_id) values ('${business}', '${qris}', '${account}')`)
+    await expect(map(expense)).rejects.toThrow(/kas, bank, e-wallet, atau piutang/)
+    // Aset lain seperti persediaan dan akumulasi penyusutan juga bukan tempat uang masuk.
+    await expect(map((await account('1.3.04.001')).id)).rejects.toThrow(/kas, bank, e-wallet, atau piutang/)
+    await expect(map((await account('1.6.04.002')).id)).rejects.toThrow(/kas, bank, e-wallet, atau piutang/)
     await as(users.owner, `insert into payment_method_accounts (business_id, method_id, account_id) values ('${business}', '${qris}', '${bca}')`)
     expect((await sys(`select a.code from coa_accounts a where a.id = app.payment_method_account('${qris}')`))[0]!.code).toBe('1.1.02.004')
     // Akun yang dipakai metode bayar tidak bisa dinonaktifkan, juga lewat profil.
@@ -282,8 +287,20 @@ describe('Metode bayar ke akun', () => {
   it('service charge mengikuti perlakuan usaha', async () => {
     const code = async () => (await sys(`select a.code from coa_accounts a where a.id = app.coa_account('${business}', 'service_charge')`))[0]!.code
     expect(await code()).toBe('2.1.03.001')
-    await as(users.owner, `select set_service_charge_treatment('${business}', 'revenue')`)
+    // Diubah pemilik lewat Profil Keuangan, satu simpan bersama isian lain.
+    await profile(users.owner, { service_charge_treatment: 'revenue' })
     expect(await code()).toBe('4.1.02.005')
+    expect((await sys(`select service_charge_treatment from businesses where id = '${business}'`))[0]!.service_charge_treatment).toBe('revenue')
+    // Isian lain yang ditolak membatalkan seluruh simpan, termasuk pencatatan service.
+    await expect(profile(users.owner, { service_charge_treatment: 'payable', legal_form: 'firma' })).rejects.toThrow(/bentuk usaha/)
+    expect(await code()).toBe('4.1.02.005')
+    await expect(profile(users.owner, { service_charge_treatment: 'tip' })).rejects.toThrow(/service charge/)
+    // Profil tanpa kunci ini tidak mengubahnya.
+    await profile(users.owner, { pkp: false })
+    expect(await code()).toBe('4.1.02.005')
+    await expect(profile(users.manager, { service_charge_treatment: 'payable' })).rejects.toThrow(/pemilik usaha/)
+    await as(users.owner, `select set_service_charge_treatment('${business}', 'payable')`)
+    expect(await code()).toBe('2.1.03.001')
   })
 })
 

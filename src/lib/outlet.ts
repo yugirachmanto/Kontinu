@@ -15,6 +15,12 @@ export function normalizeOutletCode(value: string): string | null {
   return /^[A-Z0-9]{2,8}$/.test(code) ? code : null
 }
 
+/**
+ * Jam ganti hari bawaan outlet baru: 04.00. Settlement lewat tengah malam tetap masuk hari
+ * yang sama, jadi shift pagi berikutnya tidak terkunci. Sama dengan bawaan kolom di database.
+ */
+export const defaultCutoffMinutes = 240
+
 /** "04:30" → 270 menit sejak tengah malam. */
 export function parseCutoff(value: string): number | null {
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value.trim())

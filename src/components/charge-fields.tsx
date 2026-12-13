@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
 import { calculateTotals } from '@/domain/bill'
 import { roundToStep } from '@/domain/money'
@@ -88,12 +89,15 @@ export function ChargeFields({
   openingCash,
   discountFreeBps,
   serviceTreatment,
+  profileHref,
 }: {
   initial: ChargeRow
   openingCash: number
   discountFreeBps: number
-  /** Berlaku untuk seluruh usaha, bukan hanya outlet ini. */
+  /** Berlaku untuk seluruh usaha, bukan hanya outlet ini; hanya ditampilkan di sini. */
   serviceTreatment: ServiceTreatment
+  /** Tautan ke Profil Keuangan tempat pencatatan service diubah; hanya untuk pemilik. */
+  profileHref?: string
 }) {
   const [taxOn, setTaxOn] = useState(initial.tax_enabled)
   const [taxType, setTaxType] = useState<TaxType>(initial.tax_type ?? 'pb1')
@@ -185,23 +189,21 @@ export function ChargeFields({
               onChange={setServiceTaxable}
             />
           </div>
-          <fieldset className="py-3">
-            <legend className="mb-2">Service Dicatat Sebagai</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {(Object.keys(serviceTreatmentName) as ServiceTreatment[]).map(value => (
-                <label
-                  key={value}
-                  className="flex h-12 cursor-pointer items-center gap-3 rounded-md border border-line px-3 hover:bg-surface-100 has-[:checked]:border-brand has-[:checked]:bg-surface-100"
-                >
-                  <input type="radio" name="service_treatment" value={value} defaultChecked={serviceTreatment === value} className="check" />
-                  {serviceTreatmentName[value]}
-                </label>
-              ))}
-            </div>
+          <div className="py-3">
+            <span className="block">Service Dicatat Sebagai</span>
+            <span className="font-semibold">{serviceTreatmentName[serviceTreatment]}</span>
             <span className="hint">
-              Titipan: service dibagikan ke karyawan, jadi dicatat sebagai utang. Pendapatan: service milik usaha. Berlaku untuk semua outlet.
+              Berlaku untuk semua outlet, jadi diatur pemilik usaha di{' '}
+              {profileHref ? (
+                <Link href={profileHref} className="font-semibold text-brand underline">
+                  Profil Keuangan
+                </Link>
+              ) : (
+                'Profil Keuangan'
+              )}
+              .
             </span>
-          </fieldset>
+          </div>
           <p className="small py-3 text-ink-muted">Jenis pesanan yang tidak kena service, misalnya bawa pulang, diatur di Jenis Pesanan.</p>
         </Section>
 
