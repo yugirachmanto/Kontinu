@@ -20,7 +20,10 @@ export default async function CoaMethodsPage({ params }: { params: Promise<{ id:
   const byId = new Map(all.map(a => [a.id, a]))
   const roleAccount = new Map(roles.data.map(r => [r.role as string, byId.get(r.account_id as string)]))
   const own = new Map(mapped.data.map(m => [m.method_id as string, m.account_id as string]))
-  const assets = all.filter(a => a.active && !a.is_header && a.account_type === 'asset')
+  // Sama dengan aturan database: hanya kas, bank, e-wallet (1.1) dan piutang (1.2), bukan akun pengurang.
+  const assets = all.filter(
+    a => a.active && !a.is_header && !a.is_contra && a.account_type === 'asset' && (a.code.startsWith('1.1.') || a.code.startsWith('1.2.')),
+  )
   const label = (a?: Account) => (a ? `${a.code} ${a.name}` : 'Belum ada akun')
 
   const grid = (

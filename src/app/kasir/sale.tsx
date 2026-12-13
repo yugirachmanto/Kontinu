@@ -924,6 +924,8 @@ export function SaleScreen({
         service_taxable: c.service_taxable,
         cash_rounding_step: c.cash_rounding_step,
         discount_free_bps: data.discountFreeBps,
+        // Jenis pajak ikut salinan, supaya penjualan susulan tercatat dengan jenis yang berlaku di tablet.
+        ...(c.tax_type ? { tax_type: c.tax_type } : {}),
       },
     }
     const meta: SaleMeta = {

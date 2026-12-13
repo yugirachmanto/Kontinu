@@ -21,8 +21,11 @@ export default async function CoaRolesPage({ params }: { params: Promise<{ id: s
     .map(g => ({ ...g, roles: g.roles.filter(r => current.has(r)) }))
     .filter(g => g.roles.length > 0)
   // Pilihan: akun aktif yang bukan kelompok, dengan jenis yang sama seperti akun peran sekarang.
-  const choices = (type: string) =>
-    all.filter(a => a.active && !a.is_header && a.account_type === type).map(a => ({ value: a.id, label: `${a.code} ${a.name}` }))
+  // Akun peran sekarang tetap ditampilkan walau nonaktif (misalnya PPN pada usaha non-PKP), supaya isian tidak kosong.
+  const choices = (current: Account) =>
+    all
+      .filter(a => a.id === current.id || (a.active && !a.is_header && a.account_type === current.account_type))
+      .map(a => ({ value: a.id, label: `${a.code} ${a.name}${a.active ? '' : ' (nonaktif)'}` }))
 
   const sections = groups.map(group => (
           <section key={group.label} className="card space-y-3">
@@ -34,7 +37,7 @@ export default async function CoaRolesPage({ params }: { params: Promise<{ id: s
                 return editable ? (
                   <div key={role}>
                     <input type="hidden" name={`was:${role}`} value={account.id} />
-                    <Select label={roleLabel(role)} name={`role:${role}`} defaultValue={account.id} options={choices(account.account_type)} />
+                    <Select label={roleLabel(role)} name={`role:${role}`} defaultValue={account.id} options={choices(account)} />
                   </div>
                 ) : (
                   <div key={role}>

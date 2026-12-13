@@ -105,6 +105,8 @@ Manager yang masuk dengan akunnya sendiri tidak diminta PIN. Kasir tanpa hak mel
 
 **Buka Ulang Hari (pemilik):** tombol di halaman Settlement, hanya untuk hari terakhir yang sudah di-Settlement di outlet itu, paling lama 7 hari ke belakang, alasan wajib. Selama dibuka ulang, void back office boleh di halaman Penjualan; penjualan baru tetap masuk hari berjalan.
 
+**Buka Ulang Hari dari kasir:** bila hari bisnis hari ini sudah di-Settlement (misalnya Settlement lewat tengah malam), layar Buka Shift menampilkan pemberitahuan dan tombol Buka Ulang Hari dengan alasan wajib, untuk pengguna berizin Settlement. Hari itu terbuka lagi, shift baru bisa dibuka, dan Settlement berikutnya menjadi versi baru. Pengguna lain diminta memanggil yang berizin Settlement.
+
 Tablet melaporkan isi antreannya ke server setiap selesai mengirim selama tersambung (saat berubah, atau paling lama tiap 3 menit), sehingga daftar syarat tahu antrean mana yang sudah kosong.
 
 Karena hari berganti pukul 00.00, Settlement boleh dilakukan keesokan harinya.

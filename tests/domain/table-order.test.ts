@@ -49,6 +49,13 @@ describe('pesanan meja', () => {
     expect(totals?.total).toBe(11550)
   })
 
+  it('jenis pajak ikut dikunci bila tablet tahu; tablet lama tidak mengirimnya', () => {
+    const charges = { tax_enabled: true, tax_bps: 1100, tax_included: false, service_enabled: false, service_bps: 0, service_included: false, service_taxable: false, cash_rounding_step: 1 }
+    expect(tableCharges({ ...charges, tax_type: 'ppn' }, true, 0).tax_type).toBe('ppn')
+    expect(chargeRowOf(tableCharges({ ...charges, tax_type: 'ppn' }, true, 0)).tax_type).toBe('ppn')
+    expect('tax_type' in tableCharges(charges, true, 0)).toBe(false)
+  })
+
   it('isi terkirim: jawaban server dipakai bila sudah terkirim; yang ditolak tidak dihitung', () => {
     const entries = [
       kitchen('a', [line({ unit_price: 9000 })], 'sent', { number: 1, items: [line()] }),

@@ -311,8 +311,10 @@ describe('data untuk akuntansi', () => {
     expect(await rows(users.cashier, `update menu_categories set revenue_group = 'other' where business_id = '${business}' returning id`)).toEqual([])
   })
 
-  it('perlakuan service per usaha: pemilik bisa mengubah, kasir ditolak, pesanan baru ikut', async () => {
-    await expect(as(users.cashier, `select set_service_charge_treatment('${business}', 'revenue')`)).rejects.toThrow(/izin/)
+  it('perlakuan service per usaha: hanya pemilik yang bisa mengubah, pesanan baru ikut', async () => {
+    await expect(as(users.cashier, `select set_service_charge_treatment('${business}', 'revenue')`)).rejects.toThrow(/Hanya pemilik/)
+    // Manager boleh atur pajak outlet, tapi pencatatan service berlaku untuk seluruh usaha.
+    await expect(as(users.manager, `select set_service_charge_treatment('${business}', 'revenue')`)).rejects.toThrow(/Hanya pemilik/)
     await expect(as(users.owner, `select set_service_charge_treatment('${business}', 'tip')`)).rejects.toThrow(/Pilih perlakuan/)
     await as(users.owner, `select set_service_charge_treatment('${business}', 'revenue')`)
     expect(await one(users.owner, `select service_charge_treatment from businesses where id = '${business}'`)).toEqual({ service_charge_treatment: 'revenue' })

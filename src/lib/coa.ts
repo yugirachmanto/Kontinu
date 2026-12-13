@@ -1,5 +1,7 @@
 /** Bagan Akun dan profil keuangan: nama untuk tampilan. Aturannya ditegakkan database. */
 
+import { isServiceTreatment, type ServiceTreatment } from './charges'
+
 export const legalForms = ['perorangan', 'cv', 'pt'] as const
 export type LegalForm = (typeof legalForms)[number]
 
@@ -10,9 +12,9 @@ export const legalFormName: Record<LegalForm, string> = {
 }
 
 export const legalFormHint: Record<LegalForm, string> = {
-  perorangan: 'Usaha milik pribadi. Akun modal: Modal Pemilik dan Prive.',
-  cv: 'Persekutuan komanditer. Akun modal: Modal Sekutu dan Pengambilan Sekutu.',
-  pt: 'Perseroan terbatas. Akun modal: Modal Dasar, Modal Disetor, dan Dividen.',
+  perorangan: "Usaha milik pribadi. Akun modal: Owner's Capital dan Owner's Drawing (Prive).",
+  cv: "Persekutuan komanditer. Akun modal: Partners' Capital dan Partners' Drawing.",
+  pt: 'Perseroan terbatas. Akun modal: Share Capital (Authorized), Paid-Up Capital, dan Dividend.',
 }
 
 export const isLegalForm = (value: string): value is LegalForm => (legalForms as readonly string[]).includes(value)
@@ -277,6 +279,8 @@ export interface FinanceProfile {
   channels?: string[]
   /** Nama kanal baru yang ikut dibuat. */
   new_channels?: string[]
+  /** Pencatatan service charge, satu untuk seluruh usaha. */
+  service_charge_treatment?: ServiceTreatment
 }
 
 /** Bank yang umum dipakai usaha di Indonesia; yang tidak ada di daftar diketik sendiri. */
@@ -352,6 +356,7 @@ export function profileFromForm(data: FormData): FinanceProfile {
     const kind: CashKind = k === 'ewallet' ? 'ewallet' : 'bank'
     cash.push(ids[i] ? { id: ids[i], kind, name } : { kind, name })
   })
+  const treatment = data.get('service_treatment')
   const fresh = [...new Map(all('new_channel').filter(Boolean).map(n => [n.toLowerCase(), n])).values()]
   return {
     ...(isLegalForm(form) ? { legal_form: form } : {}),
@@ -359,7 +364,19 @@ export function profileFromForm(data: FormData): FinanceProfile {
     cash_accounts: cash,
     channels: all('channel').filter(Boolean),
     ...(fresh.length ? { new_channels: fresh } : {}),
+    ...(isServiceTreatment(treatment) ? { service_charge_treatment: treatment } : {}),
   }
+}
+
+/**
+ * Pesan bila ada baris rekening yang belum memilih atau mengetik nama bank/e-wallet.
+ * Baris seperti itu dulu dilewati diam-diam, sehingga rekening yang dimaksud tidak pernah tersimpan.
+ */
+export function blankCashRowMessage(data: FormData): string | undefined {
+  const providers = data.getAll('cash_provider').map(v => String(v).trim())
+  const customs = data.getAll('cash_custom').map(v => String(v).trim())
+  const blank = data.getAll('cash_kind').some((_, i) => !providers[i] && !customs[i])
+  return blank ? 'Pilih nama bank atau e-wallet di setiap baris rekening, atau hapus baris yang tidak dipakai.' : undefined
 }
 
 /** Isian yang berbeda dari bawaan; super admin boleh melewati semuanya. */
@@ -368,4 +385,5 @@ export const isDefaultProfile = (p: FinanceProfile) =>
   !p.pkp &&
   !p.cash_accounts?.length &&
   !p.channels?.length &&
-  !p.new_channels?.length
+  !p.new_channels?.length &&
+  (p.service_charge_treatment ?? 'payable') === 'payable'

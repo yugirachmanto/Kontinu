@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { failure, text, type FormState } from '@/lib/form'
-import { isCashRoundingStep, isServiceTreatment, isTaxType, parseRate } from '@/lib/charges'
+import { isCashRoundingStep, isTaxType, parseRate } from '@/lib/charges'
 import { parsePrice } from '@/lib/menu'
 import { requireUser } from '@/lib/supabase/server'
 
@@ -42,8 +42,6 @@ export async function saveCharges(_: FormState, data: FormData): Promise<FormSta
   // Radio jenis pajak tersembunyi saat pajak dimatikan; nilainya tetap terkirim.
   const taxType = text(data, 'tax_type') || 'pb1'
   if (!isTaxType(taxType)) return { ok: false, message: 'Pilih jenis pajak, PB1 atau PPN.' }
-  const treatment = text(data, 'service_treatment')
-  if (treatment && !isServiceTreatment(treatment)) return { ok: false, message: 'Pilih pencatatan service.' }
 
   const discountFree = parseRate(text(data, 'discount_free_rate'))
   if (discountFree === undefined) return { ok: false, message: 'Batas diskon harus angka 0 sampai 100, paling banyak dua angka di belakang koma.' }
@@ -68,12 +66,6 @@ export async function saveCharges(_: FormState, data: FormData): Promise<FormSta
     .select('outlet_id')
   if (error) return failure(error)
   if (!changed.length) return noAccess
-
-  // Pencatatan service berlaku untuk seluruh usaha; diubah lewat fungsi database yang memeriksa izin.
-  if (treatment) {
-    const result = await supabase.rpc('set_service_charge_treatment', { target_business: business, treatment })
-    if (result.error) return failure(result.error)
-  }
 
   revalidatePath(`/usaha/${business}/outlet/${outlet}/pajak`)
   return { ok: true, message: 'Tersimpan. Berlaku untuk pesanan baru di outlet ini.' }

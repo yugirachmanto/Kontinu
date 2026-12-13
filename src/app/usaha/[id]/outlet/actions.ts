@@ -3,14 +3,14 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { failure, text, type FormState } from '@/lib/form'
-import { isTimezone, normalizeOutletCode, parseCutoff } from '@/lib/outlet'
+import { defaultCutoffMinutes, formatCutoff, isTimezone, normalizeOutletCode, parseCutoff } from '@/lib/outlet'
 import { requireUser } from '@/lib/supabase/server'
 
 // Pemeriksaan di sini hanya untuk pesan yang jelas; izin dan batasan tetap ditegakkan database.
 function readDetails(data: FormData) {
   const name = text(data, 'name')
   const timezone = text(data, 'timezone')
-  const cutoff = parseCutoff(text(data, 'cutoff') || '00:00')
+  const cutoff = parseCutoff(text(data, 'cutoff') || formatCutoff(defaultCutoffMinutes))
   if (!name) return { error: 'Isi nama outlet.' }
   if (!isTimezone(timezone)) return { error: 'Pilih zona waktu.' }
   if (cutoff === null) return { error: 'Jam ganti hari harus berbentuk JJ:MM, misalnya 00:00.' }
