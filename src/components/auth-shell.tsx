@@ -1,4 +1,4 @@
-import { FlowLines } from '@/app/masuk/flow-lines'
+import { FlowLines } from './flow-lines'
 import { Logo } from '@/components/logo'
 
 /**
