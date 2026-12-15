@@ -47,6 +47,16 @@ Sales Collect berstatus **Sementara** saat Settlement, karena MDR masih perkiraa
 - **Harga di HP pelayan.** Harga menu dan subtotal, belum pajak dan service. Tagihan sementara menyusul di Tahap P2.
 - **Belum di P1.** Ubah pax, pindah atau gabung meja dari HP pelayan, tagihan sementara, dan layar daftar menu dengan ketersediaannya. Pelayan tetap bisa memakai menu Meja untuk status meja, Pelanggan Pulang, dan Meja Siap.
 
+## Tahap P2: aksi meja dan tagihan sementara dari HP pelayan
+
+- **Aksi dari HP.** Di panel meja, pelayan bisa **Dudukkan Tamu** di meja kosong (dengan jumlah tamu, tanpa pesanan), **ubah jumlah tamu**, dan **Pindah atau Gabung Meja**. Saat memilih meja tujuan: meja kosong berarti pindah, meja yang tagihannya terbuka di kasir berarti gabung. Buat Pesanan tetap seperti P1.
+- **Diterapkan otomatis oleh tablet kasir.** Pax, pindah, dan gabung dipegang tablet (supaya tetap jalan offline), jadi HP hanya mengirim permintaan. Tablet yang memegang meja mengambilnya tiap 10 detik dan menerapkannya sendiri dengan fungsi meja yang sudah ada, tanpa ketukan kasir. Kasir melihat pemberitahuan, misalnya "Sinta memindahkan Meja A1 ke Meja A3." Status di HP pelayan: Menunggu Kasir, Diterapkan Kasir, atau Ditolak Kasir dengan alasannya.
+- **Ditolak otomatis bila:** antrean tablet belum terkirim; meja sedang di layar Bayar; meja tujuan tidak sesuai (pindah ke meja bertagihan, gabung ke meja tanpa tagihan, meja masih terisi atau belum dibersihkan); atau, khusus gabung, salah satu tagihannya sedang dibuka di layar kasir (isi keranjang kasir bisa tertimpa). Ubah pax dan pindah tetap diterapkan walau meja sedang dibuka di layar kasir.
+- **Hanya saat kasir tersambung**, sama seperti P1. Karena satu outlet hanya boleh punya satu shift terbuka, selalu ada paling banyak satu tablet yang memegang meja. Dudukkan Tamu ditujukan ke tablet itu.
+- **Tablet melapor mejanya.** Bersama pertanyaan tiap 10 detik, tablet melapor meja yang terbuka di tablet itu beserta pax. HP pelayan jadi melihat meja yang dibuka di kasir walau belum dikirim ke dapur (tampil Belum Bayar) dan jumlah tamunya. Laporan dari tablet yang tidak tersambung (lebih dari satu menit) tidak dipakai.
+- **Tagihan Sementara.** Isinya item yang sudah dikirim ke dapur untuk tagihan meja itu (termasuk meja yang digabung), ditambah pajak, service, dan pembulatan yang dikunci saat meja dibuka. Diskon dan item yang belum dikirim tidak termasuk. Hanya dilihat, tidak dicetak. Hitungannya di HP memakai modul yang sama dengan kasir.
+- **Tablet lama.** Tablet yang belum memuat ulang tetap menerima pesanan pelayan lewat `waiter_inbox`, tetapi tidak melapor meja dan tidak menerapkan aksi meja. Muat ulang halaman kasir sekali setelah pembaruan.
+
 ## Keputusan yang sudah dikunci (belum dibangun)
 
 Untuk produk berikutnya.

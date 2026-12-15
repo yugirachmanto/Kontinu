@@ -1,7 +1,7 @@
 'use client'
 
 import { ArrowRightLeft, ChefHat, Gift, LayoutGrid, Minus, Pencil, Percent, Plus, Printer, ShoppingBag, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cashierError } from '@/lib/cashier'
 import { checkIdentity, clampPax, type IdentityMode } from '@/lib/customer'
 import type { ChargeRow } from '@/lib/charges'
@@ -67,6 +67,7 @@ import { KitchenList, TableBoard, TableSheet, UnseatedList, printKitchen } from 
 import { useSeating } from './seating'
 import { useWaiterInbox, WaiterButton, WaiterSheet } from './waiter-inbox'
 import { waiterLines, waiterProblem, type WaiterOrder } from '@/lib/waiter-order'
+import { actionNotice, billOfTable, deviceTables, planTableAction, type ActionPlan, type TableAction } from '@/lib/waiter-table'
 import { sendCommand, type Outbox } from './use-outbox'
 import { useSplashReady } from '@/components/splash-gate'
 
@@ -299,6 +300,8 @@ function buildSaleData(raw: Raw): SaleData {
 }
 
 const tablesKey = (device: PairedDevice) => `tables:${device.device_id}`
+/** ID aksi meja dari HP pelayan yang sudah diterapkan di tablet ini. */
+const actionsKey = (device: PairedDevice) => `waiter-actions:${device.device_id}`
 
 /** Panel bawah layar untuk pilihan tambahan, keranjang, dan bayar. */
 function Qty({ value, onChange, min = 1 }: { value: number; onChange: (n: number) => void; min?: number }) {
@@ -386,7 +389,14 @@ export function SaleScreen({
   const [relocate, setRelocate] = useState<string | null>(null)
   const [relocConfirm, setRelocConfirm] = useState<{ table: DiningTable; state: TableState; into?: LocalTableOrder } | null>(null)
   // Pesanan dari HP pelayan: daftar yang menunggu, dan pesanan yang sedang diterima.
-  const inbox = useWaiterInbox(device, Boolean(shift.synced && data && data.tables.length > 0))
+  // Meja yang terbuka di tablet dilaporkan bersama pertanyaan ke server (HP pelayan melihatnya).
+  const ordersRef = useRef<LocalTableOrder[] | null>(null)
+  ordersRef.current = orders
+  const inbox = useWaiterInbox(device, Boolean(shift.synced && data && data.tables.length > 0), () => deviceTables(ordersRef.current ?? []))
+  // Aksi meja dari HP pelayan: diterapkan otomatis satu per satu (lihat applyActions).
+  const applyRef = useRef<(() => void) | null>(null)
+  const applyingRef = useRef(false)
+  const handledRef = useRef<Set<string> | null>(null)
   const [waiterOpen, setWaiterOpen] = useState(false)
   const [waiterBusy, setWaiterBusy] = useState<string | null>(null)
   const [waiterMessage, setWaiterMessage] = useState<{ id: string; text: string } | null>(null)
@@ -427,6 +437,23 @@ export function SaleScreen({
       alive = false
     }
   }, [device])
+
+  // Aksi meja yang sudah diterapkan tetapi belum sempat dilaporkan (jaringan putus): jangan diterapkan dua kali.
+  useEffect(() => {
+    let alive = true
+    void getValue<string[]>(actionsKey(device))
+      .catch(() => undefined)
+      .then(list => {
+        if (alive) handledRef.current = new Set(list ?? [])
+      })
+    return () => {
+      alive = false
+    }
+  }, [device])
+
+  useEffect(() => {
+    if (inbox.actions.length) applyRef.current?.()
+  }, [inbox.actions])
 
   // Lama meja terbuka diperbarui tiap menit.
   useEffect(() => {
@@ -667,42 +694,46 @@ export function SaleScreen({
     setRelocConfirm({ table, state })
   }
 
-  /** Kirim perintah meja; bila ditolak server, tablet tidak diubah. */
-  async function sendTableChange(request: Record<string, unknown> | null, meta: TableChangeMeta): Promise<boolean> {
-    if (!request) return true
+  /** Kirim perintah meja; bila ditolak server, tablet tidak diubah dan pesan server dikembalikan. */
+  async function sendTableChange(request: Record<string, unknown> | null, meta: TableChangeMeta): Promise<string | null> {
+    if (!request) return null
     if (pendingEntries(outbox.entries ?? []).length === 0 && shift.synced) {
       const result = await sendCommand(device, 'table', request)
       if (result.ok) {
         outbox.setReachable(true)
         await outbox.enqueue({ kind: 'table', shift_id: shift.id, payload: request, meta, status: 'sent', result: result.data })
-        return true
+        return null
       }
-      if (result.kind === 'rejected') {
-        setNotice(result.message)
-        return false
-      }
+      if (result.kind === 'rejected') return result.message
       outbox.setReachable(false)
     }
     await outbox.enqueue({ kind: 'table', shift_id: shift.id, payload: request, meta })
-    return true
+    return null
   }
 
-  /** Pindah meja, atau gabung bila `into` diisi. */
+  /** Pindah meja, atau gabung bila `into` diisi. Mengembalikan pesan hasil, atau kesalahan. */
+  async function relocateBill(from: LocalTableOrder, table: DiningTable, into?: LocalTableOrder): Promise<{ error: string } | { done: string }> {
+    if (into) {
+      const plan = planMerge(orders ?? [], entries, from.id, into.id, new Date())
+      if (!plan) return { error: `Meja ${from.table_name} tidak bisa digabung ke Meja ${into.table_name}.` }
+      const error = await sendTableChange(plan.request, plan.meta)
+      if (error) return { error }
+      saveOrders(() => plan.orders)
+      return { done: `Tagihan Meja ${plan.from.table_name} digabung ke Meja ${plan.into.table_name}. Bayar dari Meja ${plan.into.table_name}.` }
+    }
+    const plan = planMove(from, entries, table)
+    const error = await sendTableChange(plan.request, plan.meta)
+    if (error) return { error }
+    saveOrders(list => list.map(o => (o.id === from.id ? plan.moved : o)))
+    return { done: `Meja ${from.table_name} pindah ke Meja ${table.name}.` }
+  }
+
   async function changeTable(from: LocalTableOrder, table: DiningTable, into?: LocalTableOrder) {
     setSeatBusy(true)
     try {
-      if (into) {
-        const plan = planMerge(orders ?? [], entries, from.id, into.id, new Date())
-        if (!plan) return
-        if (!(await sendTableChange(plan.request, plan.meta))) return
-        saveOrders(() => plan.orders)
-        setNotice(`Tagihan Meja ${plan.from.table_name} digabung ke Meja ${plan.into.table_name}. Bayar dari Meja ${plan.into.table_name}.`)
-      } else {
-        const plan = planMove(from, entries, table)
-        if (!(await sendTableChange(plan.request, plan.meta))) return
-        saveOrders(list => list.map(o => (o.id === from.id ? plan.moved : o)))
-        setNotice(`Meja ${from.table_name} pindah ke Meja ${table.name}.`)
-      }
+      const result = await relocateBill(from, table, into)
+      if ('error' in result) return setNotice(result.error)
+      setNotice(result.done)
       setRelocate(null)
       setRelocConfirm(null)
       void seating.refresh()
@@ -710,6 +741,85 @@ export function SaleScreen({
       setSeatBusy(false)
     }
   }
+
+  /** Terapkan satu aksi meja dari HP pelayan; mengembalikan kesalahan atau null. */
+  async function applyPlan(plan: Exclude<ActionPlan, { ok: false }>): Promise<string | null> {
+    if (!data || !dineIn) return 'Menu kasir belum termuat.'
+    switch (plan.kind) {
+      case 'seat': {
+        const created: LocalTableOrder = {
+          id: newId(),
+          table_id: plan.table.id,
+          table_name: plan.table.name,
+          opened_at: new Date().toISOString(),
+          charges: tableCharges(data.charges, dineIn.service_charge, data.discountFreeBps),
+          drafts: [],
+          status: 'open',
+          pax: plan.pax,
+        }
+        saveOrders(list => [...list, created])
+        return null
+      }
+      case 'pax': {
+        const id = plan.order.id
+        saveOrders(list => list.map(o => (o.id === id ? { ...o, pax: plan.pax } : o)))
+        return null
+      }
+      case 'move':
+      case 'merge': {
+        const result =
+          plan.kind === 'move'
+            ? await relocateBill(plan.order, plan.to)
+            : await relocateBill(plan.from, data.tables.find(t => t.id === plan.into.table_id)!, plan.into)
+        if ('error' in result) return result.error
+        void seating.refresh()
+        return null
+      }
+    }
+  }
+
+  /**
+   * Aksi meja dari HP pelayan, diterapkan tanpa ketukan kasir. Satu aksi yang berhasil per
+   * putaran (keadaan meja berubah); sisanya diproses pada pembaruan berikutnya. Ditunda selama
+   * kasir sedang mengirim atau mengubah meja.
+   */
+  async function applyActions() {
+    const handled = handledRef.current
+    if (applyingRef.current || !handled || !data || !orders || busy || seatBusy || waiterBusy) return
+    applyingRef.current = true
+    try {
+      for (const a of inbox.actions as TableAction[]) {
+        if (handled.has(a.id)) {
+          await inbox.finish(a.id, true, '')
+          continue
+        }
+        const plan = planTableAction(a, {
+          tables: data.tables,
+          orders,
+          seats,
+          stateOf,
+          activeIds,
+          paying: view === 'pay',
+          queueBusy: !shift.synced || pendingEntries(outbox.entries ?? []).length > 0,
+          dineIn: Boolean(dineIn),
+        })
+        const error = plan.ok ? await applyPlan(plan) : plan.reason
+        if (error) {
+          await inbox.finish(a.id, false, error)
+          continue
+        }
+        handled.add(a.id)
+        void setValue(actionsKey(device), [...handled].slice(-200)).catch(() => undefined)
+        setNotice(actionNotice(a))
+        await inbox.finish(a.id, true, '')
+        void inbox.refresh()
+        break
+      }
+    } finally {
+      applyingRef.current = false
+    }
+  }
+  applyRef.current = () => void applyActions()
 
   /** Pasangkan pesanan yang belum dapat meja ke meja ini. */
   async function assignTo(table: DiningTable, join: boolean) {
@@ -863,7 +973,7 @@ export function SaleScreen({
     if (problem) return problem
     const state = stateOf(table)
     if (state === 'billed') return `Tagihan Meja ${table.name} dibuka di perangkat kasir lain. Terima dari perangkat itu.`
-    let target = open.get(table.id) ?? orders?.find(o => o.id === seats.get(table.id)?.open_table_order_id && o.status === 'open')
+    let target = billOfTable(orders ?? [], seats, table.id)
     const created = !target
     if (!target) {
       if (!dineIn) return 'Makan di Tempat tidak aktif di outlet ini, jadi meja tidak bisa dibuka.'

@@ -25,6 +25,7 @@ export function TableBoard({
   seats,
   localIds,
   atCashier = true,
+  notes,
   onPick,
 }: {
   areas: TableArea[]
@@ -38,6 +39,8 @@ export function TableBoard({
   localIds: Set<string>
   /** Tagihan yang terbuka di kasir disebut "perangkat lain" hanya di tablet kasir. */
   atCashier?: boolean
+  /** Keterangan tambahan per meja terisi, misalnya jumlah tamu di HP pelayan. */
+  notes?: Map<string, string>
   onPick: (table: DiningTable, state: TableState) => void
 }) {
   const openIds = new Set([...open.values()].map(o => o.id))
@@ -91,6 +94,7 @@ export function TableBoard({
                           <span className="block text-ink-muted">
                             {seat && elapsed(seat.seated_at, now)}
                             {seat?.linked_table_name ? ` · Gabung ${seat.linked_table_name}` : state === 'billed' && atCashier && ' · perangkat lain'}
+                            {notes?.get(t.id) && ` · ${notes.get(t.id)}`}
                           </span>
                         </span>
                       )}
