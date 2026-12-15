@@ -14,6 +14,8 @@ import {
   dayState,
   dayStateName,
   defaultDay,
+  HANDOVER_BUCKET,
+  handoverPath,
   isLatestSettled,
   queueStatusText,
   signed,
@@ -25,6 +27,7 @@ import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
 import { voidReasonName } from '@/lib/void'
 import { reopenDay, settleDay } from './actions'
+import { HandoverPhoto } from './handover-photo'
 
 const isUuid = (v: string | undefined): v is string => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
 
@@ -74,6 +77,8 @@ export default async function SettlementPage({
     }),
     supabase.from('outlets').select('id, code, name, active, timezone').eq('business_id', id).order('active', { ascending: false }).order('code'),
   ])
+  // Terpisah: bila kolomnya belum ada di database, foto serah terima tidak ditampilkan.
+  const photoModes = await supabase.from('outlets').select('id, handover_photo').eq('business_id', id)
   if (outlets.error) throw new Error('Data tidak bisa dimuat')
   if (canSettle.data !== true) return note('Anda tidak punya izin Settlement. Izin ini diberikan pemilik usaha di halaman Izin.')
   const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], chosen)
@@ -92,7 +97,7 @@ export default async function SettlementPage({
   const day = (isUuid(search.hari) ? days.data.find(d => d.id === search.hari) : undefined) ?? defaultDay(days.data)
   if (!day) return note('Belum ada hari bisnis di outlet ini. Hari bisnis dibuka otomatis saat kasir membuka shift pertama.', picker)
 
-  const [preview, history, costGaps] = await Promise.all([
+  const [preview, history, costGaps, photoRows, photoFiles] = await Promise.all([
     supabase.rpc('settlement_preview', { target_day: day.id }),
     supabase
       .from('settlements')
@@ -101,6 +106,9 @@ export default async function SettlementPage({
       .order('version', { ascending: false }),
     // Hanya peringatan; bila gagal dimuat, halaman tetap tampil tanpa peringatan ini.
     supabase.rpc('day_cost_gaps', { target_day: day.id }),
+    // Foto per versi; bila gagal dimuat, riwayat tampil tanpa foto.
+    supabase.from('settlements').select('id, handover_photo_path').eq('business_day_id', day.id),
+    supabase.storage.from(HANDOVER_BUCKET).list(`${id}/${outletId}/${day.id}`),
   ])
   if (preview.error) return note(preview.error.code === 'P0001' ? preview.error.message : 'Data tidak bisa dimuat.', picker)
   if (history.error) throw new Error('Data tidak bisa dimuat')
@@ -108,6 +116,17 @@ export default async function SettlementPage({
   const { checklist: chk, summary: sum } = p
   const costGap = costGapText(costGaps.error ? null : (costGaps.data as DayCostGaps))
   const state = dayState(day)
+
+  // Foto serah terima: untuk versi Settlement berikutnya selama hari belum dikunci.
+  const photoMode = photoModes.error ? 'off' : ((photoModes.data.find(o => o.id === outletId)?.handover_photo as string | undefined) ?? 'optional')
+  const nextVersion = Math.max(0, ...history.data.map(h => h.version as number)) + 1
+  const nextPhoto = handoverPath(id, outletId, day.id, nextVersion)
+  const hasNextPhoto = !photoFiles.error && photoFiles.data.some(f => f.name === `${nextVersion}.jpg`)
+  const photoPaths = new Map((photoRows.error ? [] : photoRows.data).map(r => [r.id as string, r.handover_photo_path as string | null]))
+  const signedPaths = [...(hasNextPhoto && state !== 'settled' ? [nextPhoto] : []), ...[...photoPaths.values()].filter((v): v is string => !!v)]
+  const signed_ = signedPaths.length ? await supabase.storage.from(HANDOVER_BUCKET).createSignedUrls(signedPaths, 600) : { data: [] }
+  const photoUrl = new Map((signed_.data ?? []).filter(r => r.signedUrl).map(r => [r.path as string, r.signedUrl as string]))
+  const photoMissing = photoMode === 'required' && !hasNextPhoto
 
   const people = [...new Set(history.data.flatMap(h => [h.settled_by, h.reopened_by]).filter((u): u is string => !!u))]
   const profiles = people.length ? await supabase.from('profiles').select('user_id, full_name').in('user_id', people) : { data: [] }
@@ -173,10 +192,15 @@ export default async function SettlementPage({
           <p className="small text-ink-muted">Semua syarat terpenuhi. Periksa ringkasan di bawah, lalu Settlement.</p>
         )}
         <div className="flex flex-wrap gap-2">
-          {state !== 'settled' && !chk.blocked && (
+          {state !== 'settled' && !chk.blocked && !photoMissing && (
             <Link href={`${here}&aksi=settlement`} scroll={false} replace className="btn btn-primary">
               Settlement
             </Link>
+          )}
+          {state !== 'settled' && !chk.blocked && photoMissing && (
+            <button type="button" className="btn btn-primary" disabled>
+              Settlement
+            </button>
           )}
           {reopenable && (
             <Link href={`${here}&aksi=buka-ulang`} scroll={false} replace className="btn">
@@ -185,6 +209,14 @@ export default async function SettlementPage({
           )}
         </div>
       </section>
+
+      {state !== 'settled' && photoMode !== 'off' && (
+        <section className="card space-y-3">
+          <h2 className="heading">Foto Serah Terima Uang</h2>
+          <p className="small text-ink-muted">Satu foto uang yang diserahkan PIC untuk Settlement versi {nextVersion}. Foto diperkecil di perangkat sebelum diunggah.</p>
+          <HandoverPhoto path={nextPhoto} url={photoUrl.get(nextPhoto) ?? null} required={photoMode === 'required'} />
+        </section>
+      )}
 
       {state !== 'settled' && (
         <section className="card space-y-4">
@@ -263,6 +295,16 @@ export default async function SettlementPage({
           <Stat label="Dikembalikan" value={formatRupiah(sum.refunded)} />
           <Stat label="Selisih Kas" value={signed(sum.cash_difference, formatRupiah)} alert={sum.cash_difference !== 0} />
         </div>
+        {sum.sales_collect && (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <Stat label="Gross Sales" value={formatRupiah(sum.sales_collect.gross_sales)} />
+            <Stat label="MDR Perkiraan" value={formatRupiah(sum.sales_collect.mdr_estimate)} />
+            <Stat label="Sales Collect" value={formatRupiah(sum.sales_collect.sales_collect)} sub="Sementara, sampai MDR sebenarnya dicatat" />
+            <Stat label="Revenue" value={formatRupiah(sum.sales_collect.revenue)} sub="Sales Collect tanpa pajak dan service" />
+            <Stat label="Transaksi" value={String(sum.sales_collect.transactions)} />
+            <Stat label="Pax" value={String(sum.sales_collect.pax)} sub={sum.sales_collect.pax_transactions < sum.sales_collect.transactions ? `dari ${sum.sales_collect.pax_transactions} transaksi` : undefined} />
+          </div>
+        )}
 
         {flags.length > 0 && (
           <div className="rounded-md border border-line bg-surface-200 px-4 py-3">
@@ -395,6 +437,11 @@ export default async function SettlementPage({
                   </span>
                 </p>
                 {h.cash_note && <p className="text-ink-muted">Catatan selisih: {h.cash_note}</p>}
+                {photoUrl.get(photoPaths.get(h.id) ?? '') && (
+                  <a href={photoUrl.get(photoPaths.get(h.id) ?? '')} target="_blank" rel="noreferrer" className="font-semibold text-brand underline">
+                    Lihat Foto Serah Terima
+                  </a>
+                )}
                 {h.unknown_confirmed && <p className="text-ink-muted">Dikonfirmasi walau ada perangkat yang belum melapor.</p>}
                 {h.reopened_at && (
                   <p className="text-ink-muted">

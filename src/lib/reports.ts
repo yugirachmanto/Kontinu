@@ -1,6 +1,7 @@
 /** Laporan back office: jenis, data dari database, dan tabel yang sama untuk layar dan berkas Excel. */
 import { average, type DashboardTotals } from './dashboard'
 import { sortMethods, type PaymentKind } from './payment-methods'
+import type { SalesCollect } from './settlement'
 import { formatBusinessDate } from './shifts'
 
 export const reportKinds = {
@@ -32,6 +33,11 @@ export const reportKinds = {
     db: 'outlet',
     title: 'Perbandingan Outlet',
     note: 'Satu baris per outlet. Pilih Semua Outlet di header untuk membandingkan seluruh outlet.',
+  },
+  'sales-collect': {
+    db: 'collect',
+    title: 'Sales Collect',
+    note: 'Gross Sales − diskon − void − MDR perkiraan = Sales Collect; dikurangi pajak dan service = Revenue. Sementara sampai MDR sebenarnya dicatat di Accounting.',
   },
 } as const
 export type ReportSlug = keyof typeof reportKinds
@@ -75,6 +81,7 @@ export type ReportData = Common & {
   }[]
   months?: { month: string; outlet: string; receipts: number; net: number; service: number; tax: number; total: number }[]
   by_outlet?: (DashboardTotals & { code: string; name: string })[]
+  collect?: (SalesCollect & { date: string; outlet: string; status: 'belum' | 'sementara' | 'final' })[]
 }
 
 export type Cell = string | number | null
@@ -306,6 +313,44 @@ export function outletTable(data: ReportData): Table {
   }
 }
 
+const collectStatus = { belum: 'Belum Settlement', sementara: 'Sementara', final: null } as const
+
+/** Sales Collect per tanggal operasional (dan outlet bila lebih dari satu). Rata-rata dari Sales Collect. */
+export function collectTable(data: ReportData): Table {
+  const rows = data.collect ?? []
+  const manyOutlets = new Set(rows.map(r => r.outlet)).size > 1 || data.outlets > 1
+  const columns: [string, boolean, (r: SalesCollect) => number][] = [
+    ['Gross Sales', true, r => r.gross_sales],
+    ['Diskon', true, r => r.discounts],
+    ['Void', true, r => r.voids],
+    ['MDR Perkiraan', true, r => r.mdr_estimate],
+    ['Sales Collect', true, r => r.sales_collect],
+    ['Pajak', true, r => r.tax],
+    ['Service', true, r => r.service],
+    ['Revenue', true, r => r.revenue],
+    ['Transaksi', false, r => r.transactions],
+    ['Pax', false, r => r.pax],
+  ]
+  const averages = (r: SalesCollect) => [average(r.sales_collect, r.transactions), average(r.sales_collect, r.pax)]
+  const totals = Object.fromEntries(columns.map(([name, , pick]) => [name, sum(rows, pick)]))
+  return {
+    header: ['Tanggal', ...(manyOutlets ? ['Outlet'] : []), ...columns.map(c => c[0]), 'Rata-rata per Transaksi', 'Rata-rata per Pax'],
+    numeric: [false, ...(manyOutlets ? [false] : []), ...columns.map(() => true), true, true],
+    money: [false, ...(manyOutlets ? [false] : []), ...columns.map(c => c[1]), true, true],
+    rows: rows.map(r => [date(r.date), ...(manyOutlets ? [r.outlet] : []), ...columns.map(c => c[2](r)), ...averages(r)]),
+    flags: rows.map(r => collectStatus[r.status]),
+    total: rows.length
+      ? [
+          'Total',
+          ...(manyOutlets ? [''] : []),
+          ...columns.map(c => totals[c[0]]!),
+          average(totals['Sales Collect']!, totals['Transaksi']!),
+          average(totals['Sales Collect']!, totals['Pax']!),
+        ]
+      : undefined,
+  }
+}
+
 export function reportTables(slug: ReportSlug, data: ReportData): Table[] {
   switch (slug) {
     case 'harian':
@@ -322,5 +367,7 @@ export function reportTables(slug: ReportSlug, data: ReportData): Table[] {
       return [taxTable(data)]
     case 'per-outlet':
       return [outletTable(data)]
+    case 'sales-collect':
+      return [collectTable(data)]
   }
 }

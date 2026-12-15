@@ -4,6 +4,7 @@ import { History, LayoutDashboard, LogOut } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { differenceKind, differenceName } from '@/lib/cashier'
+import type { IdentityMode } from '@/lib/customer'
 import { deviceNumber, formatTime, pairedDeviceKey, type PairedDevice } from '@/lib/devices'
 import { formatAmount, formatRupiah, parsePrice } from '@/lib/menu'
 import { getValue, setValue } from '@/lib/offline-db'
@@ -52,6 +53,8 @@ interface CashierInfo {
   receiptHeader?: ReceiptHeader
   /** Tunai aktif di outlet ini. Salinan lama: tidak ada, dianggap aktif. */
   cashEnabled?: boolean
+  /** Aturan identitas pelanggan usaha. Salinan lama: tidak ada, dianggap tidak ditanya. */
+  identityMode?: IdentityMode
 }
 
 interface ClosedSummary {
@@ -91,7 +94,7 @@ function withTimeout<T>(promise: PromiseLike<T>, ms = 8_000): Promise<T> {
 /** Ambil keadaan outlet dan perangkat dari server; gagal bila tidak tersambung. */
 async function fetchInfo(device: PairedDevice, userId: string) {
   const supabase = browserClient()
-  const [me, outlet, settings, day, lastDay, shifts, canDiscount, canCompliment, canVoid, canOffice, canClose, canReopen, business, profile, receipt] = await withTimeout(
+  const [me, outlet, settings, day, lastDay, shifts, canDiscount, canCompliment, canVoid, canOffice, canClose, canReopen, business, identity, profile, receipt] = await withTimeout(
     Promise.all([
       supabase.from('devices').select('revoked_at, is_primary').eq('id', device.device_id).maybeSingle(),
       supabase.from('outlets').select('timezone, day_cutoff_minutes').eq('id', device.outlet_id).maybeSingle(),
@@ -116,6 +119,8 @@ async function fetchInfo(device: PairedDevice, userId: string) {
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'close_day' }),
       supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'reopen_day' }),
       supabase.from('businesses').select('name').eq('id', device.business_id).maybeSingle(),
+      // Terpisah dari nama usaha: bila gagal dibaca, isian identitas disembunyikan saja.
+      supabase.from('businesses').select('customer_identity_mode').eq('id', device.business_id).maybeSingle(),
       supabase.from('profiles').select('full_name').eq('user_id', userId).maybeSingle(),
       supabase
         .from('receipt_settings')
@@ -143,6 +148,7 @@ async function fetchInfo(device: PairedDevice, userId: string) {
       resume: canClose.data === true || canReopen.data === true,
     },
     businessName: (business.data?.name as string | undefined) ?? '',
+    identityMode: identity.error ? null : ((identity.data?.customer_identity_mode as IdentityMode | undefined) ?? 'off'),
     fullName: (profile.data?.full_name as string | undefined) ?? '',
     // Gagal dibaca (misalnya migrasi belum ada): struk tetap tercetak tanpa kepala outlet.
     receiptHeader: receipt.data ? toReceiptHeader(receipt.data as ReceiptSettingsRow) : undefined,
@@ -240,6 +246,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         cashierName: server.fullName.trim() || email.split('@')[0],
         receiptHeader: server.receiptHeader ?? cached?.receiptHeader,
         cashEnabled: (server.settings?.cash_enabled as boolean | undefined) ?? true,
+        identityMode: server.identityMode ?? cached?.identityMode ?? 'off',
       }
       await setValue(infoKey(d), info).catch(() => undefined)
       // Salinan penyetuju dan PIN-nya untuk persetujuan tanpa internet.
@@ -797,6 +804,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         shift={shift}
         userId={userId}
         can={info.can ?? { discount: false, compliment: false }}
+        identityMode={info.identityMode ?? 'off'}
         outbox={outbox}
         timezone={info.timezone}
         receiptHead={{

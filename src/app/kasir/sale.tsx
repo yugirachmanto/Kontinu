@@ -3,6 +3,7 @@
 import { ArrowRightLeft, ChefHat, Gift, LayoutGrid, Minus, Pencil, Percent, Plus, Printer, ShoppingBag, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cashierError } from '@/lib/cashier'
+import { checkIdentity, clampPax, type IdentityMode } from '@/lib/customer'
 import type { ChargeRow } from '@/lib/charges'
 import { formatTime, type PairedDevice } from '@/lib/devices'
 import { formatAmount, formatRupiah, parsePrice } from '@/lib/menu'
@@ -321,6 +322,7 @@ export function SaleScreen({
   header,
   timezone,
   receiptHead,
+  identityMode,
 }: {
   device: PairedDevice
   shift: LocalShift
@@ -330,6 +332,8 @@ export function SaleScreen({
   receiptHead: { business: string; outlet: string; cashier: string; header?: ReceiptHeader }
   /** Izin kasir sendiri untuk diskon dan compliment. */
   can: { discount: boolean; compliment: boolean }
+  /** Aturan identitas pelanggan usaha: isian nama PIC dan nomor HP di layar Bayar. */
+  identityMode: IdentityMode
   outbox: Outbox
   header: ReactNode
 }) {
@@ -343,6 +347,11 @@ export function SaleScreen({
   const [channelRef, setChannelRef] = useState('')
   // Nama pelanggan atau nomor meja untuk pesanan langsung; dicetak di struk dan tiket dapur.
   const [customer, setCustomer] = useState('')
+  // Jumlah tamu pesanan langsung Makan di Tempat; pesanan meja menyimpannya di tagihan meja.
+  const [walkPax, setWalkPax] = useState(1)
+  // Identitas pelanggan (bila diaktifkan usaha): diisi sebelum Selesaikan.
+  const [picName, setPicName] = useState('')
+  const [phone, setPhone] = useState('')
   const [cart, setCart] = useState<CartLine[]>([])
   // editKey: baris keranjang yang sedang diubah pilihannya; tanpa itu, baris baru.
   const [picking, setPicking] = useState<{ item: SellItem; selected: string[]; qty: number; note: string; editKey?: string } | null>(null)
@@ -465,6 +474,13 @@ export function SaleScreen({
   }, [cart, activeId, saveOrders])
 
   const kind: OrderType = order ? 'dine_in' : orderType
+  const pax = order ? clampPax(order.pax ?? 1) : walkPax
+  function changePax(next: number) {
+    const value = clampPax(next)
+    if (!order) return setWalkPax(value)
+    const id = order.id
+    saveOrders(list => list.map(o => (o.id === id ? { ...o, pax: value } : o)))
+  }
   const typeSetting = data?.types.find(t => t.order_type === kind)
   const channel = kind === 'online' ? (data?.channels.find(c => c.id === channelId) ?? null) : null
   const chargeRow = order ? chargeRowOf(order.charges) : data?.charges
@@ -732,6 +748,7 @@ export function SaleScreen({
         charges: tableCharges(data.charges, dineIn.service_charge, data.discountFreeBps),
         drafts: [],
         status: 'open',
+        pax: 1,
       }
       const created = target
       saveOrders(list => [...list, created])
@@ -910,6 +927,8 @@ export function SaleScreen({
               ? [{ method_id: cash.id, tendered: tenderedValue }]
               : []),
           ]
+    const identity = checkIdentity(identityMode, picName, phone)
+    if (!identity.ok) return setMessage(identity.error)
     const customerLabel = order ? '' : customer.trim()
     // Meja pilihan saat bayar, hanya untuk pesanan langsung Makan di Tempat.
     const seatTo = !order && kind === 'dine_in' && seatOn ? seatPick : null
@@ -929,6 +948,11 @@ export function SaleScreen({
       channel_id: channel?.id ?? null,
       channel_order_ref: kind === 'online' ? channelRef.trim() : null,
       customer_label: customerLabel || null,
+      // Jumlah tamu hanya untuk Makan di Tempat; server mencatat 1 untuk jenis lain.
+      ...(kind === 'dine_in' ? { pax } : {}),
+      ...(identity.pic_name ? { pic_name: identity.pic_name } : {}),
+      ...(identity.customer_phone ? { customer_phone: identity.customer_phone } : {}),
+      ...(identity.identity_refused ? { identity_refused: true } : {}),
       ...(seatTo ? { seat_table_id: seatTo.table.id, seat_join: seatTo.join } : {}),
       items: cart.map(l => {
         const item = data.items.get(l.itemId)
@@ -1054,6 +1078,9 @@ export function SaleScreen({
       setNotice('')
       setChannelRef('')
       setCustomer('')
+      setWalkPax(1)
+      setPicName('')
+      setPhone('')
       setView('menu')
     }
     setBusy(true)
@@ -1778,6 +1805,37 @@ export function SaleScreen({
             </div>
           }
         >
+          {(kind === 'dine_in' || identityMode !== 'off') && (
+            <div className="space-y-3 border-b border-line pb-4">
+              {kind === 'dine_in' && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-semibold">Jumlah Tamu</span>
+                  <Qty value={pax} onChange={changePax} />
+                </div>
+              )}
+              {identityMode !== 'off' && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    Nama PIC <span className="font-normal text-ink-muted">(opsional)</span>
+                    <input className="field" value={picName} onChange={e => setPicName(e.target.value)} maxLength={60} autoComplete="off" />
+                  </label>
+                  <label className="block">
+                    No. HP {identityMode === 'optional' && <span className="font-normal text-ink-muted">(opsional)</span>}
+                    <input
+                      className="field font-mono"
+                      inputMode="tel"
+                      value={phone}
+                      onChange={e => setPhone(e.target.value)}
+                      maxLength={20}
+                      placeholder="0812 3456 7890"
+                      autoComplete="off"
+                    />
+                    <span className="hint">Ketik 0 bila pelanggan tidak mau memberi nomor.</span>
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
           {kind === 'online' ? (
             <p>
               Dibayar lewat <span className="font-semibold">{channel?.name ?? 'kanal'}</span>. Tidak masuk kas laci.

@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { failure, text, type FormState } from '@/lib/form'
-import { defaultCutoffMinutes, formatCutoff, isTimezone, normalizeOutletCode, parseCutoff } from '@/lib/outlet'
+import { defaultCutoffMinutes, formatCutoff, handoverPhotoModes, isTimezone, normalizeOutletCode, parseCutoff } from '@/lib/outlet'
 import { requireUser } from '@/lib/supabase/server'
 
 // Pemeriksaan di sini hanya untuk pesan yang jelas; izin dan batasan tetap ditegakkan database.
@@ -68,4 +68,21 @@ export async function setOutletActive(_: FormState, data: FormData): Promise<For
   if (!changed.length) return { ok: false, message: 'Tidak tersimpan. Hanya pemilik dengan langganan aktif yang bisa mengubah outlet.' }
   revalidatePath(`/usaha/${business}`, 'layout')
   return { ok: true, message: active ? 'Outlet diaktifkan.' : 'Outlet dinonaktifkan.' }
+}
+
+export async function setHandoverPhoto(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const business = text(data, 'business')
+  const mode = text(data, 'handover_photo')
+  if (!handoverPhotoModes.some(m => m.value === mode)) return { ok: false, message: 'Pilih aturan foto serah terima.' }
+  const { data: changed, error } = await supabase
+    .from('outlets')
+    .update({ handover_photo: mode })
+    .eq('business_id', business)
+    .eq('id', text(data, 'outlet'))
+    .select('id')
+  if (error) return failure(error)
+  if (!changed.length) return { ok: false, message: 'Tidak tersimpan. Hanya pemilik dengan langganan aktif yang bisa mengubah outlet.' }
+  revalidatePath(`/usaha/${business}`, 'layout')
+  return { ok: true, message: 'Aturan foto tersimpan.' }
 }

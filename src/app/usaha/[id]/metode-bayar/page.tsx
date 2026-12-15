@@ -4,10 +4,11 @@ import { ActionForm } from '@/components/action-form'
 import { CancelLink, Confirm, Drawer } from '@/components/overlay'
 import { PageTitle } from '@/components/page-title'
 import { Select } from '@/components/select'
-import { addableKinds, isSystemKind, paymentKindHint, paymentKindName, sortMethods, type PaymentKind } from '@/lib/payment-methods'
+import { identityModes, type IdentityMode } from '@/lib/customer'
+import { addableKinds, formatMdr, hasMdr, isSystemKind, paymentKindHint, paymentKindName, sortMethods, type PaymentKind } from '@/lib/payment-methods'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
-import { addMethod, deleteMethod, updateMethod } from './actions'
+import { addMethod, deleteMethod, setIdentityMode, updateMethod } from './actions'
 
 type Search = { panel?: string; metode?: string; hapus?: string }
 
@@ -28,12 +29,15 @@ export default async function PaymentMethodsPage({
   const search = await searchParams
   const { supabase } = await requireUser()
   await requireAnyPermission(supabase, id, ['manage_charges'])
-  const [methods, links, outlets, cashRows, canEdit] = await Promise.all([
+  const [methods, links, outlets, cashRows, canEdit, mdrRows, identity] = await Promise.all([
     supabase.from('payment_methods').select('id, name, kind').eq('business_id', id),
     supabase.from('outlet_payment_methods').select('outlet_id, method_id').eq('business_id', id),
     supabase.from('outlets').select('id, code, name, active').eq('business_id', id).order('code'),
     supabase.from('charge_settings').select('outlet_id, cash_enabled').eq('business_id', id),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_charges' }),
+    // Terpisah: bila kolomnya belum ada di database, halaman tetap tampil tanpa MDR dan aturan identitas.
+    supabase.from('payment_methods').select('id, mdr_estimate_pct').eq('business_id', id),
+    supabase.from('businesses').select('customer_identity_mode').eq('id', id).maybeSingle(),
   ])
   if (methods.error || links.error || outlets.error || cashRows.error) throw new Error('Data tidak bisa dimuat')
 
@@ -48,6 +52,9 @@ export default async function PaymentMethodsPage({
       ? cashOutlets
       : links.data.filter(l => l.method_id === methodId).map(l => l.outlet_id as string)
   const hidden = <input type="hidden" name="business" value={id} />
+  const mdrOn = !mdrRows.error
+  const mdrOf = new Map((mdrRows.data ?? []).map(r => [r.id as string, Number(r.mdr_estimate_pct)]))
+  const identityMode = identity.error ? null : ((identity.data?.customer_identity_mode as IdentityMode | undefined) ?? 'off')
 
   const editing = editable ? all.find(m => m.id === search.metode) : undefined
   const deleting = editable ? all.find(m => m.id === search.hapus && !isSystemKind(m.kind)) : undefined
@@ -83,6 +90,20 @@ export default async function PaymentMethodsPage({
     </label>
   )
 
+  const mdrField = (m?: Method) => (
+    <label className="block">
+      MDR Perkiraan <span className="font-normal text-ink-muted">(%)</span>
+      <input
+        className="field w-32 font-mono"
+        name="mdr"
+        inputMode="decimal"
+        defaultValue={m ? String(mdrOf.get(m.id) ?? 0).replace('.', ',') : '0'}
+        maxLength={6}
+      />
+      <span className="hint">Potongan bank atau penyedia, misalnya 0,7 untuk QRIS. Dipakai untuk Sales Collect sementara sampai angka sebenarnya dicatat.</span>
+    </label>
+  )
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-4">
@@ -110,6 +131,11 @@ export default async function PaymentMethodsPage({
               <th scope="col">Metode</th>
               <th scope="col">Jenis</th>
               <th scope="col">Aktif di Outlet</th>
+              {mdrOn && (
+                <th scope="col" className="text-right">
+                  MDR Perkiraan
+                </th>
+              )}
               <th scope="col" className="w-px">
                 <span className="sr-only">Aksi</span>
               </th>
@@ -143,6 +169,7 @@ export default async function PaymentMethodsPage({
                       <span className="tag">Belum Aktif</span>
                     )}
                   </td>
+                  {mdrOn && <td className="text-right font-mono">{hasMdr(method.kind) ? formatMdr(mdrOf.get(method.id) ?? 0) : '—'}</td>}
                   <td className="text-right whitespace-nowrap">
                     {editable && (
                       <>
@@ -181,6 +208,26 @@ export default async function PaymentMethodsPage({
         Metode lain bisa dihapus setelah dinonaktifkan di semua outlet.
       </p>
 
+      {identityMode && (
+        <section className="space-y-3 rounded-md border border-line bg-surface-200 p-4">
+          <div>
+            <h2 className="font-semibold">Identitas Pelanggan di Kasir</h2>
+            <p className="small text-ink-muted">
+              Nama PIC dan nomor HP diisi di layar Bayar. Nomor HP dipakai untuk mengenali pelanggan yang datang lagi; hanya pemilik dan manager yang bisa
+              melihatnya.
+            </p>
+          </div>
+          {editable ? (
+            <ActionForm action={setIdentityMode} submit="Simpan Aturan">
+              {hidden}
+              <Select label="Aturan" name="mode" defaultValue={identityMode} options={identityModes.map(m => ({ value: m.value, label: m.label, hint: m.hint }))} />
+            </ActionForm>
+          ) : (
+            <p>{identityModes.find(m => m.value === identityMode)?.label}</p>
+          )}
+        </section>
+      )}
+
       {editable && search.panel === 'tambah' && (
         <Drawer title="Tambah Metode" closeHref={base}>
           <ActionForm action={addMethod} submit="Tambah Metode" extra={<CancelLink href={base} />}>
@@ -193,6 +240,7 @@ export default async function PaymentMethodsPage({
               options={addableKinds.map(k => ({ value: k, label: paymentKindName[k], hint: paymentKindHint[k] }))}
               help="Jenis tidak bisa diubah setelah disimpan. Dipakai untuk mengelompokkan laporan."
             />
+            {mdrOn && mdrField()}
             {outletList()}
           </ActionForm>
         </Drawer>
@@ -205,6 +253,7 @@ export default async function PaymentMethodsPage({
             <input type="hidden" name="method" value={editing.id} />
             {nameField(editing)}
             <p className="small text-ink-muted">Jenis: {paymentKindName[editing.kind]}</p>
+            {mdrOn && hasMdr(editing.kind) && mdrField(editing)}
             {editing.kind === 'channel' ? (
               <p className="small rounded-md border border-line bg-surface-100 px-3 py-2 text-ink-muted">
                 {paymentKindHint[editing.kind]}

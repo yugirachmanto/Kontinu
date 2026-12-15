@@ -1,15 +1,16 @@
 import { notFound } from 'next/navigation'
 import { ActionForm } from '@/components/action-form'
-import { formatCutoff, timezoneName, type Timezone } from '@/lib/outlet'
+import { Select } from '@/components/select'
+import { formatCutoff, handoverPhotoModes, timezoneName, type HandoverPhoto, type Timezone } from '@/lib/outlet'
 import { requireUser } from '@/lib/supabase/server'
-import { setOutletActive, updateOutlet } from '../actions'
+import { setHandoverPhoto, setOutletActive, updateOutlet } from '../actions'
 import { OutletFields } from '../fields'
 
 /** Tab Umum: identitas outlet dan statusnya. */
 export default async function OutletGeneralPage({ params }: { params: Promise<{ id: string; outletId: string }> }) {
   const { id, outletId } = await params
   const { supabase, user } = await requireUser()
-  const [{ data: outlet }, { data: me }] = await Promise.all([
+  const [{ data: outlet }, { data: me }, photo] = await Promise.all([
     supabase
       .from('outlets')
       .select('id, code, name, timezone, day_cutoff_minutes, active')
@@ -17,8 +18,11 @@ export default async function OutletGeneralPage({ params }: { params: Promise<{ 
       .eq('id', outletId)
       .maybeSingle(),
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
+    // Terpisah: bila kolomnya belum ada di database, pengaturan foto disembunyikan saja.
+    supabase.from('outlets').select('handover_photo').eq('id', outletId).maybeSingle(),
   ])
   if (!outlet) notFound()
+  const handover = photo.error ? null : ((photo.data?.handover_photo as HandoverPhoto | undefined) ?? 'optional')
   // Hanya untuk tampilan; database yang menolak bila bukan pemilik.
   const isOwner = me?.role === 'owner' && me.active
   const hidden = (
@@ -67,7 +71,23 @@ export default async function OutletGeneralPage({ params }: { params: Promise<{ 
         </ActionForm>
       </section>
 
-      <section className="card space-y-3">
+      {handover && (
+        <section className="card space-y-3 lg:col-start-1">
+          <h2 className="heading">Foto Serah Terima Uang</h2>
+          <p className="small text-ink-muted">Saat Settlement, PIC memotret uang yang diserahkan. Foto hanya bisa dilihat pemilik, manager, dan yang boleh Settlement di outlet ini.</p>
+          <ActionForm action={setHandoverPhoto} submit="Simpan Aturan">
+            {hidden}
+            <Select
+              label="Aturan"
+              name="handover_photo"
+              defaultValue={handover}
+              options={handoverPhotoModes.map(m => ({ value: m.value, label: m.label, hint: m.hint }))}
+            />
+          </ActionForm>
+        </section>
+      )}
+
+      <section className="card space-y-3 lg:col-start-2 lg:row-start-1">
         <h2 className="heading">Status Outlet</h2>
         <p className="small text-ink-muted">
           {outlet.active
