@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cashTable, outletTable, reportKinds, reportTables, staffTables, taxTable, type ReportData } from '../../src/lib/reports'
+import { averagePerPax } from '../../src/lib/settlement'
 
 const base: ReportData = { from: '2026-12-01', to: '2026-12-15', outlets: 1, unsettled: { days: 0, receipts: 0 } }
 const totals = { receipts: 0, gross: 0, discount: 0, net: 0, service: 0, tax: 0, total: 0, item_sales: 0, void_value: 0, compliment: 0, voids: 0, refund: 0 }
@@ -86,9 +87,32 @@ describe('laporan Sales Collect', () => {
     expect(t.header.slice(-2)).toEqual(['Rata-rata per Transaksi', 'Rata-rata per Pax'])
     expect(t.flags).toEqual(['Sementara', 'Belum Settlement'])
     expect(t.rows[0]!.slice(-2)).toEqual([25000, 12500])
-    // Tanpa pax: rata-rata per pax 0, bukan pembagian dengan nol.
-    expect(t.rows[1]!.slice(-1)).toEqual([0])
+    // Tanpa pax: ditulis "—", bukan Rp0 dan bukan pembagian dengan nol.
+    expect(t.rows[1]!.slice(-1)).toEqual(['—'])
     expect(t.total!.slice(-4)).toEqual([5, 8, 30000, 18750])
+  })
+
+  it('rata-rata per pax hanya dari Sales Collect transaksi yang pax-nya tercatat', () => {
+    const t = reportTables('sales-collect', {
+      from: '2026-12-01',
+      to: '2026-12-02',
+      outlets: 1,
+      unsettled: { days: 0, receipts: 0 },
+      collect: [
+        // 3 transaksi, hanya 2 ber-pax (5 tamu, Sales Collect 60.000).
+        { ...row('2026-12-01', 'U1', 'sementara', 100000, 3, 5), pax_transactions: 2, pax_sales_collect: 60000 },
+        { ...row('2026-12-02', 'U1', 'sementara', 40000, 1, 2), pax_sales_collect: 40000 },
+      ],
+    })[0]!
+    expect(t.rows[0]!.slice(-1)).toEqual([12000])
+    expect(t.rows[1]!.slice(-1)).toEqual([20000])
+    expect(t.total!.slice(-1)).toEqual([14286])
+  })
+
+  it('data lama tanpa pax_sales_collect: rata-rata per pax kosong bila ada transaksi tanpa pax', () => {
+    expect(averagePerPax({ sales_collect: 100000, transactions: 3, pax: 5, pax_transactions: 2 })).toBeNull()
+    expect(averagePerPax({ sales_collect: 100000, transactions: 2, pax: 5, pax_transactions: 2 })).toBe(20000)
+    expect(averagePerPax({ sales_collect: 100000, transactions: 2, pax: 0, pax_transactions: 0, pax_sales_collect: 0 })).toBeNull()
   })
 
   it('kolom Outlet muncul bila lebih dari satu outlet', () => {

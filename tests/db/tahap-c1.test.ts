@@ -150,6 +150,27 @@ describe('MDR perkiraan dan Sales Collect', () => {
     ])
     await expect(as(users.cashier, `select sales_report('${business}', null, '${d}', '${d}', 'collect')`)).rejects.toThrow(/Lihat Ringkasan Lengkap/)
   })
+
+  it('Sales Collect untuk Rata-rata per Pax hanya dari transaksi yang pax-nya tercatat', async () => {
+    const d = (await db.query<{ d: string }>(`select business_date::text as d from business_days limit 1`)).rows[0]!.d
+    const r = (await one(users.owner, `select sales_report('${business}', null, '${d}', '${d}', 'collect') as r`)).r as { collect: Record<string, unknown>[] }
+    // A 33.000 − MDR 231 (0,7%), B 11.000 tunai, kiriman ulang 11.000 tunai. C dan D (tanpa pax) tidak ikut.
+    expect(r.collect[0]).toMatchObject({ sales_collect: 87653, pax: 6, pax_transactions: 3, pax_sales_collect: 54769 })
+  })
+
+  it('bila semua transaksi punya pax, Sales Collect-nya sama dengan Sales Collect harian', async () => {
+    // Fungsi app tidak bisa dipanggil pengguna; dicek langsung, perubahan dibatalkan.
+    const ids = (await db.query<{ id: string }>(`select id from orders where pax is null`)).rows.map(r => r.id)
+    await db.query(`begin`)
+    try {
+      await db.query(`update orders set pax = 1 where id = any($1::uuid[])`, [ids])
+      const r = (await db.query<{ r: Record<string, number> }>(`select app.sales_collect(array['${outlet}']::uuid[], current_date - 30, current_date + 30) as r`)).rows[0]!.r
+      expect(r.pax_transactions).toBe(r.transactions)
+      expect(r.pax_sales_collect).toBe(r.sales_collect)
+    } finally {
+      await db.query(`rollback`)
+    }
+  })
 })
 
 describe('foto serah terima dan Settlement', () => {
