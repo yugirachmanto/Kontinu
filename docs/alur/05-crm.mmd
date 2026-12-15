@@ -1,0 +1,44 @@
+flowchart TB
+  %% CRM & Marketing lintas departemen v2. Data pelanggan diisi di POS, dibaca produk CRM.
+  subgraph CU["Pelanggan"]
+    direction TB
+    e1["Sebut nama dan nomor HP atau WA,<br/>boleh menolak"]:::baru
+    e2["Scan QR di struk: nilai 1 sampai 5<br/>tujuh aspek, dan NPS 0 sampai 10"]:::baru
+    e3["Tukar hadiah Special Menu di outlet asal<br/>sebelum hari itu ditutup"]:::baru
+  end
+  subgraph KS["Kasir atau pelayan"]
+    direction TB
+    f1["Isi nama PIC dan nomor setelah pesanan<br/>dikonfirmasi, isi 0 bila menolak"]:::baru
+    f3["Tanya tahu dari mana, pada transaksi<br/>pertama pelanggan di brand ini"]:::baru
+    f2["Klaim hadiah atau promo"]:::rencana
+  end
+  subgraph MK["Marketing"]
+    direction TB
+    g0["Impor pelanggan bila tanpa POS"]:::rencana
+    g1["Lihat pelanggan, feedback, CSAT, NPS"]:::rencana
+    g3["Baca RCR dan CAC per outlet;<br/>biaya iklan dari GL, compliment akuisisi dari POS"]:::baru
+    g4["Catat Google Review tiap bulan"]:::baru
+    g2["Buat promo dan hadiah"]:::rencana
+  end
+  subgraph SY["Sistem"]
+    direction TB
+    h0["Kenali pelanggan dari nomor: pertama kali New,<br/>berikutnya Regular, lintas outlet"]:::baru
+    h1["Riwayat belanja dan kunjungan<br/>dari penjualan POS"]:::rencana
+    h3["Pilih struk acak untuk QR,<br/>target 100 respons per outlet per bulan"]:::baru
+    h2["Simpan feedback per pesanan,<br/>satu respons per pesanan"]:::rencana
+    h4["Nomor 0 dibersihkan bulanan,<br/>tetap dihitung sebagai pesanan tanpa identitas"]:::baru
+  end
+  e1 --> f1 --> h0 --> h1 --> g1
+  h0 -.->|pertama di brand| f3
+  f1 -.->|menolak| h4
+  g0 --> g1
+  h3 --> e2 --> h2 --> g1
+  h2 --> e3 --> f2
+  g1 --> g3
+  g4 --> g3
+  g1 --> g2 --> f2
+  classDef ada fill:#d6f0e0,stroke:#1f7a4d,stroke-width:1.5px,color:#0b2b1b
+  classDef sebagian fill:#fdefc8,stroke:#a86b00,stroke-width:1.5px,color:#3a2a05
+  classDef rencana fill:#eef1f6,stroke:#5b6b85,stroke-width:1.2px,stroke-dasharray:6 4,color:#1b2433
+  classDef asumsi fill:#fbe3ec,stroke:#b0306a,stroke-width:1.2px,stroke-dasharray:2 3,color:#3d0d22
+  classDef baru fill:#ece4fb,stroke:#6a3fb5,stroke-width:1.8px,stroke-dasharray:6 4,color:#22103f

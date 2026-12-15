@@ -1,0 +1,42 @@
+flowchart TB
+  %% Alur besar Kontinu v2 (15 Des). Kelas: ada = di kode, sebagian, rencana = sudah diputuskan, baru = diambil dari dokumen alur AGRANUSA, asumsi = tebakan.
+  A["Tim Kontinu membuat usaha<br/>di halaman Admin"]:::ada
+  B["Profil Keuangan: bentuk usaha, PKP,<br/>rekening bank dan e-wallet, kanal online"]:::ada
+  C["Sistem menyiapkan outlet pertama,<br/>langganan POS, dan Bagan Akun bawaan"]:::ada
+  D["Email undangan ke pemilik"]:::ada
+  E["Pemilik atur sandi lalu masuk"]:::ada
+  F["Pengaturan Core: outlet, anggota,<br/>peran, izin, PIN, metode bayar"]:::ada
+  R["Peran proses: Purchasing, AP Officer, Approver.<br/>Bawaan dipegang pemilik, bisa dipisah"]:::baru
+  G{"Produk apa<br/>yang aktif?"}:::sebagian
+  ACT["Super admin menambah produk<br/>tanpa setup ulang"]:::rencana
+  CORE[("Data bersama di Core: Bagan Akun, Item Master,<br/>BoM, vendor, pelanggan. Harga, konversi satuan<br/>dan BoM berversi dengan tanggal berlaku")]:::sebagian
+  P["Kontinu POS<br/>kasir, meja, Settlement, laporan"]:::ada
+  PX["Tambahan POS: pax, identitas pelanggan,<br/>Sales Collect, foto serah terima"]:::baru
+  NP["Penjualan non-POS: pesanan dengan DP,<br/>invoice, piutang"]:::baru
+  I["Purchasing & Inventory: SR, PO per vendor,<br/>GR, transfer, opname, nilai vendor"]:::rencana
+  AC["Accounting & Finance: jurnal, bank, hutang,<br/>piutang, budget, tutup bulan"]:::rencana
+  CR["CRM & Marketing: New atau Regular,<br/>feedback QR, CSAT, NPS, RCR, CAC"]:::rencana
+  H["HRIS & Payroll: roster, absensi,<br/>payroll 26 sampai 25. Paling akhir"]:::rencana
+  A --> B --> C --> D --> E --> F --> R --> G
+  ACT -.-> G
+  G -->|POS| P
+  P -.- PX
+  G -->|Inventory| I
+  G -->|Accounting| AC
+  G -->|CRM| CR
+  G -->|HRIS| H
+  P -->|hari di-Settlement| AC
+  P -->|pemakaian bahan dari BoM| I
+  I -->|invoice terverifikasi dan HPP FIFO| AC
+  P -->|nomor pelanggan dan struk| CR
+  NP --> AC
+  H -.->|jurnal gaji| AC
+  CORE -.- P
+  CORE -.- I
+  CORE -.- AC
+  CORE -.- CR
+  classDef ada fill:#d6f0e0,stroke:#1f7a4d,stroke-width:1.5px,color:#0b2b1b
+  classDef sebagian fill:#fdefc8,stroke:#a86b00,stroke-width:1.5px,color:#3a2a05
+  classDef rencana fill:#eef1f6,stroke:#5b6b85,stroke-width:1.2px,stroke-dasharray:6 4,color:#1b2433
+  classDef asumsi fill:#fbe3ec,stroke:#b0306a,stroke-width:1.2px,stroke-dasharray:2 3,color:#3d0d22
+  classDef baru fill:#ece4fb,stroke:#6a3fb5,stroke-width:1.8px,stroke-dasharray:6 4,color:#22103f
