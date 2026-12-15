@@ -1,0 +1,41 @@
+flowchart TB
+  %% Onboarding lintas departemen v2.
+  subgraph SA["Tim Kontinu, super admin"]
+    direction TB
+    s1["Isi Usaha Baru: nama usaha, outlet pertama,<br/>kode outlet, zona waktu, email pemilik"]:::ada
+    s2["Isi Profil Keuangan, boleh dilewati"]:::ada
+    s3["Tambah produk lain untuk usaha ini"]:::rencana
+  end
+  subgraph SY["Sistem Kontinu"]
+    direction TB
+    y1["Buat usaha, outlet, langganan POS"]:::ada
+    y2["Salin Bagan Akun bawaan, akun bank,<br/>e-wallet, dan piutang tiap kanal"]:::ada
+    y3["Kirim email undangan"]:::ada
+    y4["Layar aktivasi produk: daftar kebutuhan,<br/>data yang sudah ada langsung terisi"]:::rencana
+  end
+  subgraph OW["Pemilik"]
+    direction TB
+    o1["Buka undangan, atur sandi"]:::ada
+    o2["Lengkapi Profil Keuangan dan Bagan Akun"]:::ada
+    o3["Atur outlet: pajak dan service, jenis pesanan,<br/>meja, struk, menu per outlet"]:::ada
+    o4["Isi menu, kategori, pilihan tambahan,<br/>harga kanal online"]:::ada
+    o5["Atur metode bayar dan jenis compliment"]:::ada
+    o5b["Isi perkiraan MDR per metode bayar,<br/>pilih aturan identitas pelanggan"]:::baru
+    o6["Undang anggota, pilih peran, izin,<br/>PIN persetujuan"]:::ada
+    o6b["Tunjuk pemegang peran proses bila dipisah:<br/>Purchasing, AP Officer, Approver"]:::baru
+    o7["Accounting: tanggal mulai pembukuan,<br/>saldo awal, pemetaan akun"]:::rencana
+  end
+  subgraph MG["Manager dan kasir"]
+    direction TB
+    m1["Terima undangan, atur sandi"]:::ada
+    m2["Daftarkan perangkat di back office,<br/>pasang tablet kasir dengan kodenya"]:::ada
+    m3["Siap berjualan"]:::ada
+  end
+  s1 --> s2 --> y1 --> y2 --> y3 --> o1 --> o2 --> o3 --> o4 --> o5 --> o5b --> o6 --> o6b
+  o6 -->|undangan| m1 --> m2 --> m3
+  s3 -.-> y4 -.-> o7
+  classDef ada fill:#d6f0e0,stroke:#1f7a4d,stroke-width:1.5px,color:#0b2b1b
+  classDef sebagian fill:#fdefc8,stroke:#a86b00,stroke-width:1.5px,color:#3a2a05
+  classDef rencana fill:#eef1f6,stroke:#5b6b85,stroke-width:1.2px,stroke-dasharray:6 4,color:#1b2433
+  classDef asumsi fill:#fbe3ec,stroke:#b0306a,stroke-width:1.2px,stroke-dasharray:2 3,color:#3d0d22
+  classDef baru fill:#ece4fb,stroke:#6a3fb5,stroke-width:1.8px,stroke-dasharray:6 4,color:#22103f

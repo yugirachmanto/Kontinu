@@ -1,0 +1,62 @@
+flowchart TB
+  %% Accounting & Finance lintas departemen v2. Belum ada di kode, kecuali Bagan Akun.
+  subgraph SRC["Sumber data"]
+    direction TB
+    a1["POS: hari sudah di-Settlement"]:::ada
+    a2["Tanpa POS: penjualan harian<br/>diisi atau diimpor"]:::rencana
+    a5["Penjualan non-POS: pesanan dengan DP,<br/>lalu Sales Invoice memakai DP itu"]:::baru
+    a3["Inventory: invoice terverifikasi Purchasing<br/>dan HPP FIFO"]:::rencana
+    a4["Tanpa Inventory: pembelian jadi biaya,<br/>HPP dari hitung stok berkala"]:::rencana
+  end
+  subgraph SY["Sistem"]
+    direction TB
+    b0[("Bagan Akun per usaha<br/>dan peran akun")]:::ada
+    b1["Jurnal penjualan, satu per hari per outlet:<br/>pendapatan, PB1 atau PPN, service, diskon, metode bayar"]:::rencana
+    b2["Jurnal HPP: biaya langsung dari BoM<br/>ditambah biaya tidak langsung opsional 10%"]:::rencana
+    b6["Draf jurnal AI: DP, penyesuaian stok,<br/>pembayaran, transaksi bank"]:::baru
+    b7["Hutang jadi To Pay H-3 sebelum jatuh tempo.<br/>Payment Voucher mingguan berisi daftar dan total"]:::baru
+    b8["Piutang dan umur piutang,<br/>satu penerimaan bisa ke beberapa invoice"]:::baru
+    b4["Impor mutasi bank, usulan cocok<br/>dari tanggal, jumlah, referensi"]:::baru
+    b9["Budget per outlet dan pusat:<br/>budget vs aktual, sisa setelah PO terbuka"]:::baru
+    b5["Laporan: laba rugi, neraca, arus kas,<br/>proyeksi kas 13 minggu"]:::rencana
+  end
+  subgraph AP["AP Officer, bawaan pemilik"]
+    direction TB
+    c3["Bayar invoice yang disetujui<br/>pada hari bayar, unggah bukti"]:::baru
+  end
+  subgraph AV["Approver, bawaan pemilik"]
+    direction TB
+    d1{"Setujui invoice mana yang dibayar?<br/>Notifikasi H-1 hari bayar"}:::baru
+  end
+  subgraph FN["Finance"]
+    direction TB
+    c0["Verifikasi draf jurnal lalu posting"]:::baru
+    c5["Verifikasi DP dari mutasi bank"]:::baru
+    c2["Rekonsiliasi bank: konfirmasi cocok,<br/>yang belum jelas masuk Perlu Verifikasi"]:::rencana
+    c4["Tutup bulan: laporan Movement,<br/>dikunci jadi Final tanggal 4"]:::baru
+  end
+  subgraph OW["Pemilik"]
+    direction TB
+    d2["Baca laporan"]:::rencana
+  end
+  a1 --> b1
+  a2 --> b1
+  a5 --> c5 --> b6
+  a5 --> b8
+  a3 --> b2
+  a3 --> b7 --> d1
+  a4 --> b2
+  b0 -.- b1
+  d1 -->|disetujui| c3 --> b6
+  d1 -->|ditunda| b7
+  b6 --> c0
+  b4 --> c2 --> b6
+  b1 --> c4
+  b2 --> c4
+  c0 --> c4 --> b5 --> d2
+  b9 --> b5
+  classDef ada fill:#d6f0e0,stroke:#1f7a4d,stroke-width:1.5px,color:#0b2b1b
+  classDef sebagian fill:#fdefc8,stroke:#a86b00,stroke-width:1.5px,color:#3a2a05
+  classDef rencana fill:#eef1f6,stroke:#5b6b85,stroke-width:1.2px,stroke-dasharray:6 4,color:#1b2433
+  classDef asumsi fill:#fbe3ec,stroke:#b0306a,stroke-width:1.2px,stroke-dasharray:2 3,color:#3d0d22
+  classDef baru fill:#ece4fb,stroke:#6a3fb5,stroke-width:1.8px,stroke-dasharray:6 4,color:#22103f

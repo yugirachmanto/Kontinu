@@ -1,0 +1,51 @@
+flowchart TB
+  %% HRIS & Payroll lintas departemen v2. Versi pertama mengikuti dokumen alur AGRANUSA. Produk paling akhir.
+  subgraph KR["Karyawan"]
+    direction TB
+    q1["Absen masuk dan pulang"]:::baru
+    q10["Ajukan koreksi absen dengan bukti per shift"]:::baru
+    q2["Ajukan izin, cuti, lembur"]:::asumsi
+    q8["Terima slip gaji"]:::rencana
+  end
+  subgraph MN["Manager outlet"]
+    direction TB
+    q3["Susun roster. Bantuan shift di unit lain<br/>dicatat di roster unit tujuan"]:::baru
+    q4{"Setujui koreksi absen?"}:::baru
+    q11{"Setujui izin atau lembur?"}:::asumsi
+  end
+  subgraph HR["HR"]
+    direction TB
+    q0["Satu ID karyawan. Penempatan: outlet atau pusat,<br/>jabatan, tanggal berlaku"]:::baru
+    q5["Payroll Register periode 26 sampai 25,<br/>dikunci tanggal 25"]:::baru
+  end
+  subgraph AV["Approver, bawaan pemilik"]
+    direction TB
+    q12{"Setujui payroll?"}:::baru
+  end
+  subgraph FN["Finance"]
+    direction TB
+    q6["Bayar gaji tanggal 28,<br/>unggah bukti transfer"]:::baru
+  end
+  subgraph SY["Sistem"]
+    direction TB
+    q13{"Sesuai roster dan lokasi?"}:::baru
+    q14["Pending Verification"]:::baru
+    q7["Rekap kehadiran per periode"]:::rencana
+    q9["AI cocokkan bukti, siapkan jurnal gaji.<br/>Biaya ikut penempatan, mutasi diprorata"]:::baru
+  end
+  subgraph LJ["Tahap lanjut"]
+    direction TB
+    q15["Tugas, SOP, KPI per jabatan,<br/>penilaian kinerja bulanan"]:::baru
+  end
+  q0 --> q3 --> q1 --> q13
+  q13 -->|ya| q7
+  q13 -->|tidak| q14 --> q10 --> q4 -->|ya| q7
+  q2 --> q11 -->|ya| q7
+  q7 --> q5 --> q12 -->|ya| q6 --> q8
+  q6 --> q9
+  q7 -.-> q15
+  classDef ada fill:#d6f0e0,stroke:#1f7a4d,stroke-width:1.5px,color:#0b2b1b
+  classDef sebagian fill:#fdefc8,stroke:#a86b00,stroke-width:1.5px,color:#3a2a05
+  classDef rencana fill:#eef1f6,stroke:#5b6b85,stroke-width:1.2px,stroke-dasharray:6 4,color:#1b2433
+  classDef asumsi fill:#fbe3ec,stroke:#b0306a,stroke-width:1.2px,stroke-dasharray:2 3,color:#3d0d22
+  classDef baru fill:#ece4fb,stroke:#6a3fb5,stroke-width:1.8px,stroke-dasharray:6 4,color:#22103f

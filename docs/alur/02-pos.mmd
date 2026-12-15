@@ -1,0 +1,75 @@
+flowchart TB
+  %% Kontinu POS lintas departemen v2: satu hari bisnis.
+  subgraph PL["Pelayan, HP"]
+    direction TB
+    w1["Pilih meja, buat pesanan, Kirim"]:::ada
+    w2["Lihat status: diterima kasir,<br/>tiket dicetak"]:::ada
+  end
+  subgraph KS["Kasir, tablet atau HP"]
+    direction TB
+    k1["Buka shift dengan modal awal"]:::ada
+    k2{"Jenis pesanan"}:::ada
+    k3["Jual: pilih menu, keranjang"]:::ada
+    k4["Buka meja, tambah item"]:::ada
+    kp["Isi pax saat buka meja, kasir atau pelayan.<br/>Bawa pulang dihitung 1"]:::baru
+    k5["Terima pesanan pelayan"]:::ada
+    k6["Kirim ke Dapur"]:::ada
+    kc["Isi nama PIC dan nomor HP atau WA,<br/>isi 0 bila pelanggan menolak"]:::baru
+    k7["Bayar: diskon, compliment, metode,<br/>bayar campur, pisah bill"]:::ada
+    k8["Struk dan nomor antrean"]:::ada
+    k9["Tutup shift: hitung kas dulu,<br/>baru terlihat selisih"]:::ada
+  end
+  subgraph DP["Dapur dan printer"]
+    direction TB
+    d1["Tiket dapur lewat RawBT,<br/>hanya item baru, tanpa harga"]:::ada
+  end
+  subgraph MN["Manager atau PIC"]
+    direction TB
+    n1["PIN persetujuan: diskon, batal item,<br/>void, refund"]:::ada
+    n2["Settlement hari bisnis: cek syarat,<br/>ringkasan, kunci hari"]:::ada
+    n3["Unggah foto serah terima uang tunai"]:::baru
+  end
+  subgraph PM["Pemilik"]
+    direction TB
+    p1["Buka Ulang Hari dengan alasan,<br/>paling lama 7 hari ke belakang"]:::ada
+    p2["Laporan: penjualan, kas, pajak dan service,<br/>perbandingan outlet"]:::ada
+    p3["Laporan tambahan: Gross Sales, Sales Collect,<br/>Revenue, transaksi, pax, rata-rata per pax"]:::baru
+  end
+  subgraph FN["Finance"]
+    direction TB
+    f1["Cocokkan payout non-tunai dan mutasi bank<br/>ke tanggal operasional, catat MDR aktual"]:::baru
+  end
+  subgraph SY["Sistem"]
+    direction TB
+    x1["Antrean offline: terkirim saat tersambung,<br/>yang ditolak masuk Perlu ditangani"]:::ada
+    x2["Data untuk Accounting: PB1 atau PPN,<br/>kelompok pendapatan, bagi diskon, HPP menu"]:::ada
+    x6["Sales Collect = penjualan minus diskon, void,<br/>MDR perkiraan. Ditandai Sementara"]:::baru
+    x3["Kejadian day_settled atau day_reopened"]:::ada
+    x7["Sales Collect jadi Final"]:::baru
+    xq["Pilih struk acak untuk QR feedback CRM"]:::baru
+    x4["Jurnal penjualan harian per outlet"]:::rencana
+    x5["Potong stok dari BoM"]:::rencana
+  end
+  k1 --> k2
+  k2 -->|bawa pulang atau online| k3 --> kc
+  k2 -->|makan di tempat| k4 --> kp --> k6
+  w1 -.->|pax| kp
+  w1 --> k5 --> k6
+  k6 --> d1
+  k6 --> w2
+  k6 --> kc --> k7
+  k7 -.->|perlu persetujuan| n1
+  k7 --> k8 --> x1 --> x2
+  k8 -.-> xq
+  k8 --> k9 --> n2 --> n3
+  n2 --> x6 --> x3
+  n2 --> p2 --> p3
+  p1 -.->|koreksi lalu Settlement versi baru| n2
+  x3 --> x4
+  x3 --> x5
+  x6 --> f1 --> x7
+  classDef ada fill:#d6f0e0,stroke:#1f7a4d,stroke-width:1.5px,color:#0b2b1b
+  classDef sebagian fill:#fdefc8,stroke:#a86b00,stroke-width:1.5px,color:#3a2a05
+  classDef rencana fill:#eef1f6,stroke:#5b6b85,stroke-width:1.2px,stroke-dasharray:6 4,color:#1b2433
+  classDef asumsi fill:#fbe3ec,stroke:#b0306a,stroke-width:1.2px,stroke-dasharray:2 3,color:#3d0d22
+  classDef baru fill:#ece4fb,stroke:#6a3fb5,stroke-width:1.8px,stroke-dasharray:6 4,color:#22103f

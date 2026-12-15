@@ -1,0 +1,55 @@
+flowchart TB
+  %% Purchasing & Inventory lintas departemen v2. Belum ada di kode. Peran proses bawaan dipegang pemilik.
+  subgraph SK["Store Keeper outlet"]
+    direction TB
+    r1["Buat Store Request bahan"]:::rencana
+    r5["Terima barang: GR dan unggah invoice.<br/>Qty bertambah, harga Menunggu Verifikasi"]:::baru
+    r14["Transfer keluar ke outlet lain"]:::baru
+    r9["Opname akhir minggu dan akhir bulan"]:::baru
+  end
+  subgraph OM["Outlet Manager atau PIC"]
+    direction TB
+    r3{"Setujui SR?"}:::baru
+    r15["Terima transfer masuk,<br/>validasi jumlah"]:::baru
+    r16["Verifikasi selisih opname"]:::baru
+    r17["Nilai vendor dari sisi penerima"]:::baru
+  end
+  subgraph PU["Purchasing, bawaan pemilik"]
+    direction TB
+    r2["Antrean SR semua outlet.<br/>Buat PO per vendor, satu SR bisa jadi beberapa PO"]:::baru
+    r8["Verifikasi PO, GR, invoice, termin bayar.<br/>Petakan baris ke Item Master dan satuan beli"]:::baru
+    r18["Nilai vendor dari sisi Purchasing"]:::baru
+  end
+  subgraph VD["Vendor"]
+    direction TB
+    r4["Kirim barang dan invoice"]:::rencana
+  end
+  subgraph SY["Sistem"]
+    direction TB
+    r0{"Ada penerimaan lebih dari 7 hari<br/>yang GR atau invoicenya belum lengkap?"}:::baru
+    r6{"Budget cukup? Budget disetujui minus aktual<br/>minus PO terbuka. Hanya bila budget dipakai"}:::baru
+    r7["AI ekstraksi invoice<br/>dan usulan akun CoA"]:::rencana
+    r10["Nilai lapisan FIFO terisi per outlet,<br/>satuan beli dikonversi ke satuan stok"]:::rencana
+    r11["Jurnal pembelian dan hutang,<br/>lanjut ke alur hutang di Accounting"]:::rencana
+    r12["Pemakaian dari BoM saat Settlement POS,<br/>HPP diambil dari lapisan tertua"]:::rencana
+    r13["Stock Adjustment, AI siapkan jurnal selisih"]:::baru
+    r19["Transfer dinilai dari lapisan FIFO pengirim"]:::baru
+    r20["Skor vendor: 50 persen penerima,<br/>50 persen Purchasing, tampil di daftar vendor"]:::baru
+  end
+  r1 --> r0
+  r0 -->|ya, SR baru ditahan| r1
+  r0 -->|tidak| r3
+  r3 -->|tidak| r1
+  r3 -->|ya| r2 --> r6
+  r6 -->|tidak, tunggu revisi budget| r2
+  r6 -->|ya| r4 --> r5 --> r7 --> r8 --> r10 --> r11
+  r10 --> r12
+  r9 --> r16 --> r13
+  r14 --> r15 --> r19
+  r5 -.-> r17 --> r20
+  r8 -.-> r18 --> r20
+  classDef ada fill:#d6f0e0,stroke:#1f7a4d,stroke-width:1.5px,color:#0b2b1b
+  classDef sebagian fill:#fdefc8,stroke:#a86b00,stroke-width:1.5px,color:#3a2a05
+  classDef rencana fill:#eef1f6,stroke:#5b6b85,stroke-width:1.2px,stroke-dasharray:6 4,color:#1b2433
+  classDef asumsi fill:#fbe3ec,stroke:#b0306a,stroke-width:1.2px,stroke-dasharray:2 3,color:#3d0d22
+  classDef baru fill:#ece4fb,stroke:#6a3fb5,stroke-width:1.8px,stroke-dasharray:6 4,color:#22103f
