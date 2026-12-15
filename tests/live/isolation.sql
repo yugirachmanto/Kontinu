@@ -322,8 +322,18 @@ begin
     format('select count(*) from (select public.sales_dashboard(%L, %L, current_date, current_date) as r) s where r is not null', b, a1), 'deny:tidak punya akses');
   perform pg_temp.check('pelayan membaca Ringkasan: ditolak', waiter_a,
     format('select count(*) from (select public.sales_dashboard(%L, null, current_date, current_date) as r) s where r is not null', a), 'deny:tidak punya izin');
-  perform pg_temp.check('kasir membaca Ringkasan outletnya', cashier_a,
-    format('select count(*) from (select public.sales_dashboard(%L, null, current_date, current_date) as r) s where (r->>''outlets'')::int = 1', a), 'count=1');
+  perform pg_temp.check('kasir membaca Ringkasan lengkap (rupiah): ditolak', cashier_a,
+    format('select count(*) from (select public.sales_dashboard(%L, null, current_date, current_date) as r) s where r is not null', a), 'deny:Lihat Ringkasan Lengkap');
+  perform pg_temp.check('kasir membaca Laporan: ditolak', cashier_a,
+    format('select count(*) from (select public.sales_report(%L, null, current_date, current_date, ''harian'') as r) s where r is not null', a), 'deny:Lihat Ringkasan Lengkap');
+  perform pg_temp.check('manager membaca Ringkasan lengkap', manager_a,
+    format('select count(*) from (select public.sales_dashboard(%L, null, current_date, current_date) as r) s where r is not null', a), 'count=1');
+  perform pg_temp.check('kasir membaca ringkasan jumlah outletnya, tanpa rupiah', cashier_a,
+    format('select count(*) from (select public.sales_count_summary(%L, %L) as r) s where r ? ''receipts'' and not r ? ''net''', a, a1), 'count=1');
+  perform pg_temp.check('kasir membaca ringkasan jumlah outlet lain: ditolak', cashier_a,
+    format('select count(*) from (select public.sales_count_summary(%L, %L) as r) s where r is not null', a, a2), 'deny:tidak punya akses');
+  perform pg_temp.check('pemilik B membaca ringkasan jumlah usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.sales_count_summary(%L, %L) as r) s where r is not null', a, a1), 'deny:tidak punya izin');
   perform pg_temp.check('kasir hanya melihat outletnya', cashier_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=1');
   perform pg_temp.check('pemilik melihat semua outlet', owner_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=2');
   perform pg_temp.check('kasir tidak bisa mengubah harga', cashier_a,

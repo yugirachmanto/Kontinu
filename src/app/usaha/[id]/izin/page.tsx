@@ -32,7 +32,9 @@ const permissionHelp: Record<Permission, string> = {
   take_payment:
     'Mencatat penjualan dan menerima pembayaran (tunai, non-tunai, bayar campur) dari perangkat kasir di outlet yang boleh diakses, selama shift terbuka di perangkat itu.',
   view_sales:
-    'Melihat struk dan ringkasan penjualan outlet yang boleh diakses: di kasir untuk shift yang sedang buka, dan di back office (menu Penjualan) per outlet, hari bisnis, dan shift.',
+    'Melihat struk penjualan outlet yang boleh diakses: di kasir untuk shift yang sedang buka, dan di back office (menu Penjualan) per outlet, hari bisnis, dan shift. Tanpa Lihat Ringkasan Lengkap, Ringkasan hanya berisi jumlah transaksi, porsi, dan void hari ini, tanpa rupiah.',
+  view_revenue:
+    'Melihat Ringkasan lengkap (pendapatan, diskon, rincian pembayaran, grafik, dan pembanding) untuk periode mana pun dan semua outlet yang boleh diakses, serta menu Laporan.',
   give_discount:
     'Memberi diskon di kasir tanpa PIN, dan menyetujui diskon kasir lain dengan PIN. Atur PIN di menu PIN Persetujuan.',
   give_compliment:

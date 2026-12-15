@@ -147,12 +147,35 @@ describe('ringkasan penjualan', () => {
     expect(r.by_hour.reduce((s, h) => s + h.net, 0)).toBe(45000)
   })
 
-  it('kasir melihat outletnya; pelayan dan usaha lain ditolak', async () => {
+  it('ringkasan lengkap untuk pemilik dan manager; kasir, pelayan, dan usaha lain ditolak', async () => {
     const d = await today()
-    expect((await dash(users.cashier, null, d, d)).current.net).toBe(45000)
-    await expect(dash(users.waiter, null, d, d)).rejects.toThrow(/tidak punya izin Lihat Penjualan/)
-    await expect(dash(users.otherOwner, null, d, d)).rejects.toThrow(/tidak punya izin Lihat Penjualan/)
+    expect((await dash(users.manager, null, d, d)).current.net).toBe(45000)
+    await expect(dash(users.cashier, null, d, d)).rejects.toThrow(/tidak punya izin Lihat Ringkasan Lengkap/)
+    await expect(dash(users.waiter, null, d, d)).rejects.toThrow(/tidak punya izin Lihat Ringkasan Lengkap/)
+    await expect(dash(users.otherOwner, null, d, d)).rejects.toThrow(/tidak punya izin Lihat Ringkasan Lengkap/)
     await expect(dash(users.otherOwner, outlet, d, d)).rejects.toThrow(/tidak punya izin/)
+  })
+
+  it('kasir mendapat ringkasan jumlah hari ini tanpa rupiah', async () => {
+    const r = (await one(users.cashier, `select sales_count_summary('${business}', '${outlet}') as r`)).r as Record<string, unknown>
+    expect(Object.keys(r).sort()).toEqual(['date', 'items', 'receipts', 'top_menu', 'voids'])
+    expect(r.date).toBe(await today())
+    // Kopi 2 dan Kopi 1 terjual, Es Teh compliment 1 (tetap porsi), Es Teh yang di-void tidak dihitung.
+    expect(r).toMatchObject({ receipts: 2, voids: 1 })
+    const top = r.top_menu as { name: string; qty: number }[]
+    expect(top[0]).toEqual({ name: 'Kopi', qty: 3 })
+    expect(top.every(m => Object.keys(m).sort().join() === 'name,qty')).toBe(true)
+    expect(r.items).toBe(top.reduce((s, m) => s + m.qty, 0))
+  })
+
+  it('ringkasan jumlah: pelayan, outlet lain, dan usaha lain ditolak', async () => {
+    const call = (user: string, b: string, o: string | null) =>
+      one(user, `select sales_count_summary('${b}', ${o ? `'${o}'` : 'null'}) as r`)
+    await expect(call(users.waiter, business, outlet)).rejects.toThrow(/tidak punya izin Lihat Penjualan/)
+    await expect(call(users.cashier, business, null)).rejects.toThrow(/tidak punya akses/)
+    await expect(call(users.otherOwner, business, outlet)).rejects.toThrow(/tidak punya izin/)
+    const otherOutlet = (await db.query<{ id: string }>(`select id from outlets where business_id <> '${business}' limit 1`)).rows[0]!.id
+    await expect(call(users.cashier, business, otherOutlet)).rejects.toThrow(/tidak punya akses/)
   })
 
   it('rincian metode bayar, kategori, jenis pesanan; kanal hanya bila aktif', async () => {
@@ -252,10 +275,12 @@ describe('laporan', () => {
     expect(methods.map(m => [m.kind, m.amount]).sort()).toEqual(byMethod.map(m => [m.kind, m.amount]).sort())
   })
 
-  it('izin sama dengan Ringkasan; jenis laporan tidak dikenal ditolak', async () => {
+  it('izin sama dengan Ringkasan lengkap; jenis laporan tidak dikenal ditolak', async () => {
     const d = await today()
-    await expect(report(users.waiter, 'harian', d, d)).rejects.toThrow(/izin Lihat Penjualan/)
-    await expect(report(users.otherOwner, 'harian', d, d)).rejects.toThrow(/izin Lihat Penjualan/)
+    expect((await report(users.manager, 'harian', d, d)).days).toBeDefined()
+    await expect(report(users.cashier, 'harian', d, d)).rejects.toThrow(/izin Lihat Ringkasan Lengkap/)
+    await expect(report(users.waiter, 'harian', d, d)).rejects.toThrow(/izin Lihat Ringkasan Lengkap/)
+    await expect(report(users.otherOwner, 'harian', d, d)).rejects.toThrow(/izin Lihat Ringkasan Lengkap/)
     await expect(report(users.owner, 'stok', d, d)).rejects.toThrow(/tidak dikenal/)
     await expect(report(users.owner, 'harian', d, '2020-01-01')).rejects.toThrow(/tidak valid/)
   })

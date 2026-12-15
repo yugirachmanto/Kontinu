@@ -3,7 +3,8 @@ import { formatRupiah } from '@/lib/menu'
 export interface RankedMenu {
   name: string
   qty: number
-  value: number
+  /** Tanpa nilai rupiah (ringkasan jumlah untuk akun tanpa Lihat Ringkasan Lengkap). */
+  value?: number
 }
 
 /** Daftar menu berurutan: porsi terjual dan nilainya. */
@@ -22,7 +23,7 @@ export function MenuRanking({ title, note, menus }: { title: string; note?: stri
               <span className="min-w-0 flex-1 truncate">{m.name}</span>
               <span className="shrink-0 text-right">
                 <span className="block font-mono tabular-nums">{m.qty.toLocaleString('id-ID')} porsi</span>
-                <span className="small block font-mono text-ink-muted tabular-nums">{formatRupiah(m.value)}</span>
+                {m.value !== undefined && <span className="small block font-mono text-ink-muted tabular-nums">{formatRupiah(m.value)}</span>}
               </span>
             </li>
           ))}

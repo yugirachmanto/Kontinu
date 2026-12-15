@@ -78,7 +78,7 @@ export default async function ReportPage({
   if (!isReportSlug(jenis)) notFound()
   const search = await searchParams
   const { supabase } = await requireUser()
-  await requireAnyPermission(supabase, id, ['view_sales'])
+  await requireAnyPermission(supabase, id, ['view_revenue'])
   const report = await loadReport(supabase, id, jenis, search)
   if (!report) notFound()
 

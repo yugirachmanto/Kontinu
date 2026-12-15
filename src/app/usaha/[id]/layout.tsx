@@ -23,7 +23,7 @@ export default async function BusinessLayout({ children, params }: { children: R
     supabase.from('order_type_settings').select('outlet_id').eq('business_id', id).eq('order_type', 'online').eq('enabled', true).limit(1),
     chosenOutlet(id),
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
-    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'view_sales', ...outletPermissions]),
+    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'view_sales', 'view_revenue', ...outletPermissions]),
     ...approvalPermissions.map(p => supabase.rpc('can_i', { target_business: id, target_permission: p })),
   ])
   const canApprove = approve.some(r => r.data === true)
@@ -38,7 +38,7 @@ export default async function BusinessLayout({ children, params }: { children: R
       label: 'Utama',
       items: [
         { href: base, label: 'Ringkasan', icon: 'dashboard', short: 'Beranda' },
-        ...(can.has('view_sales')
+        ...(can.has('view_revenue')
           ? [{ href: `${base}/laporan/harian`, label: 'Laporan', icon: 'report' as const, match: { prefix: `${base}/laporan` } }]
           : []),
       ],

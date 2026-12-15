@@ -59,11 +59,12 @@ export default async function SalesPage({
     </div>
   )
 
-  const [canView, outlets] = await Promise.all([
+  const [canView, canFull, outlets] = await Promise.all([
     supabase.rpc('can_i', {
       target_business: id,
       target_permission: 'view_sales',
     }),
+    supabase.rpc('can_i', { target_business: id, target_permission: 'view_revenue' }),
     supabase.from('outlets').select('id, code, name, active, timezone').eq('business_id', id).order('active', { ascending: false }).order('code'),
   ])
   if (outlets.error) throw new Error('Data tidak bisa dimuat')
@@ -178,9 +179,12 @@ export default async function SalesPage({
         </nav>
       )}
 
-      <div className="max-w-3xl">
-        <SalesSummaryCard summary={summary} />
-      </div>
+      {/* Total per hari hanya untuk pemegang Lihat Ringkasan Lengkap; struk tetap terlihat untuk pekerjaan kasir. */}
+      {canFull.data === true && (
+        <div className="max-w-3xl">
+          <SalesSummaryCard summary={summary} />
+        </div>
+      )}
 
       <div className="rounded-md border border-line bg-surface-200">
         <table className="data-table">

@@ -64,6 +64,46 @@ function Stat({ label, value, children, wide = false }: { label: string; value: 
   )
 }
 
+type CountSummary = { date: string; receipts: number; items: number; voids: number; top_menu: { name: string; qty: number }[] }
+
+/** Ringkasan tanpa rupiah untuk akun tanpa Lihat Ringkasan Lengkap: jumlah hari ini di satu outlet. */
+function CountSection({ count, outlet }: { count: CountSummary; outlet: OutletRow }) {
+  const empty = count.receipts === 0 && count.voids === 0
+  return (
+    <section className="space-y-4" aria-labelledby="ringkasan-penjualan">
+      <div>
+        <h2 id="ringkasan-penjualan" className="heading">
+          Penjualan Hari Ini
+        </h2>
+        <p className="small text-ink-muted">
+          {formatBusinessDate(count.date)} · {outlet.code} {outlet.name}
+        </p>
+      </div>
+      {empty ? (
+        <div className="rounded-lg border border-line bg-surface-200 px-4 py-8 text-center">
+          <p className="font-semibold">Belum ada penjualan hari ini</p>
+          <p className="small mx-auto mt-1 max-w-md text-ink-muted">Transaksi dari POS akan muncul di sini setelah dibayar.</p>
+          <Link href="/kasir" className="btn btn-primary mt-4">
+            Buka POS
+          </Link>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            <Stat label="Transaksi" value={count.receipts.toLocaleString('id-ID')} />
+            <Stat label="Porsi Terjual" value={count.items.toLocaleString('id-ID')} />
+            <Stat label="Void" value={count.voids.toLocaleString('id-ID')} />
+          </div>
+          <ModuleTiles />
+          <div className="grid gap-4 md:grid-cols-2">
+            <MenuRanking title="Menu Terlaris" note="Urut porsi terjual." menus={count.top_menu} />
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
 type Search = { periode?: string; dari?: string; sampai?: string }
 type OutletRow = {
   id: string
@@ -79,7 +119,7 @@ export default async function OverviewPage({ params, searchParams }: { params: P
   const { id } = await params
   const search = await searchParams
   const { supabase, user } = await requireUser()
-  const [business, outlets, me, subscriptions, canView, chosen] = await Promise.all([
+  const [business, outlets, me, subscriptions, canView, canFull, chosen] = await Promise.all([
     supabase.from('businesses').select('name').eq('id', id).maybeSingle(),
     supabase
       .from('outlets')
@@ -93,22 +133,30 @@ export default async function OverviewPage({ params, searchParams }: { params: P
       target_business: id,
       target_permission: 'view_sales',
     }),
+    supabase.rpc('can_i', { target_business: id, target_permission: 'view_revenue' }),
     chosenOutlet(id),
   ])
   if (!business.data) notFound()
   if (outlets.error) throw new Error('Data tidak bisa dimuat')
 
   const role = me.data?.active ? (me.data.role as Role) : null
-  // Outlet dipilih di header. Pemilik dan manager bisa Semua Outlet dan memilih periode; selain itu hari ini, satu outlet.
   const isManager = role === 'owner' || role === 'manager'
+  // Ringkasan lengkap (rupiah, Semua Outlet, periode) untuk pemegang Lihat Ringkasan Lengkap; selain itu
+  // hanya jumlah transaksi dan porsi hari ini di satu outlet. Database menolak hal yang sama.
+  const full = canFull.data === true
   const base = `/usaha/${id}`
   const list = outlets.data as OutletRow[]
-  const outlet = list.find(o => o.id === chosen) ?? (isManager ? undefined : list[0])
+  const outlet = list.find(o => o.id === chosen) ?? (full ? undefined : list[0])
   const today = todayIn(outlet?.timezone ?? list[0]?.timezone ?? 'Asia/Jakarta')
-  const range = isManager ? resolvePeriod(search.periode, today, search.dari, search.sampai) : resolvePeriod('hari-ini', today)
+  const range = full ? resolvePeriod(search.periode, today, search.dari, search.sampai) : resolvePeriod('hari-ini', today)
+
+  const counts =
+    !full && canView.data === true && outlet ? await supabase.rpc('sales_count_summary', { target_business: id, target_outlet: outlet.id }) : null
+  if (counts?.error) throw new Error('Ringkasan tidak bisa dimuat')
+  const count = counts?.data as CountSummary | undefined
 
   const dash =
-    canView.data === true && list.length > 0
+    full && list.length > 0
       ? await supabase.rpc('sales_dashboard', {
           target_business: id,
           target_outlet: outlet?.id ?? null,
@@ -186,7 +234,9 @@ export default async function OverviewPage({ params, searchParams }: { params: P
         )}
       </div>
 
-      {!data && <ModuleTiles />}
+      {!data && !count && <ModuleTiles />}
+
+      {count && outlet && <CountSection count={count} outlet={outlet} />}
 
       {staleDays.length > 0 && !empty && (
         <div role="status" className="space-y-2 rounded-lg border border-amber/40 bg-amber/10 px-3 py-3">
@@ -213,7 +263,7 @@ export default async function OverviewPage({ params, searchParams }: { params: P
         <section className="space-y-4" aria-labelledby="ringkasan-penjualan">
           <div>
             <h2 id="ringkasan-penjualan" className="heading">
-              {isManager ? 'Penjualan' : 'Penjualan Hari Ini'}
+              Penjualan
             </h2>
             <p className="small text-ink-muted">
               {rangeLabel} · {outlet ? `${outlet.code} ${outlet.name}` : `Semua Outlet (${data.outlets})`}
@@ -221,7 +271,7 @@ export default async function OverviewPage({ params, searchParams }: { params: P
           </div>
 
           {/* Periode; outlet dipilih di header. */}
-          {isManager && <PeriodPicker base={base} period={range.period} from={range.from} to={range.to} today={today} />}
+          {full && <PeriodPicker base={base} period={range.period} from={range.from} to={range.to} today={today} />}
 
           {data.unsettled && data.unsettled.receipts > 0 && (
             <p className="small flex items-start gap-2 rounded-lg border border-line bg-surface-200 px-3 py-2">

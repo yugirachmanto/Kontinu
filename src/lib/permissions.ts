@@ -1,6 +1,6 @@
 import type { Role } from './roles'
 
-export const permissions = ['manage_menu', 'manage_tables', 'manage_charges', 'manage_devices', 'run_shift', 'close_day', 'take_payment', 'view_sales', 'give_discount', 'give_compliment', 'void_sale', 'reopen_day', 'manage_receipt', 'manage_seating'] as const
+export const permissions = ['manage_menu', 'manage_tables', 'manage_charges', 'manage_devices', 'run_shift', 'close_day', 'take_payment', 'view_sales', 'view_revenue', 'give_discount', 'give_compliment', 'void_sale', 'reopen_day', 'manage_receipt', 'manage_seating'] as const
 export type Permission = (typeof permissions)[number]
 
 export const permissionName: Record<Permission, string> = {
@@ -12,6 +12,7 @@ export const permissionName: Record<Permission, string> = {
   close_day: 'Settlement',
   take_payment: 'Terima Pembayaran',
   view_sales: 'Lihat Penjualan',
+  view_revenue: 'Lihat Ringkasan Lengkap',
   give_discount: 'Beri Diskon',
   give_compliment: 'Beri Compliment',
   void_sale: 'Void Penjualan',
@@ -34,6 +35,7 @@ export const defaultPermission: Record<Permission, Record<ConfigurableRole, bool
   close_day: { manager: true, cashier: true, waiter: false },
   take_payment: { manager: true, cashier: true, waiter: false },
   view_sales: { manager: true, cashier: true, waiter: false },
+  view_revenue: { manager: true, cashier: false, waiter: false },
   give_discount: { manager: true, cashier: false, waiter: false },
   give_compliment: { manager: true, cashier: false, waiter: false },
   void_sale: { manager: true, cashier: false, waiter: false },

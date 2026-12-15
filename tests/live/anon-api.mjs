@@ -72,6 +72,8 @@ const functions = {
   send_to_kitchen: { device_token: 'x', ticket: {} },
   change_table_order: { device_token: 'x', request: {} },
   sales_dashboard: { target_business: '00000000-0000-0000-0000-000000000000', target_outlet: null, from_date: '2026-12-01', to_date: '2026-12-01' },
+  sales_report: { target_business: '00000000-0000-0000-0000-000000000000', target_outlet: null, from_date: '2026-12-01', to_date: '2026-12-01', report: 'harian' },
+  sales_count_summary: { target_business: '00000000-0000-0000-0000-000000000000', target_outlet: '00000000-0000-0000-0000-000000000000' },
 }
 
 const results = []
