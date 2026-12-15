@@ -3,7 +3,7 @@
  * (submit_table_action); tablet kasir yang memegang meja mengambilnya (waiter_sync),
  * menerapkannya sendiri dengan fungsi meja yang sudah ada, lalu melapor (finish_table_action).
  * Tablet juga melapor meja yang terbuka di tablet itu beserta pax, supaya HP pelayan melihatnya.
- * Lihat migrasi 20261215200000_waiter_table_actions dan docs/keputusan-alur.md.
+ * Lihat migrasi 20261215134618_waiter_table_actions dan docs/keputusan-alur.md.
  */
 import { clampPax } from './customer'
 import { cartTotals } from './sale'
