@@ -81,13 +81,21 @@ export const dayCount = (from: string, to: string) => Math.round((Date.parse(`${
 
 /**
  * Rentang dari pilihan di URL. Rentang bebas yang tidak sah, terbalik, atau lebih dari satu tahun
- * kembali ke Hari Ini.
+ * kembali ke periode bawaan halaman (Hari Ini, atau fallback).
  */
-export function resolvePeriod(wanted: string | undefined, today: string, from?: string, to?: string): { period: Period; from: string; to: string } {
+export function resolvePeriod(
+  wanted: string | undefined,
+  today: string,
+  from?: string,
+  to?: string,
+  fallback: Exclude<Period, 'rentang'> = 'hari-ini',
+): { period: Period; from: string; to: string } {
   if (wanted === 'rentang' && isDate(from) && isDate(to) && from <= to && to <= today && dayCount(from, to) <= 366) {
     return { period: 'rentang', from, to }
   }
-  switch (wanted) {
+  // Periode tidak dikenal atau rentang tidak sah: periode bawaan halaman.
+  const period = (periods as readonly string[]).includes(wanted ?? '') ? (wanted as Exclude<Period, 'rentang'>) : fallback
+  switch (period) {
     case 'kemarin':
       return {
         period: 'kemarin',

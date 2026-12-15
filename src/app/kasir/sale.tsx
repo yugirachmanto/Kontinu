@@ -90,6 +90,8 @@ interface SaleData {
   complimentTypes: ComplimentType[]
   /** Batas diskon tanpa persetujuan di outlet ini, basis poin. */
   discountFreeBps: number
+  /** Menu aktif yang tidak tampil: kategorinya nonaktif, atau ditandai tidak tersedia di outlet ini. */
+  hidden: { inactiveCategory: number; unavailable: number }
   areas: TableArea[]
   tables: DiningTable[]
 }
@@ -200,6 +202,29 @@ async function loadSaleData(device: PairedDevice, shift: LocalShift): Promise<Lo
   return { data: buildSaleData(raw), cached, serverSeq, serverQueue }
 }
 
+/** Menu kosong di POS: sebutkan sebabnya supaya bisa dibereskan di back office. */
+function EmptyMenu({ hidden }: { hidden: SaleData['hidden'] }) {
+  return (
+    <div className="card small space-y-1">
+      <p className="font-semibold">Belum ada menu yang bisa dijual di outlet ini</p>
+      {hidden.inactiveCategory > 0 && (
+        <p className="text-ink-muted">
+          {hidden.inactiveCategory} menu aktif tidak tampil karena kategorinya nonaktif. Aktifkan kategorinya di back office: Daftar
+          Menu, Ubah Menu, lalu Kelola Kategori di pilihan Kategori.
+        </p>
+      )}
+      {hidden.unavailable > 0 && (
+        <p className="text-ink-muted">
+          {hidden.unavailable} menu ditandai tidak tersedia di outlet ini. Ubah di back office: Outlet, tab Menu.
+        </p>
+      )}
+      {hidden.inactiveCategory === 0 && hidden.unavailable === 0 && (
+        <p className="text-ink-muted">Belum ada menu aktif. Tambahkan di back office lewat Daftar Menu.</p>
+      )}
+    </div>
+  )
+}
+
 function buildSaleData(raw: Raw): SaleData {
   const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges, complimentTypes, areas, tables] =
     raw as [
@@ -241,6 +266,10 @@ function buildSaleData(raw: Raw): SaleData {
       groups: links.filter(l => l.menu_item_id === m.id).flatMap(l => groupDef.get(l.group_id) ?? []),
     })
   }
+  const hidden = {
+    inactiveCategory: menu.filter(m => !activeCategory.has(m.category_id)).length,
+    unavailable: menu.filter(m => activeCategory.has(m.category_id) && outletRow.get(m.id)?.available === false).length,
+  }
   const onChannels = new Set(outletChannels.map(c => c.channel_id))
   const onMethods = new Set(outletMethods.map(m => m.method_id))
   const kindOrder: PaymentKind[] = ['cash', 'qris', 'transfer', 'card', 'other']
@@ -260,6 +289,7 @@ function buildSaleData(raw: Raw): SaleData {
     charges,
     complimentTypes: complimentTypes ?? [],
     discountFreeBps: charges.discount_free_bps ?? 0,
+    hidden,
     areas: areas ?? [],
     tables: (tables ?? []).sort((a, b) => a.name.localeCompare(b.name, 'id', { numeric: true })),
   }
@@ -1360,7 +1390,7 @@ export function SaleScreen({
       </div>
 
       {items.length === 0 ? (
-        <p className="card small text-ink-muted">Belum ada menu yang dijual di outlet ini. Atur di back office.</p>
+        <EmptyMenu hidden={data.hidden} />
       ) : (
         <div className="grid grid-cols-2 gap-2">
           {items

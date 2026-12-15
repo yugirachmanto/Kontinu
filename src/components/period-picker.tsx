@@ -9,7 +9,22 @@ import { periodName, periods, type Period } from '@/lib/dashboard'
  * Pilihan periode Ringkasan dalam satu dropdown. Kolom tanggal hanya muncul untuk Rentang Tanggal,
  * supaya di layar HP saringan tetap satu baris.
  */
-export function PeriodPicker({ base, period, from, to, today }: { base: string; period: Period; from: string; to: string; today: string }) {
+export function PeriodPicker({
+  base,
+  period,
+  from,
+  to,
+  today,
+  fallback = 'hari-ini',
+}: {
+  base: string
+  period: Period
+  from: string
+  to: string
+  today: string
+  /** Periode bila alamat tanpa ?periode (Ringkasan: Hari Ini, Laporan: Bulan Ini). */
+  fallback?: Period
+}) {
   const router = useRouter()
   const [custom, setCustom] = useState(period === 'rentang')
 
@@ -19,7 +34,7 @@ export function PeriodPicker({ base, period, from, to, today }: { base: string; 
       return
     }
     setCustom(false)
-    router.push(value === 'hari-ini' ? base : `${base}?periode=${value}`, { scroll: false })
+    router.push(value === fallback ? base : `${base}?periode=${value}`, { scroll: false })
   }
 
   return (

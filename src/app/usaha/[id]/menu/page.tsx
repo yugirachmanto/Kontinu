@@ -64,6 +64,15 @@ export default async function MenuPage({
   const activeCategory = new Set(categories.data.filter(c => c.active).map(c => c.id as string))
   const missingCost = (item: Item) => item.active && activeCategory.has(item.category_id) && !costOf.has(item.id)
   const costGaps = editable ? allItems.filter(missingCost) : []
+  // Menu aktif di kategori nonaktif tidak tampil di POS (aturan sama dengan kasir dan server).
+  const offPos = (item: Item) => item.active && !activeCategory.has(item.category_id)
+  const offCategories = categories.data.filter(c => !c.active && itemsIn(c.id as string).some(i => i.active))
+  const statusTag = (item: Item) =>
+    offPos(item) ? (
+      <span className="tag tag-warn">Tidak Tampil di POS</span>
+    ) : (
+      <span className={item.active ? 'tag tag-ok' : 'tag'}>{item.active ? 'Aktif' : 'Nonaktif'}</span>
+    )
   const hidden = <input type="hidden" name="business" value={id} />
 
   const itemFields = (item?: Item) => {
@@ -184,6 +193,18 @@ export default async function MenuPage({
         </div>
       )}
 
+      {offCategories.length > 0 && (
+        <div role="status" className="small rounded-md border border-line bg-surface-200 px-4 py-3">
+          <p className="font-semibold">
+            {offCategories.length === 1 ? `Kategori ${offCategories[0]!.name} nonaktif` : `${offCategories.length} kategori nonaktif`}
+          </p>
+          <p className="mt-1 text-ink-muted">
+            Menu aktif di {offCategories.length === 1 ? 'kategori ini' : `kategori ${offCategories.map(c => c.name).join(', ')}`} tidak tampil di
+            POS. {editable ? 'Aktifkan lewat Ubah Menu, lalu Kelola Kategori di pilihan Kategori.' : 'Pemegang izin ubah menu bisa mengaktifkannya.'}
+          </p>
+        </div>
+      )}
+
       {categories.data.length === 0 && (
         <div className="card text-center">
           <p className="font-semibold">Belum Ada Menu</p>
@@ -239,7 +260,7 @@ export default async function MenuPage({
                           <span className="shrink-0 font-mono">{formatRupiah(item.price)}</span>
                         </p>
                         <p className="small flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-muted">
-                          <span className={item.active ? 'tag tag-ok' : 'tag'}>{item.active ? 'Aktif' : 'Nonaktif'}</span>
+                          {statusTag(item)}
                           {editable &&
                             (missingCost(item) ? (
                               <span className="tag tag-warn">Belum Ada HPP</span>
@@ -306,9 +327,7 @@ export default async function MenuPage({
                         <td className="small text-ink-muted">
                           {attached.length ? attached.map(g => groupName.get(g)).join(', ') : '—'}
                         </td>
-                        <td>
-                          <span className={item.active ? 'tag tag-ok' : 'tag'}>{item.active ? 'Aktif' : 'Nonaktif'}</span>
-                        </td>
+                        <td>{statusTag(item)}</td>
                         {editable && (
                           <td className="text-right">
                             <Link

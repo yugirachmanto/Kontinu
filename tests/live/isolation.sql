@@ -131,6 +131,16 @@ insert into public.bills (id, business_id, order_id, business_day_id, device_id,
 insert into public.payments (business_id, bill_id, shift_id, method_id, kind, method_name, amount, tendered, change)
   select '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000ad', '7e570000-0000-4000-8000-0000000000aa', id, 'cash', 'Tunai', 10000, 10000, 0 from public.payment_methods
   where business_id = '7e570000-0000-4000-8000-0000000000a1' and kind = 'cash';
+-- Akun Bagan Akun untuk metode Tunai (akun kas atau bank pertama yang boleh dipakai).
+insert into public.payment_method_accounts (business_id, method_id, account_id)
+  select pm.business_id, pm.id, (
+    select c.id from public.coa_accounts c
+    where c.business_id = pm.business_id and not c.is_header and c.active and c.account_type = 'asset' and not c.is_contra
+      and (c.code like '1.1.%' or c.code like '1.2.%')
+    order by c.code limit 1)
+  from public.payment_methods pm
+  where pm.business_id = '7e570000-0000-4000-8000-0000000000a1' and pm.kind = 'cash'
+  on conflict do nothing;
 
 insert into public.menu_costs (business_id, menu_item_id, cost) values
   ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a5', 3000);

@@ -1,0 +1,7 @@
+# Uji dan migrasi tidak diformat otomatis: susunannya sengaja dibuat mudah dibaca per kasus.
+tests/
+supabase/
+public/
+.next/
+node_modules/
+*.md

@@ -25,6 +25,13 @@ describe('periode ringkasan', () => {
     }
   })
 
+  it('periode bawaan halaman: Laporan memakai Bulan Ini', () => {
+    expect(resolvePeriod(undefined, today, undefined, undefined, 'bulan-ini')).toEqual({ period: 'bulan-ini', from: '2026-12-01', to: today })
+    expect(resolvePeriod('tidak-dikenal', today, undefined, undefined, 'bulan-ini').period).toBe('bulan-ini')
+    expect(resolvePeriod('rentang', today, 'bukan', today, 'bulan-ini').period).toBe('bulan-ini')
+    expect(resolvePeriod('hari-ini', today, undefined, undefined, 'bulan-ini').period).toBe('hari-ini')
+  })
+
   it('hitungan tanggal melewati bulan dan tahun', () => {
     expect(addDays('2026-01-01', -1)).toBe('2025-12-31')
     expect(dayCount('2026-11-10', '2026-12-09')).toBe(30)

@@ -114,7 +114,7 @@ export default async function ReportPage({
       </nav>
 
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <PeriodPicker base={`${base}/${jenis}`} period={report.period} from={report.from} to={report.to} today={report.today} />
+        <PeriodPicker base={`${base}/${jenis}`} fallback="bulan-ini" period={report.period} from={report.from} to={report.to} today={report.today} />
         {!empty && (
           <a href={`${base}/${jenis}/unduh${query ? `?${query}` : ''}`} className="btn" download>
             <FileSpreadsheet className="size-4" />

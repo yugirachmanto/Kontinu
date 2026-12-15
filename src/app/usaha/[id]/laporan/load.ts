@@ -28,7 +28,7 @@ export async function loadReport(supabase: Client, id: string, slug: ReportSlug,
   if (!business.data || outlets.error || !outlets.data.length) return null
   const outlet = outlets.data.find(o => o.id === chosen)
   const today = todayIn(outlet?.timezone ?? outlets.data[0]!.timezone)
-  const range = resolvePeriod(search.periode, today, search.dari, search.sampai)
+  const range = resolvePeriod(search.periode, today, search.dari, search.sampai, 'bulan-ini')
   const result = await supabase.rpc('sales_report', {
     target_business: id,
     target_outlet: outlet?.id ?? null,
