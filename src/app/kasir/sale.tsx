@@ -65,6 +65,8 @@ import { printDocs } from './print'
 import { Sheet } from './sheet'
 import { KitchenList, TableBoard, TableSheet, UnseatedList, printKitchen } from './tables'
 import { useSeating } from './seating'
+import { useWaiterInbox, WaiterButton, WaiterSheet } from './waiter-inbox'
+import { waiterLines, waiterProblem, type WaiterOrder } from '@/lib/waiter-order'
 import { sendCommand, type Outbox } from './use-outbox'
 import { useSplashReady } from '@/components/splash-gate'
 
@@ -383,6 +385,11 @@ export function SaleScreen({
   // Pindah atau gabung meja: pesanan yang dipindah, dan konfirmasi meja tujuannya.
   const [relocate, setRelocate] = useState<string | null>(null)
   const [relocConfirm, setRelocConfirm] = useState<{ table: DiningTable; state: TableState; into?: LocalTableOrder } | null>(null)
+  // Pesanan dari HP pelayan: daftar yang menunggu, dan pesanan yang sedang diterima.
+  const inbox = useWaiterInbox(device, Boolean(shift.synced && data && data.tables.length > 0))
+  const [waiterOpen, setWaiterOpen] = useState(false)
+  const [waiterBusy, setWaiterBusy] = useState<string | null>(null)
+  const [waiterMessage, setWaiterMessage] = useState<{ id: string; text: string } | null>(null)
 
   const load = useCallback(async () => {
     setLoadError('')
@@ -840,6 +847,125 @@ export function SaleScreen({
     }
   }
 
+  /**
+   * Terima dan Cetak pesanan pelayan: buka meja di tablet bila perlu (dengan jumlah tamu dari
+   * pelayan), kirim isinya ke dapur, lalu cetak tiketnya. Hanya saat tersambung dan antrean
+   * tablet kosong, supaya pesanan tidak diterima dua kali dari dua tablet.
+   */
+  async function acceptWaiter(w: WaiterOrder): Promise<string | null> {
+    if (!data) return null
+    if (!shift.synced || pendingEntries(outbox.entries ?? []).length > 0) {
+      return 'Antrean tablet belum terkirim. Tunggu tersambung, lalu terima lagi.'
+    }
+    const table = data.tables.find(t => t.id === w.table_id)
+    if (!table) return `Meja ${w.table_name} tidak ada di tablet ini. Muat ulang menu dan meja.`
+    const problem = waiterProblem(w.items, data.items)
+    if (problem) return problem
+    const state = stateOf(table)
+    if (state === 'billed') return `Tagihan Meja ${table.name} dibuka di perangkat kasir lain. Terima dari perangkat itu.`
+    let target = open.get(table.id) ?? orders?.find(o => o.id === seats.get(table.id)?.open_table_order_id && o.status === 'open')
+    const created = !target
+    if (!target) {
+      if (!dineIn) return 'Makan di Tempat tidak aktif di outlet ini, jadi meja tidak bisa dibuka.'
+      target = {
+        id: newId(),
+        table_id: table.id,
+        table_name: table.name,
+        opened_at: new Date().toISOString(),
+        charges: tableCharges(data.charges, dineIn.service_charge, data.discountFreeBps),
+        drafts: [],
+        status: 'open',
+        pax: clampPax(w.pax ?? 1),
+      }
+    }
+    const { payload, lines } = kitchenItems(waiterLines(w.items), data.items)
+    const sentAt = new Date().toISOString()
+    const ticket = {
+      id: newId(),
+      shift_id: shift.id,
+      cashier_id: userId,
+      sent_at: sentAt,
+      table_order: { id: target.id, table_id: target.table_id, opened_at: target.opened_at, charges: target.charges },
+      items: payload,
+      waiter_order_id: w.id,
+    }
+    const meta: KitchenMeta = {
+      table_order_id: target.id,
+      table_name: target.table_name,
+      lines,
+      sent_at: sentAt,
+      // Tiket dapur menyebut pelayan yang mencatat pesanan.
+      sent_by_name: w.waiter_name || receiptHead.cashier || undefined,
+      printed: false,
+      waiter_order_id: w.id,
+    }
+    const result = await sendCommand(device, 'kitchen', ticket)
+    if (!result.ok) {
+      if (result.kind === 'rejected') {
+        void inbox.refresh()
+        return result.message
+      }
+      outbox.setReachable(false)
+      return 'Tidak tersambung. Pesanan belum diterima; coba lagi.'
+    }
+    outbox.setReachable(true)
+    if (created) {
+      const added = target
+      saveOrders(list => [...list, added])
+    }
+    const saved = await outbox.enqueue({ kind: 'kitchen', shift_id: shift.id, payload: ticket, meta, status: 'sent', result: result.data })
+    inbox.drop(w.id)
+    printKitchen(saved, timezone)
+    const merges = pendingMerges(orders ?? [], target.id, target.table_name)
+    for (const m of merges) await outbox.enqueue({ kind: 'table', shift_id: shift.id, payload: m.request, meta: m.meta })
+    if (merges.length) {
+      const linked = new Set(merges.map(m => m.id))
+      saveOrders(list => list.map(o => (linked.has(o.id) ? { ...o, linked: true } : o)))
+    }
+    void seating.refresh()
+    setNotice(`Pesanan Meja ${table.name} diterima dan dikirim ke dapur. Tandai Sudah Tercetak di tiket meja bila tiket sudah keluar.`)
+    return null
+  }
+
+  async function onAcceptWaiter(w: WaiterOrder) {
+    setWaiterBusy(w.id)
+    setWaiterMessage(null)
+    try {
+      const error = await acceptWaiter(w)
+      if (error) setWaiterMessage({ id: w.id, text: error })
+    } finally {
+      setWaiterBusy(null)
+    }
+  }
+
+  async function onRejectWaiter(w: WaiterOrder, reason: string) {
+    setWaiterBusy(w.id)
+    setWaiterMessage(null)
+    const error = await inbox.reject(w, reason)
+    setWaiterBusy(null)
+    if (error) setWaiterMessage({ id: w.id, text: error })
+  }
+
+  const waiterBar = (
+    <>
+      <WaiterButton count={inbox.orders.length} onOpen={() => setWaiterOpen(true)} />
+      {waiterOpen && (
+        <WaiterSheet
+          orders={inbox.orders}
+          timezone={timezone}
+          busy={waiterBusy}
+          message={waiterMessage}
+          onAccept={o => void onAcceptWaiter(o)}
+          onReject={(o, reason) => void onRejectWaiter(o, reason)}
+          onClose={() => {
+            setWaiterOpen(false)
+            setWaiterMessage(null)
+          }}
+        />
+      )}
+    </>
+  )
+
   function clearAdjustments() {
     setCart(c => c.map(({ discount: _d, compliment: _c, ...l }) => l))
     setOrderDiscount(null)
@@ -1219,6 +1345,7 @@ export function SaleScreen({
       <main className="page space-y-4">
         {header}
         {cachedNote}
+        {waiterBar}
         {tabs}
         {notice && (
           <p role="status" className="small rounded-md border border-line bg-surface-200 px-3 py-2">
@@ -1334,6 +1461,7 @@ export function SaleScreen({
     <main className="page space-y-4 pb-28">
       {header}
       {cachedNote}
+      {waiterBar}
       {tabs}
 
       {order ? (
@@ -1749,7 +1877,11 @@ export function SaleScreen({
               entries={tableKitchen.concat(tableRejected)}
               timezone={timezone}
               onPrint={e => printKitchen(e, timezone)}
-              onMarkPrinted={e => void outbox.annotate(e, { ...(e.meta as KitchenMeta), printed: true })}
+              onMarkPrinted={e => {
+                const meta = e.meta as KitchenMeta
+                if (meta.waiter_order_id) inbox.markPrinted(meta.waiter_order_id)
+                void outbox.annotate(e, { ...meta, printed: true })
+              }}
             />
           )}
         </Sheet>

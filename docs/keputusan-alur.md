@@ -35,6 +35,18 @@ Sales Collect berstatus **Sementara** saat Settlement, karena MDR masih perkiraa
 - **Foto serah terima uang.** Pengaturan per outlet: Mati, Opsional (bawaan), Wajib. Satu foto per versi Settlement di Storage privat; mode Wajib menahan kunci hari sampai foto terunggah.
 - **Laporan.** Gross Sales, Sales Collect (Sementara atau Final), Revenue, transaksi, pax, rata-rata per transaksi, rata-rata per pax; per outlet dan per tanggal operasional.
 
+## Tahap P1: pesanan dari HP pelayan
+
+- **Akun pribadi.** Pelayan masuk dengan akunnya sendiri di HP (bukan perangkat terpasang). Izin baru **Kirim Pesanan dari HP** (bawaan: semua peran) bisa dicabut per orang di menu Izin.
+- **Alur.** Pelayan memilih meja, mengisi jumlah tamu bila meja belum punya tagihan terbuka, memilih menu, pilihan, dan catatan, lalu menekan Kirim ke Kasir. Server mencatatnya sebagai Menunggu Kasir dengan nama dan harga menu saat itu. Pelayan tidak punya tombol bayar, diskon, atau batal.
+- **Kasir menerima.** Tablet kasir yang membuka shift menanyakan pesanan baru tiap 10 detik dan berbunyi bila ada yang masuk. Tombol Pesanan Pelayan menampilkan jumlahnya. Kasir menekan **Terima dan Cetak**, atau **Tolak** dengan alasan opsional.
+- **Terima = Kirim ke Dapur biasa.** Tablet membuka meja bila perlu (jumlah tamu dari pelayan), lalu mengirim isinya lewat `send_to_kitchen` dengan penanda pesanan pelayan. Harga yang tercatat dihitung server saat itu, seperti kiriman dapur lain. Pesanan untuk meja yang tagihannya sudah terbuka menjadi kiriman tambahan; jumlah tamu dari pelayan diabaikan.
+- **Hanya saat tersambung.** Terima hanya bisa bila tablet tersambung dan antrean tablet kosong, supaya satu pesanan tidak diterima dua kali dari dua tablet. Tagihan meja yang terbuka di tablet lain diterima dari tablet itu.
+- **Kasir tersambung.** Artinya ada shift terbuka di outlet dan tabletnya melapor dalam satu menit terakhir. Tanpa itu, Kirim di HP pelayan nonaktif, muncul "Bawa pesanan ke kasir", dan pesanan tetap sebagai draf di HP. Draf tidak pernah terkirim sendiri.
+- **Status di HP pelayan.** Draf, Mengirim, Menunggu Kasir, Diterima Kasir, Tiket Dicetak, Ditolak Kasir. Tiket Dicetak muncul saat kasir menandai Sudah Tercetak di tiket meja; cetak lewat RawBT tidak bisa diketahui berhasil atau tidak, jadi tiket tetap Belum Tercetak sampai ditandai.
+- **Harga di HP pelayan.** Harga menu dan subtotal, belum pajak dan service. Tagihan sementara menyusul di Tahap P2.
+- **Belum di P1.** Ubah pax, pindah atau gabung meja dari HP pelayan, tagihan sementara, dan layar daftar menu dengan ketersediaannya. Pelayan tetap bisa memakai menu Meja untuk status meja, Pelanggan Pulang, dan Meja Siap.
+
 ## Keputusan yang sudah dikunci (belum dibangun)
 
 Untuk produk berikutnya.
