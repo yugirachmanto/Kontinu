@@ -31,6 +31,7 @@ const tables = [
   'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins', 'compliment_types', 'menu_costs', 'sale_adjustments',
   'voids', 'void_lines', 'refunds', 'settlements', 'device_queue_status', 'outbox_events',
   'table_orders', 'kitchen_tickets', 'receipt_settings', 'seatings',
+  'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions',
 ]
 
 // Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.
@@ -74,6 +75,20 @@ const functions = {
   sales_dashboard: { target_business: '00000000-0000-0000-0000-000000000000', target_outlet: null, from_date: '2026-12-01', to_date: '2026-12-01' },
   sales_report: { target_business: '00000000-0000-0000-0000-000000000000', target_outlet: null, from_date: '2026-12-01', to_date: '2026-12-01', report: 'harian' },
   sales_count_summary: { target_business: '00000000-0000-0000-0000-000000000000', target_outlet: '00000000-0000-0000-0000-000000000000' },
+  seating_board: { target_outlet: dummy },
+  seat_order: { target_order: dummy, target_table: dummy, join_occupied: false },
+  leave_table: { target_table: dummy },
+  table_ready: { target_table: dummy },
+  set_customer_identity_mode: { target_business: dummy, mode: 'off' },
+  waiter_status: { target_outlet: dummy },
+  submit_waiter_order: { request: {} },
+  waiter_inbox: { device_token: 'x' },
+  reject_waiter_order: { device_token: 'x', target: dummy, reason: 'x' },
+  mark_waiter_order_printed: { device_token: 'x', target: dummy },
+  submit_table_action: { request: {} },
+  waiter_bill: { target_outlet: dummy, target_table: dummy },
+  waiter_sync: { device_token: 'x', tables: [] },
+  finish_table_action: { device_token: 'x', target: dummy, applied: false, reason: 'x' },
 }
 
 const results = []

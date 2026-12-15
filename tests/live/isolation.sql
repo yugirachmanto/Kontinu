@@ -172,6 +172,17 @@ insert into public.table_orders (id, business_id, outlet_id, business_day_id, ta
   ('7e570000-0000-4000-8000-0000000000f2', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000a9', '7e570000-0000-4000-8000-0000000000f1', 'A1', '7e570000-0000-4000-8000-0000000000a7', now(), '7e570000-0000-4000-8000-000000000c01', '{}');
 insert into public.kitchen_tickets (id, business_id, outlet_id, table_order_id, number, device_id, shift_id, sent_at, sent_by, items) values
   ('7e570000-0000-4000-8000-0000000000f3', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000f2', 1, '7e570000-0000-4000-8000-0000000000a7', '7e570000-0000-4000-8000-0000000000aa', now(), '7e570000-0000-4000-8000-000000000c01', '[{"name": "Es Teh", "qty": 1}]');
+insert into public.customers (business_id, phone, name, first_order_id, first_seen_at, last_seen_at) values
+  ('7e570000-0000-4000-8000-0000000000a1', '6281200000001', 'Uji', '7e570000-0000-4000-8000-0000000000ab', now(), now());
+-- Pesanan dan permintaan meja dari HP pelayan, dan laporan meja tablet kasir.
+insert into public.waiter_orders (id, business_id, outlet_id, table_id, table_name, pax, items, created_by) values
+  ('7e570000-0000-4000-8000-0000000000f4', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000f1', 'A1', 2,
+   '[{"menu_item_id": "7e570000-0000-4000-8000-0000000000a5", "name": "Es Teh", "qty": 1, "unit_price": 10000, "modifiers": [], "note": null}]', '7e570000-0000-4000-8000-000000000c04');
+insert into public.device_tables (device_id, business_id, outlet_id, tables) values
+  ('7e570000-0000-4000-8000-0000000000a7', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '[]');
+insert into public.waiter_table_actions (id, business_id, outlet_id, kind, table_id, table_name, pax, device_id, created_by) values
+  ('7e570000-0000-4000-8000-0000000000f5', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'pax', '7e570000-0000-4000-8000-0000000000f1', 'A1', 3,
+   '7e570000-0000-4000-8000-0000000000a7', '7e570000-0000-4000-8000-000000000c04');
 
 -- ---------------------------------------------------------------------------
 -- Pemeriksaan
@@ -202,7 +213,8 @@ declare
     'coa_accounts', 'coa_roles', 'payment_method_accounts',
     'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
     'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds',
-    'settlements', 'device_queue_status', 'outbox_events', 'table_orders', 'kitchen_tickets', 'receipt_settings', 'seatings'];
+    'settlements', 'device_queue_status', 'outbox_events', 'table_orders', 'kitchen_tickets', 'receipt_settings', 'seatings',
+    'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions'];
   t text;
   col text;
   n bigint;
@@ -344,6 +356,45 @@ begin
     format('select count(*) from (select public.sales_count_summary(%L, %L) as r) s where r is not null', a, a2), 'deny:tidak punya akses');
   perform pg_temp.check('pemilik B membaca ringkasan jumlah usaha A: ditolak', owner_b,
     format('select count(*) from (select public.sales_count_summary(%L, %L) as r) s where r is not null', a, a1), 'deny:tidak punya izin');
+  -- Nomor HP pelanggan hanya untuk yang boleh melihat Ringkasan lengkap.
+  perform pg_temp.check('kasir tidak melihat nomor HP pelanggan', cashier_a, 'select count(*) from public.customers', 'count=0');
+  perform pg_temp.check('pelayan tidak melihat nomor HP pelanggan', waiter_a, 'select count(*) from public.customers', 'count=0');
+  perform pg_temp.check('pemilik melihat pelanggan usahanya', owner_a, 'select count(*) from public.customers', 'count=1');
+
+  -- HP pelayan (Tahap P1 dan P2).
+  perform pg_temp.check('pelayan melihat pesanannya sendiri', waiter_a, 'select count(*) from public.waiter_orders', 'count=1');
+  perform pg_temp.check('kasir melihat pesanan pelayan outletnya', cashier_a, 'select count(*) from public.waiter_orders', 'count=1');
+  perform pg_temp.check('pelayan melihat permintaan mejanya sendiri', waiter_a, 'select count(*) from public.waiter_table_actions', 'count=1');
+  perform pg_temp.check('kasir melihat permintaan meja outletnya', cashier_a, 'select count(*) from public.waiter_table_actions', 'count=1');
+  perform pg_temp.check('pesanan pelayan tidak bisa diterima langsung', owner_a,
+    'with x as (update public.waiter_orders set status = ''rejected'', decided_at = now() returning 1) select count(*) from x', 'deny:permission denied');
+  perform pg_temp.check('permintaan meja tidak bisa diputuskan langsung', owner_a,
+    'with x as (update public.waiter_table_actions set status = ''applied'', decided_at = now() returning 1) select count(*) from x', 'deny:permission denied');
+  perform pg_temp.check('pelayan tidak bisa membuat permintaan meja langsung', waiter_a,
+    format('with x as (insert into public.waiter_table_actions (id, business_id, outlet_id, kind, table_id, table_name, pax, device_id, created_by) values (gen_random_uuid(), %L, %L, %L, %L, %L, 2, %L, %L) returning 1) select count(*) from x',
+      a, a1, 'pax', '7e570000-0000-4000-8000-0000000000f1', 'A1', '7e570000-0000-4000-8000-0000000000a7', waiter_a), 'deny:permission denied');
+  perform pg_temp.check('laporan meja tablet tidak terbaca langsung', owner_a, 'select count(*) from public.device_tables', 'hidden');
+  perform pg_temp.check('laporan meja tablet tidak bisa ditulis langsung', owner_a,
+    'with x as (update public.device_tables set tables = ''[]'' returning 1) select count(*) from x', 'deny:permission denied');
+  perform pg_temp.check('pemilik B melihat status kasir usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.waiter_status(%L) as r) s where r is not null', a1), 'deny:tidak punya izin');
+  perform pg_temp.check('pemilik B mengirim pesanan ke outlet usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.submit_waiter_order(jsonb_build_object(%L, gen_random_uuid(), %L, %L, %L, %L, %L, %s))) s',
+      'id', 'outlet_id', a1, 'table_id', '7e570000-0000-4000-8000-0000000000f1', 'items', '''[]''::jsonb'), 'deny:tidak punya izin');
+  perform pg_temp.check('pemilik B meminta aksi meja di outlet usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.submit_table_action(jsonb_build_object(%L, gen_random_uuid(), %L, %L, %L, %L, %L, %L, %L, 2))) s',
+      'id', 'kind', 'pax', 'outlet_id', a1, 'table_id', '7e570000-0000-4000-8000-0000000000f1', 'pax'), 'deny:tidak punya izin');
+  perform pg_temp.check('pemilik B membaca tagihan sementara usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.waiter_bill(%L, %L) as r) s where r is not null', a1, '7e570000-0000-4000-8000-0000000000f1'), 'deny:tidak punya izin');
+  perform pg_temp.check('pemilik B mengambil pesanan pelayan dengan token palsu: ditolak', owner_b,
+    'select count(*) from (select public.waiter_inbox(''palsu'') as r) s where r is not null', 'deny:belum terpasang');
+  perform pg_temp.check('pemilik B melapor meja dengan token palsu: ditolak', owner_b,
+    'select count(*) from (select public.waiter_sync(''palsu'', ''[]''::jsonb) as r) s where r is not null', 'deny:belum terpasang');
+  perform pg_temp.check('pemilik B memutuskan permintaan meja dengan token palsu: ditolak', owner_b,
+    'select count(*) from (select public.finish_table_action(''palsu'', ''7e570000-0000-4000-8000-0000000000f5'', true, '''') as r) s where r is not null', 'deny:belum terpasang');
+  perform pg_temp.check('pemilik B menolak pesanan pelayan dengan token palsu: ditolak', owner_b,
+    'select count(*) from (select public.reject_waiter_order(''palsu'', ''7e570000-0000-4000-8000-0000000000f4'', '''') as r) s where r is not null', 'deny:belum terpasang');
+
   perform pg_temp.check('kasir hanya melihat outletnya', cashier_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=1');
   perform pg_temp.check('pemilik melihat semua outlet', owner_a, format('select count(*) from public.outlets where business_id = %L', a), 'count=2');
   perform pg_temp.check('kasir tidak bisa mengubah harga', cashier_a,

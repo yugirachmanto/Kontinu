@@ -93,6 +93,7 @@ const tenantTables = [
   'coa_accounts', 'coa_roles', 'payment_method_accounts',
   'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
   'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds', 'receipt_settings', 'seatings',
+  'customers', 'waiter_orders', 'waiter_table_actions',
 ]
 
 describe('pemisahan antar usaha', () => {
@@ -108,6 +109,12 @@ describe('pemisahan antar usaha', () => {
     for (const user of [users.ownerB, users.stranger]) {
       const result = await as(user, `select 1 from ${table} where ${column} = '${A.business}'`)
       expect(result.rows).toHaveLength(0)
+    }
+  })
+
+  it('laporan meja tablet (device_tables) hanya lewat fungsi: tidak terbaca siapa pun', async () => {
+    for (const user of [users.ownerA, users.ownerB, null]) {
+      await expect(as(user, 'select 1 from device_tables')).rejects.toThrow(/permission denied/)
     }
   })
 
