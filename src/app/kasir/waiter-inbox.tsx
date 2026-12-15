@@ -7,6 +7,7 @@ import { formatTime, type PairedDevice } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
 import { browserClient } from '@/lib/supabase/browser'
 import { newArrivals, waiterSubtotal, type WaiterOrder } from '@/lib/waiter-order'
+import type { TableAction } from '@/lib/waiter-table'
 import { Sheet } from './sheet'
 
 const POLL_MS = 10_000
@@ -37,6 +38,8 @@ function chime() {
 
 export interface WaiterInbox {
   orders: WaiterOrder[]
+  /** Permintaan aksi meja dari HP pelayan untuk tablet ini; diterapkan otomatis. */
+  actions: TableAction[]
   refresh: () => Promise<void>
   /** Tolak pesanan; mengembalikan pesan kesalahan atau null. */
   reject: (order: WaiterOrder, reason: string) => Promise<string | null>
@@ -44,14 +47,20 @@ export interface WaiterInbox {
   markPrinted: (waiterOrderId: string) => void
   /** Hapus dari daftar setelah diterima, tanpa menunggu pembaruan berikutnya. */
   drop: (waiterOrderId: string) => void
+  /** Lapor hasil aksi meja; mengembalikan false bila belum tersampaikan (dicoba lagi nanti). */
+  finish: (actionId: string, applied: boolean, reason: string) => Promise<boolean>
 }
 
 /**
- * Pesanan pelayan yang menunggu di outlet tablet ini. Ditanyakan ke server tiap 10 detik selama
- * shift tersambung; sekaligus menandai kasir tersambung untuk HP pelayan.
+ * Pesanan pelayan yang menunggu di outlet tablet ini dan permintaan aksi meja untuk tablet ini.
+ * Ditanyakan ke server tiap 10 detik selama shift tersambung; sekaligus melapor meja yang
+ * terbuka di tablet (`tables`) dan menandai kasir tersambung untuk HP pelayan.
  */
-export function useWaiterInbox(device: PairedDevice, enabled: boolean): WaiterInbox {
+export function useWaiterInbox(device: PairedDevice, enabled: boolean, tables: () => unknown[]): WaiterInbox {
   const [orders, setOrders] = useState<WaiterOrder[]>([])
+  const [actions, setActions] = useState<TableAction[]>([])
+  const tablesRef = useRef(tables)
+  tablesRef.current = tables
   const seen = useRef<Set<string> | null>(null)
   const busy = useRef(false)
 
@@ -59,9 +68,13 @@ export function useWaiterInbox(device: PairedDevice, enabled: boolean): WaiterIn
     if (!enabled || busy.current) return
     busy.current = true
     try {
-      const { data, error } = await browserClient().rpc('waiter_inbox', { device_token: device.token }).abortSignal(AbortSignal.timeout(8_000))
+      const { data, error } = await browserClient()
+        .rpc('waiter_sync', { device_token: device.token, tables: tablesRef.current() })
+        .abortSignal(AbortSignal.timeout(8_000))
       if (error) return
-      const list = (data ?? []) as WaiterOrder[]
+      const result = (data ?? {}) as { orders?: WaiterOrder[]; actions?: TableAction[] }
+      const list = result.orders ?? []
+      setActions(result.actions ?? [])
       // Pemuatan pertama tidak berbunyi; hanya pesanan yang masuk sesudahnya.
       if (seen.current && newArrivals(seen.current, list).length > 0) chime()
       seen.current = new Set([...(seen.current ?? []), ...list.map(o => o.id)])
@@ -76,6 +89,7 @@ export function useWaiterInbox(device: PairedDevice, enabled: boolean): WaiterIn
   useEffect(() => {
     if (!enabled) {
       setOrders([])
+      setActions([])
       return
     }
     void refresh()
@@ -124,7 +138,23 @@ export function useWaiterInbox(device: PairedDevice, enabled: boolean): WaiterIn
 
   const drop = useCallback((waiterOrderId: string) => setOrders(list => list.filter(o => o.id !== waiterOrderId)), [])
 
-  return { orders, refresh, reject, markPrinted, drop }
+  const finish = useCallback<WaiterInbox['finish']>(
+    async (actionId, applied, reason) => {
+      try {
+        const { error } = await browserClient()
+          .rpc('finish_table_action', { device_token: device.token, target: actionId, applied, reason })
+          .abortSignal(AbortSignal.timeout(8_000))
+        if (error) return false
+        setActions(list => list.filter(a => a.id !== actionId))
+        return true
+      } catch {
+        return false
+      }
+    },
+    [device.token],
+  )
+
+  return { orders, actions, refresh, reject, markPrinted, drop, finish }
 }
 
 /** Tombol Pesanan Pelayan dengan jumlah yang menunggu; hanya tampil bila ada. */
