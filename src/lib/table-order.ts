@@ -65,6 +65,8 @@ export interface LocalTableOrder {
   merged_into?: string
   /** Gabungnya sudah dikirim (atau masuk antrean) ke server. */
   linked?: boolean
+  /** Jumlah tamu; dicatat di server saat dibayar. Salinan lama: tidak ada, dianggap 1. */
+  pax?: number
 }
 
 /** Pindah atau gabung meja di antrean. */
@@ -163,7 +165,8 @@ export function planMerge(orders: readonly LocalTableOrder[], entries: readonly 
   const next = orders.map(o => {
     if (o.id === fromIdFinal)
       return { ...o, status: 'merged' as const, merged_into: intoFinal.id, drafts: [], closed_at: now.toISOString(), linked }
-    if (o.id === intoFinal.id) return { ...o, drafts: [...o.drafts, ...from!.drafts] }
+    // Gabung meja: jumlah tamu dijumlahkan.
+    if (o.id === intoFinal.id) return { ...o, drafts: [...o.drafts, ...from!.drafts], pax: Math.min(999, (o.pax ?? 1) + (from!.pax ?? 1)) }
     // Meja yang dulu digabung ke meja asal ikut ke meja tujuan.
     if (o.status === 'merged' && o.merged_into === fromIdFinal) return { ...o, merged_into: intoFinal.id }
     return o

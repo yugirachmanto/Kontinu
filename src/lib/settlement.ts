@@ -66,7 +66,26 @@ export interface SummaryShift {
   conflict: boolean
 }
 
+/** Rumus di docs/keputusan-alur.md; Sementara memakai MDR perkiraan, Final dari Accounting. */
+export interface SalesCollect {
+  gross_sales: number
+  discounts: number
+  voids: number
+  mdr_estimate: number
+  sales_collect: number
+  tax: number
+  service: number
+  revenue: number
+  transactions: number
+  pax: number
+  /** Transaksi yang jumlah tamunya tercatat (penjualan dari perangkat lama bisa tanpa pax). */
+  pax_transactions: number
+}
+
 export interface DaySummary {
+  /** Ringkasan sebelum Tahap C1 tidak punya ini. */
+  sales_collect?: SalesCollect
+  sales_collect_status?: 'sementara' | 'final'
   receipts: number
   receipts_voided: number
   gross: number
@@ -142,3 +161,7 @@ export function costGapText(gaps: DayCostGaps | null | undefined, max = 5): stri
   const more = gaps.items.length - names.length
   return `${gaps.items.length} menu terjual tanpa HPP: ${names.join(', ')}${more > 0 ? `, dan ${more} lainnya` : ''}.`
 }
+
+/** Path foto serah terima uang di Storage privat: satu foto per versi Settlement. */
+export const handoverPath = (business: string, outlet: string, day: string, version: number) => `${business}/${outlet}/${day}/${version}.jpg`
+export const HANDOVER_BUCKET = 'settlement-handover'

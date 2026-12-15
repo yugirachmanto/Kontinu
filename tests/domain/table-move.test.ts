@@ -55,6 +55,13 @@ describe('pindah dan gabung meja', () => {
     expect(kitchenEntries(entries, billIds(plan.orders, 'b'))).toHaveLength(1)
   })
 
+  it('gabung: jumlah tamu kedua meja dijumlahkan; salinan lama tanpa pax dianggap 1', () => {
+    const plan = planMerge([{ ...order('a', 't1'), pax: 3 }, { ...order('b', 't2'), pax: 2 }], [kitchen('a'), kitchen('b')], 'b', 'a', now)!
+    expect(plan.orders[0]!.pax).toBe(5)
+    const old = planMerge([order('a', 't1'), { ...order('b', 't2'), pax: 4 }], [kitchen('a'), kitchen('b')], 'b', 'a', now)!
+    expect(old.orders[0]!.pax).toBe(5)
+  })
+
   it('gabung: tagihan tujuan belum di server tetapi asal sudah: arah dibalik', () => {
     const plan = planMerge([order('a', 't1'), order('b', 't2')], [kitchen('b')], 'b', 'a', now)!
     expect(plan.swapped).toBe(true)

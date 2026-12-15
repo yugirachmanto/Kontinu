@@ -35,3 +35,18 @@ export function sortMethods<T extends { kind: PaymentKind; name: string }>(metho
     (a, b) => paymentKinds.indexOf(a.kind) - paymentKinds.indexOf(b.kind) || a.name.localeCompare(b.name, 'id'),
   )
 }
+
+/** Metode yang punya MDR perkiraan: bukan tunai (selalu 0) dan bukan Lewat Kanal (komisi kanal dicatat terpisah). */
+export const hasMdr = (kind: PaymentKind) => kind !== 'cash' && kind !== 'channel'
+
+/** MDR perkiraan dalam persen, misalnya "0,7" atau "0.7". Null bila tidak sah (0–100, paling banyak 2 desimal). */
+export function parseMdr(raw: string): number | null {
+  const value = raw.trim().replace(',', '.')
+  if (value === '') return 0
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(value)) return null
+  const n = Number(value)
+  return n <= 100 ? n : null
+}
+
+/** Tampilan MDR: 0,7% */
+export const formatMdr = (pct: number) => `${pct.toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`

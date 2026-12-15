@@ -32,3 +32,12 @@ export function formatCutoff(minutes: number): string {
   const m = minutes % 60
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
+
+/** Foto serah terima uang di Settlement, per outlet. */
+export type HandoverPhoto = 'off' | 'optional' | 'required'
+
+export const handoverPhotoModes: { value: HandoverPhoto; label: string; hint: string }[] = [
+  { value: 'off', label: 'Tidak Dipakai', hint: 'Layar Settlement tidak menampilkan unggah foto.' },
+  { value: 'optional', label: 'Boleh Dilewati', hint: 'PIC bisa mengunggah satu foto saat Settlement.' },
+  { value: 'required', label: 'Wajib', hint: 'Settlement tidak bisa dikunci sebelum fotonya terunggah.' },
+]
