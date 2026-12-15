@@ -275,6 +275,47 @@ describe('laporan', () => {
     expect(methods.map(m => [m.kind, m.amount]).sort()).toEqual(byMethod.map(m => [m.kind, m.amount]).sort())
   })
 
+  it('diskon & void per orang: pemberi dan penyetuju PIN', async () => {
+    const d = await today()
+    await db.query(`update profiles set full_name = 'Kasir Uji' where user_id = '${users.cashier}'`)
+    await db.query(`update profiles set full_name = 'Manager Uji' where user_id = '${users.manager}'`)
+    const r = await report(users.owner, 'staf', d, d)
+    const people = r.people as Record<string, unknown>[]
+    // Es Teh compliment (10.000) dan void Es Teh 11.000 (termasuk pajak), keduanya oleh kasir.
+    expect(people).toEqual([
+      { name: 'Kasir Uji', discounts: 0, discount_amount: 0, compliments: 1, compliment_amount: 10000, voids: 1, void_amount: 11000, refund: 11000 },
+    ])
+    expect(r.approvers).toEqual([{ name: 'Manager Uji', discounts: 0, compliments: 1, voids: 1 }])
+  })
+
+  it('pajak & service per bulan dan outlet, sama dengan Ringkasan', async () => {
+    const d = await today()
+    const totals = (await dash(users.owner, null, d, d)).current
+    expect((await report(users.owner, 'pajak', d, d)).months).toEqual([
+      { month: d.slice(0, 7), outlet: 'U1', receipts: totals.receipts, net: totals.net, service: 0, tax: totals.tax, total: totals.total },
+    ])
+  })
+
+  it('perbandingan outlet: angka utama per outlet', async () => {
+    const d = await today()
+    const totals = (await dash(users.owner, null, d, d)).current
+    const byOutlet = (await report(users.owner, 'outlet', d, d)).by_outlet as (Totals & { code: string; name: string })[]
+    expect(byOutlet).toHaveLength(1)
+    expect(byOutlet[0]).toMatchObject({ code: 'U1', name: 'Pusat', receipts: totals.receipts, net: totals.net, refund: totals.refund })
+  })
+
+  it('selisih kas per shift: kosong sebelum ditutup, lalu dihitung − seharusnya', async () => {
+    const d = await today()
+    type Shift = { number: number; opening_cash: number; expected_cash: number | null; counted_cash: number | null; difference: number | null; closed_by: string | null }
+    const before = (await report(users.owner, 'kas', d, d)).shifts as Shift[]
+    expect(before).toHaveLength(1)
+    expect(before[0]).toMatchObject({ opening_cash: 100000, expected_cash: null, difference: null })
+    // Seharusnya 100.000 + 13.000 + 11.000 − 11.000 (refund) + 16.500 = 129.500; dihitung 129.000.
+    await one(users.cashier, `select close_shift('${token}', jsonb_build_object('id', '${shiftId}', 'counted_cash', 129000)) as r`)
+    const after = (await report(users.owner, 'kas', d, d)).shifts as Shift[]
+    expect(after[0]).toMatchObject({ expected_cash: 129500, counted_cash: 129000, difference: -500, closed_by: 'Kasir Uji' })
+  })
+
   it('izin sama dengan Ringkasan lengkap; jenis laporan tidak dikenal ditolak', async () => {
     const d = await today()
     expect((await report(users.manager, 'harian', d, d)).days).toBeDefined()

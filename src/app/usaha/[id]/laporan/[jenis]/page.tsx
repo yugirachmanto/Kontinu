@@ -143,7 +143,7 @@ export default async function ReportPage({
 
       {empty ? (
         <p className="small rounded-lg border border-dashed border-line px-4 py-10 text-center text-ink-muted">
-          Belum ada penjualan pada periode ini. Pilih periode lain di atas.
+          {'empty' in kind ? kind.empty : 'Belum ada penjualan pada periode ini.'} Pilih periode lain di atas.
         </p>
       ) : (
         tables.map((table, i) => <ReportTable key={table.title ?? i} table={table} />)

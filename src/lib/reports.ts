@@ -11,6 +11,28 @@ export const reportKinds = {
     title: 'Pembayaran per Metode',
     note: 'Uang diterima per tanggal bisnis, dikurangi refund. Cocokkan dengan mutasi bank, QRIS, atau EDC.',
   },
+  'diskon-void': {
+    db: 'staf',
+    title: 'Diskon & Void per Orang',
+    note: 'Siapa memberi diskon, compliment, dan void, serta siapa menyetujuinya dengan PIN. Nilai diskon dan compliment saat diberikan.',
+    empty: 'Tidak ada diskon, compliment, atau void pada periode ini.',
+  },
+  'selisih-kas': {
+    db: 'kas',
+    title: 'Selisih Kas per Shift',
+    note: 'Selisih = kas dihitung saat tutup shift − kas seharusnya. Minus berarti kas kurang.',
+    empty: 'Belum ada shift pada periode ini.',
+  },
+  'pajak-service': {
+    db: 'pajak',
+    title: 'Pajak & Service per Bulan',
+    note: 'Per bulan dan outlet, sesudah void. Angkanya sama dengan Ringkasan; pakai sebagai bahan laporan PB1.',
+  },
+  'per-outlet': {
+    db: 'outlet',
+    title: 'Perbandingan Outlet',
+    note: 'Satu baris per outlet. Pilih Semua Outlet di header untuk membandingkan seluruh outlet.',
+  },
 } as const
 export type ReportSlug = keyof typeof reportKinds
 export const isReportSlug = (value: string): value is ReportSlug => value in reportKinds
@@ -27,6 +49,32 @@ export type ReportData = Common & {
   menu?: { category: string; name: string; qty: number; compliment_qty: number; value: number }[]
   modifiers?: { group: string; name: string; qty: number; value: number }[]
   methods?: { date: string; name: string; kind: PaymentKind; amount: number }[]
+  people?: {
+    name: string
+    discounts: number
+    discount_amount: number
+    compliments: number
+    compliment_amount: number
+    voids: number
+    void_amount: number
+    refund: number
+  }[]
+  approvers?: { name: string; discounts: number; compliments: number; voids: number }[]
+  shifts?: {
+    date: string
+    outlet: string
+    device: string
+    number: number
+    opened_by: string | null
+    closed_by: string | null
+    opening_cash: number
+    expected_cash: number | null
+    counted_cash: number | null
+    difference: number | null
+    offline: boolean
+  }[]
+  months?: { month: string; outlet: string; receipts: number; net: number; service: number; tax: number; total: number }[]
+  by_outlet?: (DashboardTotals & { code: string; name: string })[]
 }
 
 export type Cell = string | number | null
@@ -145,8 +193,134 @@ export function methodTable(rows: NonNullable<ReportData['methods']>): Table {
   }
 }
 
+export function staffTables(data: ReportData): Table[] {
+  const people = data.people ?? []
+  const columns: [string, boolean, (p: NonNullable<ReportData['people']>[number]) => number][] = [
+    ['Diskon', false, p => p.discounts],
+    ['Nilai Diskon', true, p => p.discount_amount],
+    ['Compliment', false, p => p.compliments],
+    ['Nilai Compliment', true, p => p.compliment_amount],
+    ['Void', false, p => p.voids],
+    ['Nilai Void', true, p => p.void_amount],
+    ['Refund', true, p => p.refund],
+  ]
+  const tables: Table[] = [
+    {
+      title: 'Diberikan oleh',
+      header: ['Nama', ...columns.map(c => c[0])],
+      numeric: [false, ...columns.map(() => true)],
+      money: [false, ...columns.map(c => c[1])],
+      rows: people.map(p => [p.name, ...columns.map(c => c[2](p))]),
+      total: people.length ? ['Total', ...columns.map(c => sum(people, c[2]))] : undefined,
+    },
+  ]
+  const approvers = data.approvers ?? []
+  if (approvers.length)
+    tables.push({
+      title: 'Disetujui dengan PIN',
+      header: ['Nama', 'Diskon', 'Compliment', 'Void'],
+      numeric: [false, true, true, true],
+      money: [false, false, false, false],
+      rows: approvers.map(a => [a.name, a.discounts, a.compliments, a.voids]),
+    })
+  return tables
+}
+
+export function cashTable(data: ReportData): Table {
+  const shifts = data.shifts ?? []
+  const manyOutlets = data.outlets > 1
+  return {
+    header: [
+      'Tanggal',
+      ...(manyOutlets ? ['Outlet'] : []),
+      'Perangkat',
+      'Shift',
+      'Dibuka oleh',
+      'Ditutup oleh',
+      'Kas Awal',
+      'Kas Seharusnya',
+      'Kas Dihitung',
+      'Selisih',
+    ],
+    numeric: [false, ...(manyOutlets ? [false] : []), false, true, false, false, true, true, true, true],
+    money: [false, ...(manyOutlets ? [false] : []), false, false, false, false, true, true, true, true],
+    rows: shifts.map(s => [
+      date(s.date),
+      ...(manyOutlets ? [s.outlet] : []),
+      s.device,
+      s.number,
+      s.opened_by ?? '',
+      s.closed_by ?? '',
+      s.opening_cash,
+      s.expected_cash,
+      s.counted_cash,
+      s.difference,
+    ]),
+    flags: shifts.map(s => (s.expected_cash === null ? 'Belum Ditutup' : s.offline ? 'Offline' : null)),
+    total: shifts.length
+      ? ['Total', ...(manyOutlets ? [''] : []), '', null, '', '', null, null, null, sum(shifts, s => s.difference ?? 0)]
+      : undefined,
+  }
+}
+
+const monthName = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+export function taxTable(data: ReportData): Table {
+  const months = data.months ?? []
+  const manyOutlets = new Set(months.map(m => m.outlet)).size > 1 || data.outlets > 1
+  const columns: [string, boolean, (m: NonNullable<ReportData['months']>[number]) => number][] = [
+    ['Struk', false, m => m.receipts],
+    ['Revenue Net', true, m => m.net],
+    ['Service', true, m => m.service],
+    ['Pajak', true, m => m.tax],
+    ['Revenue Gross', true, m => m.total],
+  ]
+  return {
+    header: ['Bulan', ...(manyOutlets ? ['Outlet'] : []), ...columns.map(c => c[0])],
+    numeric: [false, ...(manyOutlets ? [false] : []), ...columns.map(() => true)],
+    money: [false, ...(manyOutlets ? [false] : []), ...columns.map(c => c[1])],
+    rows: months.map(m => [monthName.format(new Date(`${m.month}-01T00:00:00Z`)), ...(manyOutlets ? [m.outlet] : []), ...columns.map(c => c[2](m))]),
+    total: months.length ? ['Total', ...(manyOutlets ? [''] : []), ...columns.map(c => sum(months, c[2]))] : undefined,
+  }
+}
+
+export function outletTable(data: ReportData): Table {
+  const outlets = data.by_outlet ?? []
+  const net = sum(outlets, o => o.net)
+  const receipts = sum(outlets, o => o.receipts)
+  const columns: [string, boolean, (o: DashboardTotals) => number][] = [
+    ['Struk', false, o => o.receipts],
+    ['Item Sales', true, o => o.item_sales],
+    ['Diskon', true, o => o.discount],
+    ['Void', true, o => o.void_value],
+    ['Revenue Net', true, o => o.net],
+    ['Compliment', true, o => o.compliment],
+    ['Refund', true, o => o.refund],
+  ]
+  return {
+    header: ['Outlet', ...columns.map(c => c[0]), 'Rata-rata per Struk', 'Kontribusi (%)'],
+    numeric: [false, ...columns.map(() => true), true, true],
+    money: [false, ...columns.map(c => c[1]), true, false],
+    rows: outlets.map(o => [`${o.code} ${o.name}`, ...columns.map(c => c[2](o)), average(o.net, o.receipts), pct(o.net, net)]),
+    total: outlets.length > 1 ? ['Total', ...columns.map(c => sum(outlets, c[2])), average(net, receipts), net > 0 ? 100 : 0] : undefined,
+  }
+}
+
 export function reportTables(slug: ReportSlug, data: ReportData): Table[] {
-  if (slug === 'harian') return [dailyTable(data.days ?? [])]
-  if (slug === 'menu') return menuTables(data)
-  return [methodTable(data.methods ?? [])]
+  switch (slug) {
+    case 'harian':
+      return [dailyTable(data.days ?? [])]
+    case 'menu':
+      return menuTables(data)
+    case 'metode-bayar':
+      return [methodTable(data.methods ?? [])]
+    case 'diskon-void':
+      return staffTables(data)
+    case 'selisih-kas':
+      return [cashTable(data)]
+    case 'pajak-service':
+      return [taxTable(data)]
+    case 'per-outlet':
+      return [outletTable(data)]
+  }
 }
