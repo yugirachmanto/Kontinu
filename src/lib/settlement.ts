@@ -80,6 +80,21 @@ export interface SalesCollect {
   pax: number
   /** Transaksi yang jumlah tamunya tercatat (penjualan dari perangkat lama bisa tanpa pax). */
   pax_transactions: number
+  /** Sales Collect dari transaksi yang pax-nya tercatat; tidak ada sebelum migrasi sales_collect_pax. */
+  pax_sales_collect?: number
+}
+
+/**
+ * Rata-rata Sales Collect per tamu, hanya dari transaksi yang pax-nya tercatat.
+ * Kosong (null) bila belum ada pax, supaya tidak terbaca Rp0 per tamu.
+ */
+export function averagePerPax(
+  r: Pick<SalesCollect, 'sales_collect' | 'transactions' | 'pax' | 'pax_transactions' | 'pax_sales_collect'>,
+): number | null {
+  if (r.pax <= 0) return null
+  // Data lama tanpa pax_sales_collect: hanya aman bila semua transaksi punya pax.
+  const base = r.pax_sales_collect ?? (r.pax_transactions === r.transactions ? r.sales_collect : null)
+  return base === null ? null : Math.round(base / r.pax)
 }
 
 export interface DaySummary {

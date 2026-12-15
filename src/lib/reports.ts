@@ -1,7 +1,7 @@
 /** Laporan back office: jenis, data dari database, dan tabel yang sama untuk layar dan berkas Excel. */
 import { average, type DashboardTotals } from './dashboard'
 import { sortMethods, type PaymentKind } from './payment-methods'
-import type { SalesCollect } from './settlement'
+import { averagePerPax, type SalesCollect } from './settlement'
 import { formatBusinessDate } from './shifts'
 
 export const reportKinds = {
@@ -331,8 +331,17 @@ export function collectTable(data: ReportData): Table {
     ['Transaksi', false, r => r.transactions],
     ['Pax', false, r => r.pax],
   ]
-  const averages = (r: SalesCollect) => [average(r.sales_collect, r.transactions), average(r.sales_collect, r.pax)]
+  // Rata-rata per Pax hanya dari transaksi yang pax-nya tercatat; tanpa pax ditulis "—", bukan Rp0.
+  const perPax = (r: Parameters<typeof averagePerPax>[0]): Cell => averagePerPax(r) ?? '—'
+  const averages = (r: SalesCollect) => [average(r.sales_collect, r.transactions), perPax(r)]
   const totals = Object.fromEntries(columns.map(([name, , pick]) => [name, sum(rows, pick)]))
+  const totalPax = {
+    sales_collect: totals['Sales Collect']!,
+    transactions: totals['Transaksi']!,
+    pax: totals['Pax']!,
+    pax_transactions: sum(rows, r => r.pax_transactions),
+    pax_sales_collect: rows.every(r => r.pax_sales_collect !== undefined) ? sum(rows, r => r.pax_sales_collect ?? 0) : undefined,
+  }
   return {
     header: ['Tanggal', ...(manyOutlets ? ['Outlet'] : []), ...columns.map(c => c[0]), 'Rata-rata per Transaksi', 'Rata-rata per Pax'],
     numeric: [false, ...(manyOutlets ? [false] : []), ...columns.map(() => true), true, true],
@@ -345,7 +354,7 @@ export function collectTable(data: ReportData): Table {
           ...(manyOutlets ? [''] : []),
           ...columns.map(c => totals[c[0]]!),
           average(totals['Sales Collect']!, totals['Transaksi']!),
-          average(totals['Sales Collect']!, totals['Pax']!),
+          perPax(totalPax),
         ]
       : undefined,
   }

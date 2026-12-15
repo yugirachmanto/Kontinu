@@ -128,6 +128,16 @@ export function useOutbox(device: PairedDevice | null) {
     [reload],
   )
 
+  /**
+   * Laporkan antrean sekarang juga, walau isinya tidak berubah. Dipakai sesudah Tutup Shift:
+   * daftar syarat Settlement meminta laporan yang lebih baru dari jam tutup shift, dan tablet
+   * sering langsung dimatikan sesudahnya.
+   */
+  const reportNow = useCallback(() => {
+    lastReport.current = null
+    void flush()
+  }, [flush])
+
   /** Kirim ulang entri yang ditolak (misalnya setelah izin atau langganan dibereskan). */
   const retry = useCallback(
     async (entry: Entry) => {
@@ -175,7 +185,7 @@ export function useOutbox(device: PairedDevice | null) {
     }
   }, [device, flush, storageFailed])
 
-  return { entries, reachable, sending, storageFailed, setReachable, flush, enqueue, retry, reload, annotate }
+  return { entries, reachable, sending, storageFailed, setReachable, flush, reportNow, enqueue, retry, reload, annotate }
 }
 
 export type Outbox = ReturnType<typeof useOutbox>

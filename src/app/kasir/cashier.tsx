@@ -424,6 +424,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         if (result.ok) {
           outbox.setReachable(true)
           await outbox.enqueue({ kind: 'close_shift', shift_id: shift.id, payload, status: 'sent', result: result.data })
+          outbox.reportNow()
           const r = result.data as Record<string, number>
           const summary = { number: r.number ?? shift.number, opening_cash: r.opening_cash!, expected_cash: r.expected_cash!, counted_cash: amount, difference: r.difference!, local: false }
           setClosed({ ...summary, recap: await recapFor(summary, payload.closed_at) })
