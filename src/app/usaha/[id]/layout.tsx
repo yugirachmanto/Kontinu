@@ -23,7 +23,7 @@ export default async function BusinessLayout({ children, params }: { children: R
     supabase.from('order_type_settings').select('outlet_id').eq('business_id', id).eq('order_type', 'online').eq('enabled', true).limit(1),
     chosenOutlet(id),
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
-    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'view_sales', 'view_revenue', ...outletPermissions]),
+    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'take_order', 'view_sales', 'view_revenue', ...outletPermissions]),
     ...approvalPermissions.map(p => supabase.rpc('can_i', { target_business: id, target_permission: p })),
   ])
   const canApprove = approve.some(r => r.data === true)
@@ -48,6 +48,7 @@ export default async function BusinessLayout({ children, params }: { children: R
       items: [
         ...(can.has('take_payment') || can.has('run_shift') ? [{ href: '/kasir', label: 'POS', icon: 'cashier' as const }] : []),
         ...(can.has('manage_seating') ? [{ href: `${base}/meja`, label: 'Meja', icon: 'seating' as const }] : []),
+        ...(can.has('take_order') ? [{ href: `${base}/pesanan`, label: 'Pesanan dari HP', icon: 'order' as const, short: 'Pesanan' }] : []),
         ...(can.has('view_sales')
           ? [
               {
@@ -166,14 +167,14 @@ export default async function BusinessLayout({ children, params }: { children: R
     owner: [base, `${base}/penjualan`, `${base}/laporan/harian`, `${base}/settlement`, `${base}/shift`],
     manager: [base, `${base}/penjualan`, `${base}/shift`, `${base}/meja`, `${base}/menu`],
     cashier: [base, `${base}/penjualan`, '/kasir', `${base}/shift`, `${base}/settlement`],
-    waiter: [base, `${base}/meja`],
+    waiter: [base, `${base}/meja`, `${base}/pesanan`],
   }
   // Tombol tengah (bulat, melayang): pekerjaan utama tiap peran.
   const primary: Record<Role, string> = {
     owner: `${base}/laporan/harian`,
     manager: `${base}/shift`,
     cashier: '/kasir',
-    waiter: `${base}/meja`,
+    waiter: `${base}/pesanan`,
   }
   const present = new Set(groups.flatMap(g => g.items.map(i => i.href)))
   // Kotak modul pilihan di Beranda HP; modul lain lewat kotak Lainnya.

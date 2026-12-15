@@ -1,6 +1,6 @@
 import type { Role } from './roles'
 
-export const permissions = ['manage_menu', 'manage_tables', 'manage_charges', 'manage_devices', 'run_shift', 'close_day', 'take_payment', 'view_sales', 'view_revenue', 'give_discount', 'give_compliment', 'void_sale', 'reopen_day', 'manage_receipt', 'manage_seating'] as const
+export const permissions = ['manage_menu', 'manage_tables', 'manage_charges', 'manage_devices', 'run_shift', 'close_day', 'take_payment', 'view_sales', 'view_revenue', 'give_discount', 'give_compliment', 'void_sale', 'reopen_day', 'manage_receipt', 'manage_seating', 'take_order'] as const
 export type Permission = (typeof permissions)[number]
 
 export const permissionName: Record<Permission, string> = {
@@ -19,6 +19,7 @@ export const permissionName: Record<Permission, string> = {
   reopen_day: 'Buka Ulang Hari',
   manage_receipt: 'Atur Struk',
   manage_seating: 'Atur Tempat Duduk',
+  take_order: 'Kirim Pesanan dari HP',
 }
 
 /** Peran yang izinnya bisa diatur. Pemilik selalu boleh semuanya. */
@@ -42,6 +43,7 @@ export const defaultPermission: Record<Permission, Record<ConfigurableRole, bool
   reopen_day: { manager: false, cashier: false, waiter: false },
   manage_receipt: { manager: true, cashier: false, waiter: false },
   manage_seating: { manager: true, cashier: true, waiter: true },
+  take_order: { manager: true, cashier: true, waiter: true },
 }
 
 export const isPermission = (value: string): value is Permission => (permissions as readonly string[]).includes(value)

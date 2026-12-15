@@ -85,6 +85,8 @@ export interface KitchenMeta {
   sent_by_name?: string
   /** Tiket sudah tercetak di printer dapur. */
   printed: boolean
+  /** Kiriman dari pesanan HP pelayan yang diterima kasir; status Tiket Dicetak dikirim ke HP pelayan. */
+  waiter_order_id?: string
 }
 
 export function tableCharges(charges: ChargeRow, serviceCharge: boolean, discountFreeBps: number): TableCharges {
