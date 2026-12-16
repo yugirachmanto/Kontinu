@@ -13,6 +13,7 @@ import {
   replaceLine,
   settle,
   unitPrice,
+  unsentQtyByItem,
   type SaleChannel,
   type SellItem,
 } from '../../src/lib/sale'
@@ -141,5 +142,18 @@ describe('bayar', () => {
 
   it('nomor struk sama dengan susunan server', () => {
     expect(billNumber('U1', 1, '2026-12-07', 12)).toBe('U1-K1-261207-0012')
+  })
+})
+
+describe('angka di tombol menu kasir', () => {
+  it('menjumlahkan semua pilihan satu menu; item yang sudah dikirim ke dapur tidak dihitung', () => {
+    let cart = addLine([], { itemId: 'kopi', modifierIds: ['large'], qty: 1, note: '' })
+    cart = addLine(cart, { itemId: 'kopi', modifierIds: [], qty: 2, note: '' })
+    cart = addLine(cart, { itemId: 'kopi', modifierIds: ['large'], qty: 1, note: '' })
+    cart = addLine(cart, { itemId: 'teh', modifierIds: [], qty: 1, note: 'tanpa es' })
+    const sent = { key: 'k', itemId: 'teh', modifierIds: [], qty: 5, note: '', locked: { name: 'Es Teh', unit_price: 8000, modifiers: [] } }
+    const counts = unsentQtyByItem([...cart, sent as never])
+    expect(counts).toEqual(new Map([['kopi', 4], ['teh', 1]]))
+    expect(unsentQtyByItem([sent as never]).size).toBe(0)
   })
 })
