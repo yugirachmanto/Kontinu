@@ -34,6 +34,9 @@ export async function createBusiness(_: FormState, data: FormData): Promise<Form
 
 const productCodes = ['pos', 'purchasing_inventory', 'accounting', 'crm', 'hris']
 
+/** Kembali ke panel usaha yang sama setelah menyimpan. */
+const businessHref = (id: string) => (/^[0-9a-f-]{36}$/i.test(id) ? `/admin?usaha=${id}` : '/admin')
+
 /** Tambah atau perpanjang produk satu usaha. Tanggal kosong = tanpa batas waktu. */
 export async function addProduct(_: FormState, data: FormData): Promise<FormState> {
   const { supabase } = await requireUser()
@@ -49,7 +52,7 @@ export async function addProduct(_: FormState, data: FormData): Promise<FormStat
   })
   if (error) return failure(error)
   revalidatePath('/admin')
-  redirect('/admin')
+  redirect(businessHref(text(data, 'business')))
 }
 
 /** Nonaktifkan produk: berlaku sampai kemarin. Datanya tidak dihapus. */
@@ -63,5 +66,5 @@ export async function stopProduct(_: FormState, data: FormData): Promise<FormSta
   })
   if (error) return failure(error)
   revalidatePath('/admin')
-  redirect('/admin')
+  redirect(businessHref(text(data, 'business')))
 }
