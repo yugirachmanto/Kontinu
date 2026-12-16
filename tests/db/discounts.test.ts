@@ -66,6 +66,8 @@ beforeAll(async () => {
   const minuman = (await one(users.owner, `insert into menu_categories (business_id, name) values ('${business}', 'Minuman') returning id`)).id
   kopi = (await one(users.owner, `insert into menu_items (business_id, category_id, name, price) values ('${business}', '${minuman}', 'Kopi', 15000) returning id`)).id as string
   teh = (await one(users.owner, `insert into menu_items (business_id, category_id, name, price) values ('${business}', '${minuman}', 'Es Teh', 10000) returning id`)).id as string
+  // HPP manual hanya bisa diisi bila Inventory aktif (Tahap S1).
+  await as(users.admin, `select admin_set_product('${business}', 'purchasing_inventory', true, null)`)
   await as(users.manager, `insert into menu_costs (business_id, menu_item_id, cost) values ('${business}', '${teh}', 4000)`)
   // Pajak 10% di luar harga, pembulatan tunai Rp100.
   await as(users.owner, `update charge_settings set tax_enabled = true, tax_bps = 1000 where outlet_id = '${outlet}'`)
@@ -153,7 +155,8 @@ describe('diskon', () => {
     expect(await one(users.cashier, `select order_discount from orders where id = '${result.order_id}'`)).toEqual({ order_discount: 2000 })
     expect(await rows(users.cashier, `select name, discount, unit_cost from order_items where order_id = '${result.order_id}' order by line_no`)).toEqual([
       { name: 'Kopi', discount: 3000, unit_cost: null },
-      { name: 'Es Teh', discount: 0, unit_cost: 4000 },
+      // Tahap S1: record_sale tidak menyalin HPP manual lagi.
+      { name: 'Es Teh', discount: 0, unit_cost: null },
     ])
     // Diskon pesanan dibagi ke baris sebanding nilai setelah diskon baris (27.000 : 10.000), sisa pembulatan ke pecahan terbesar.
     expect(await rows(users.cashier, `select name, order_discount_share from order_items where order_id = '${result.order_id}' order by line_no`)).toEqual([
@@ -218,7 +221,8 @@ describe('compliment', () => {
       gross: 15000, discount: 0, tax: 1500, total: 16500,
     })
     expect(await one(users.cashier, `select kind, amount, cost, compliment_type_name, approved_by_name from sale_adjustments where order_id = '${result.order_id}'`)).toEqual({
-      kind: 'compliment', amount: 20000, cost: 8000, compliment_type_name: 'Officer Compliment', approved_by_name: 'Budi Manager',
+      // Tahap S1: HPP manual tidak disalin ke compliment.
+      kind: 'compliment', amount: 20000, cost: null, compliment_type_name: 'Officer Compliment', approved_by_name: 'Budi Manager',
     })
     expect(await one(users.cashier, `select compliment from order_items where order_id = '${result.order_id}' and line_no = 2`)).toEqual({ compliment: true })
   })
@@ -330,8 +334,9 @@ describe('data untuk akuntansi', () => {
     await expect(as(users.cashier, `select menu_cost_gaps('${business}')`)).rejects.toThrow(/izin/)
     const gaps = (await one(users.owner, `select day_cost_gaps('${day}') as r`)).r as { lines: number; lines_without_cost: number; items: { name: string }[] }
     expect(gaps.lines_without_cost).toBeGreaterThan(0)
-    expect(gaps.lines).toBeGreaterThan(gaps.lines_without_cost)
-    expect(gaps.items.map(i => i.name)).toEqual(['Kopi'])
+    // Tahap S1: penjualan baru tanpa HPP manual, jadi semua baris belum punya HPP.
+    expect(gaps.lines).toBe(gaps.lines_without_cost)
+    expect(gaps.items.map(i => i.name).sort()).toEqual(['Es Teh', 'Kopi'])
     await expect(as(users.waiter, `select day_cost_gaps('${day}')`)).rejects.toThrow(/izin/)
   })
 })

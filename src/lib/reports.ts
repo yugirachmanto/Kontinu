@@ -79,7 +79,7 @@ export type ReportData = Common & {
     difference: number | null
     offline: boolean
   }[]
-  /** dpp: Dasar Pengenaan Pajak (Revenue Net + Service bila kena pajak, hanya struk berpajak); kosong di data lama. */
+  /** dpp: Dasar Pengenaan Pajak (Revenue sebelum MDR + Service bila kena pajak, hanya struk berpajak); kosong di data lama. */
   months?: { month: string; outlet: string; receipts: number; net: number; service: number; dpp?: number; tax: number; total: number }[]
   by_outlet?: (DashboardTotals & { code: string; name: string })[]
   collect?: (SalesCollect & { date: string; outlet: string; status: 'belum' | 'sementara' | 'final' })[]
@@ -103,6 +103,8 @@ const sum = <T>(list: T[], pick: (item: T) => number) => list.reduce((s, item) =
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0)
 /** Service dan pajak yang ditambahkan saat bayar (harga menu belum termasuk). */
 const added = (t: DashboardTotals) => t.total - (t.gross - t.discount)
+/** Revenue = Sales Collect − pajak − service = net struk dikurangi MDR perkiraan (Tahap S1). Data lama tanpa MDR: sama dengan net. */
+const revenue = (t: DashboardTotals) => t.net - (t.mdr ?? 0)
 const date = (d: string) => formatBusinessDate(d.slice(0, 10))
 
 export function dailyTable(days: DailyRow[]): Table {
@@ -116,17 +118,18 @@ export function dailyTable(days: DailyRow[]): Table {
     ['Revenue Gross', true, d => d.total],
     ['Service', true, d => d.service],
     ['Pajak', true, d => d.tax],
-    ['Revenue Net', true, d => d.net],
+    ['MDR Perkiraan', true, d => d.mdr ?? 0],
+    ['Revenue', true, revenue],
     ['Compliment', true, d => d.compliment],
     ['Refund', true, d => d.refund],
   ]
   const receipts = sum(days, d => d.receipts)
-  const net = sum(days, d => d.net)
+  const net = sum(days, revenue)
   return {
     header: ['Tanggal', ...columns.map(c => c[0]), 'Rata-rata per Struk'],
     numeric: [false, ...columns.map(() => true), true],
     money: [false, ...columns.map(c => c[1]), true],
-    rows: days.map(d => [date(d.date), ...columns.map(c => c[2](d)), average(d.net, d.receipts)]),
+    rows: days.map(d => [date(d.date), ...columns.map(c => c[2](d)), average(revenue(d), d.receipts)]),
     flags: days.map(d => (d.settled ? null : 'Belum Settlement')),
     total: days.length ? ['Total', ...columns.map(c => sum(days, c[2])), average(net, receipts)] : undefined,
   }
@@ -278,7 +281,8 @@ export function taxTable(data: ReportData): Table {
   const manyOutlets = new Set(months.map(m => m.outlet)).size > 1 || data.outlets > 1
   const columns: [string, boolean, (m: NonNullable<ReportData['months']>[number]) => number][] = [
     ['Struk', false, m => m.receipts],
-    ['Revenue Net', true, m => m.net],
+    // Dasar DPP: sesudah diskon dan void, tanpa service dan pajak, sebelum MDR.
+    ['Revenue Sebelum MDR', true, m => m.net],
     ['Service', true, m => m.service],
     ['DPP Pajak', true, m => m.dpp ?? 0],
     ['Pajak', true, m => m.tax],
@@ -295,14 +299,15 @@ export function taxTable(data: ReportData): Table {
 
 export function outletTable(data: ReportData): Table {
   const outlets = data.by_outlet ?? []
-  const net = sum(outlets, o => o.net)
+  const net = sum(outlets, revenue)
   const receipts = sum(outlets, o => o.receipts)
   const columns: [string, boolean, (o: DashboardTotals) => number][] = [
     ['Struk', false, o => o.receipts],
     ['Item Sales', true, o => o.item_sales],
     ['Diskon', true, o => o.discount],
     ['Void', true, o => o.void_value],
-    ['Revenue Net', true, o => o.net],
+    ['MDR Perkiraan', true, o => o.mdr ?? 0],
+    ['Revenue', true, revenue],
     ['Compliment', true, o => o.compliment],
     ['Refund', true, o => o.refund],
   ]
@@ -310,7 +315,7 @@ export function outletTable(data: ReportData): Table {
     header: ['Outlet', ...columns.map(c => c[0]), 'Rata-rata per Struk', 'Kontribusi (%)'],
     numeric: [false, ...columns.map(() => true), true, true],
     money: [false, ...columns.map(c => c[1]), true, false],
-    rows: outlets.map(o => [`${o.code} ${o.name}`, ...columns.map(c => c[2](o)), average(o.net, o.receipts), pct(o.net, net)]),
+    rows: outlets.map(o => [`${o.code} ${o.name}`, ...columns.map(c => c[2](o)), average(revenue(o), o.receipts), pct(revenue(o), net)]),
     total: outlets.length > 1 ? ['Total', ...columns.map(c => sum(outlets, c[2])), average(net, receipts), net > 0 ? 100 : 0] : undefined,
   }
 }

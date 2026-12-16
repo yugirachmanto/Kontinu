@@ -89,6 +89,8 @@ const functions = {
   waiter_bill: { target_outlet: dummy, target_table: dummy },
   waiter_sync: { device_token: 'x', tables: [] },
   finish_table_action: { device_token: 'x', target: dummy, applied: false, reason: 'x' },
+  admin_businesses: {},
+  admin_set_product: { target_business: dummy, target_product: 'crm', active: true, until: null },
 }
 
 const results = []

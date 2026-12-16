@@ -281,6 +281,14 @@ begin
     format('select count(*) from (select public.set_member_active(%L, %L, false)) s', a, cashier_a), 'deny');
   perform pg_temp.check('pemilik B tidak punya izin apa pun di usaha A', owner_b,
     format('select count(*) from (select public.can_i(%L, %L) as ok) s where ok', a, 'manage_menu'), 'count=0');
+  perform pg_temp.check('orang luar melihat daftar usaha super admin: ditolak', stranger, 'select count(*) from (select public.admin_businesses() as r) s where r is not null', 'deny:super admin');
+  perform pg_temp.check('pemilik A melihat daftar usaha super admin: ditolak', owner_a, 'select count(*) from (select public.admin_businesses() as r) s where r is not null', 'deny:super admin');
+  perform pg_temp.check('pemilik A menambah produk sendiri: ditolak', owner_a,
+    format('select count(*) from (select public.admin_set_product(%L, %L, true, null)) s', a, 'purchasing_inventory'), 'deny:super admin');
+  perform pg_temp.check('pemilik B menonaktifkan produk usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.admin_set_product(%L, %L, false, null)) s', a, 'pos'), 'deny:super admin');
+  perform pg_temp.check('HPP menu tanpa Inventory: ditolak', owner_a,
+    format('with x as (insert into public.menu_costs (business_id, menu_item_id, cost) values (%L, %L, 1000) returning 1) select count(*) from x', a, item_a), 'deny:row-level security');
   perform pg_temp.check('orang luar membuat usaha: ditolak', stranger,
     'select count(*) from (select public.create_business(''x'', ''y'', ''ZX1'', ''Asia/Jakarta'', ''x@contoh.test'')) s', 'deny');
 

@@ -8,14 +8,22 @@ import { signOut } from '../masuk/actions'
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const { supabase, user } = await requireUser()
   const { data: isAdmin } = await supabase.rpc('am_i_platform_admin')
-  // Hanya untuk tampilan; create_business sendiri menolak bukan super admin.
+  // Hanya untuk tampilan; create_business dan admin_set_product sendiri menolak bukan super admin.
   if (isAdmin !== true) notFound()
 
   return (
     <AppShell
       businessName="Admin Kontinu"
       email={user.email ?? ''}
-      groups={[{ label: 'Admin', items: [{ href: '/admin', label: 'Usaha Baru', icon: 'business' }] }]}
+      groups={[
+        {
+          label: 'Admin',
+          items: [
+            { href: '/admin', label: 'Daftar Usaha', icon: 'business' },
+            { href: '/admin/baru', label: 'Usaha Baru', icon: 'plus' },
+          ],
+        },
+      ]}
       signOut={signOut}
     >
       {children}

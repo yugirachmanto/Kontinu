@@ -81,7 +81,7 @@ beforeAll(async () => {
   const minuman = (await one(users.owner, `insert into menu_categories (business_id, name) values ('${business}', 'Minuman') returning id`)).id
   kopi = (await one(users.owner, `insert into menu_items (business_id, category_id, name, price) values ('${business}', '${minuman}', 'Kopi', 15000) returning id`)).id as string
   teh = (await one(users.owner, `insert into menu_items (business_id, category_id, name, price) values ('${business}', '${minuman}', 'Es Teh', 10000) returning id`)).id as string
-  await as(users.manager, `insert into menu_costs (business_id, menu_item_id, cost) values ('${business}', '${teh}', 4000)`)
+  // HPP manual (menu_costs) tidak dipakai lagi sejak Tahap S1; tanpa Inventory tidak bisa diisi.
   // Pajak 10% di luar harga, pembulatan tunai Rp100.
   await as(users.owner, `update charge_settings set tax_enabled = true, tax_bps = 1000 where outlet_id = '${outlet}'`)
   officer = (await one(users.owner, `select id from compliment_types where business_id = '${business}' and name = 'Officer Compliment'`)).id as string
@@ -235,7 +235,8 @@ describe('void sebagian', () => {
     })
     expect(result).toMatchObject({ kind: 'partial', refund: 0, after_total: 16500 })
     expect((await db.query(`select qty, amount, cost from void_lines where order_item_id = '${tehLine!.id}'`)).rows).toEqual([
-      { qty: 1, amount: 10000, cost: 4000 },
+      // Tahap S1: penjualan baru tidak membawa HPP manual.
+      { qty: 1, amount: 10000, cost: null },
     ])
   })
 

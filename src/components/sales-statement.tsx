@@ -1,4 +1,4 @@
-import type { DashboardTotals } from '@/lib/dashboard'
+import { outletSales, type DashboardTotals } from '@/lib/dashboard'
 import { formatRupiah } from '@/lib/menu'
 
 type Line = { sign: '' | '−' | '+' | '='; label: string; value: (t: DashboardTotals) => number; strong?: boolean }
@@ -7,27 +7,34 @@ type Line = { sign: '' | '−' | '+' | '='; label: string; value: (t: DashboardT
 const addedCharges = (t: DashboardTotals) => t.total - (t.gross - t.discount)
 
 /**
- * Rincian Penjualan: Item Sales − Diskon − Void = Revenue Gross (bila harga nett);
- * Revenue Gross − Service − Pajak = Revenue Net. Baris tambahan service dan pajak di luar harga
- * hanya tampil bila ada.
+ * Rincian Penjualan sesuai blueprint: Item Sales (+ service dan pajak di luar harga) = Gross Sales;
+ * Gross Sales − Diskon − Void − MDR = Sales Collect; Sales Collect − Service − Pajak = Revenue.
+ * Baris tambahan service dan pajak di luar harga hanya tampil bila ada.
  */
 export function SalesStatement({ current, previous, previousLabel }: { current: DashboardTotals; previous: DashboardTotals; previousLabel: string }) {
+  const withAdded = addedCharges(current) !== 0 || addedCharges(previous) !== 0
   const lines: Line[] = [
-    { sign: '', label: 'Item Sales', value: t => t.item_sales },
+    ...(withAdded
+      ? [
+          { sign: '' as const, label: 'Item Sales', value: (t: DashboardTotals) => t.item_sales },
+          { sign: '+' as const, label: 'Service & Pajak di Luar Harga', value: addedCharges },
+        ]
+      : []),
+    { sign: withAdded ? '=' : '', label: 'Gross Sales', value: t => outletSales(t).grossSales, strong: withAdded },
     { sign: '−', label: 'Diskon', value: t => t.discount },
     { sign: '−', label: 'Void', value: t => t.void_value },
-    ...(addedCharges(current) !== 0 || addedCharges(previous) !== 0
-      ? [{ sign: '+' as const, label: 'Service & Pajak di Luar Harga', value: addedCharges }]
-      : []),
-    { sign: '=', label: 'Revenue Gross', value: t => t.total, strong: true },
+    { sign: '−', label: 'MDR Perkiraan', value: t => outletSales(t).mdr },
+    { sign: '=', label: 'Sales Collect', value: t => outletSales(t).salesCollect, strong: true },
     { sign: '−', label: 'Service', value: t => t.service },
     { sign: '−', label: 'Pajak', value: t => t.tax },
-    { sign: '=', label: 'Revenue Net', value: t => t.net, strong: true },
+    { sign: '=', label: 'Revenue', value: t => outletSales(t).revenue, strong: true },
   ]
   return (
     <section className="rounded-lg border border-line bg-surface-200 p-4">
       <h3 className="heading">Rincian Penjualan</h3>
-      <p className="small text-ink-muted">Item Sales dan Void memakai harga menu. Compliment tidak dihitung.</p>
+      <p className="small text-ink-muted">
+        Item Sales dan Void memakai harga menu. Compliment tidak dihitung. MDR memakai persentase perkiraan tiap metode bayar.
+      </p>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
