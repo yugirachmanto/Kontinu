@@ -55,9 +55,9 @@ function Change({ current, previous, against }: { current: number; previous: num
 }
 
 function Stat({ label, value, children, wide = false }: { label: string; value: ReactNode; children?: ReactNode; wide?: boolean }) {
-  // HP: dua kolom; angka utama selebar dua kolom.
+  // HP dan tablet: dua kolom; angka utama selebar dua kolom sampai layar lebar (tiga kolom).
   return (
-    <div className={`stat min-w-0 ${wide ? 'col-span-2 sm:col-span-1' : ''}`}>
+    <div className={`stat min-w-0 ${wide ? 'col-span-2 xl:col-span-1' : ''}`}>
       <p className="caps">{label}</p>
       <p className="mt-2 font-mono text-[18px] leading-7 font-medium break-all sm:text-[24px] sm:leading-8">{value}</p>
       {children}
@@ -311,7 +311,8 @@ export default async function OverviewPage({ params, searchParams }: { params: P
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+              {/* HP: Revenue selebar dua kolom, lalu Gross Sales dan Sales Collect; enam kartu lain genap dua kolom. */}
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
                 <Stat label="Revenue" value={<CountUp value={now_!.revenue} rupiah />} wide>
                   <Change current={now_!.revenue} previous={before!.revenue} against={against} />
                 </Stat>
@@ -321,11 +322,11 @@ export default async function OverviewPage({ params, searchParams }: { params: P
                 <Stat label="Sales Collect" value={<CountUp value={now_!.salesCollect} rupiah />}>
                   <Change current={now_!.salesCollect} previous={before!.salesCollect} against={against} />
                 </Stat>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
                 <Stat label="Transaksi" value={<CountUp value={data.current.receipts} />}>
                   <Change current={data.current.receipts} previous={data.previous.receipts} against={against} />
                 </Stat>
-              </div>
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
                 <Stat label="Rata-rata per Transaksi" value={<CountUp value={now_!.perTransaction} rupiah />}>
                   <Change current={now_!.perTransaction} previous={before!.perTransaction} against={against} />
                 </Stat>
