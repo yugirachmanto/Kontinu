@@ -292,8 +292,22 @@ describe('laporan', () => {
     const d = await today()
     const totals = (await dash(users.owner, null, d, d)).current
     expect((await report(users.owner, 'pajak', d, d)).months).toEqual([
-      { month: d.slice(0, 7), outlet: 'U1', receipts: totals.receipts, net: totals.net, service: 0, tax: totals.tax, total: totals.total },
+      // Semua struk berpajak 10% tanpa service: DPP = Revenue Net.
+      { month: d.slice(0, 7), outlet: 'U1', receipts: totals.receipts, net: totals.net, service: 0, dpp: totals.net, tax: totals.tax, total: totals.total },
     ])
+  })
+
+  it('DPP pajak hanya dari struk yang dikenai pajak', async () => {
+    const d = await today()
+    // Tandai pesanan Kopi 16.500 seolah tanpa pajak (tarif 0): Revenue Net 15.000 keluar dari DPP.
+    const order = (await db.query<{ id: string }>(`select o.id from orders o join bills b on b.order_id = o.id where b.total = 16500`)).rows[0]!.id
+    await db.exec(`update orders set tax_bps = 0 where id = '${order}'`)
+    try {
+      const [m] = (await report(users.owner, 'pajak', d, d)).months as { net: number; dpp: number }[]
+      expect(m!.dpp).toBe(m!.net - 15000)
+    } finally {
+      await db.exec(`update orders set tax_bps = 1000 where id = '${order}'`)
+    }
   })
 
   it('perbandingan outlet: angka utama per outlet', async () => {
