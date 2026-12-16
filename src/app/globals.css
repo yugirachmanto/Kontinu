@@ -197,6 +197,21 @@ body {
 @keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } }
 @keyframes confirm-in { from { transform: scale(0.98); opacity: 0; } }
 
+/* Tombol menu kasir: angka jumlah yang belum dikirim dan "+N" sesudah diketuk. */
+@layer components {
+  .menu-badge { position: absolute; top: 8px; right: 8px; min-width: 24px; height: 24px; padding: 0 6px; display: grid; place-items: center; border-radius: 999px; background: var(--color-brand); color: var(--color-on-brand); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  .menu-added { position: absolute; top: 4px; right: 40px; pointer-events: none; font-weight: 700; color: var(--color-brand); opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    .menu-tile { transition: transform 120ms ease-out; }
+    .menu-tile:active { transform: scale(0.97); }
+    .menu-badge { animation: badge-pop 180ms ease-out; }
+    .menu-added { animation: added-rise 300ms ease-out; }
+    .count-bump { display: inline-block; animation: badge-pop 180ms ease-out; }
+  }
+}
+@keyframes badge-pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@keyframes added-rise { 0% { opacity: 1; transform: translateY(6px); } 100% { opacity: 0; transform: translateY(-10px); } }
+
 /* Logo tulisan KONTINU: gradasi yang memudar ke kanan. Ukuran diatur lewat font-size. */
 @layer components {
   .logo { display: inline-block; line-height: 1; letter-spacing: 0.01em; background-clip: text; -webkit-background-clip: text; color: transparent; }

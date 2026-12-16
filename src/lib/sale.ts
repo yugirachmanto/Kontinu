@@ -158,6 +158,16 @@ export function addLine(cart: readonly CartLine[], line: Omit<CartLine, 'key' | 
 }
 
 /**
+ * Jumlah per menu yang belum dikirim ke dapur (semua pilihan dijumlah), untuk angka di tombol menu
+ * kasir. Baris yang sudah dikirim (terkunci) tidak dihitung.
+ */
+export function unsentQtyByItem(cart: readonly Pick<CartLine, 'itemId' | 'qty' | 'locked'>[]): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const l of cart) if (!l.locked) out.set(l.itemId, (out.get(l.itemId) ?? 0) + l.qty)
+  return out
+}
+
+/**
  * Ganti baris (ubah pilihan, jumlah, atau catatan) di tempatnya. Bila hasilnya sama persis dengan
  * baris lain yang belum didiskon, keduanya digabung seperti addLine.
  */

@@ -30,6 +30,7 @@ import {
   type SaleChannel,
   type SellItem,
   withinLimit,
+  unsentQtyByItem,
 } from '@/lib/sale'
 import {
   billIds,
@@ -358,6 +359,13 @@ export function SaleScreen({
   const [picName, setPicName] = useState('')
   const [phone, setPhone] = useState('')
   const [cart, setCart] = useState<CartLine[]>([])
+  // Ketukan menu terakhir: "+N" sebentar di tombol menu itu (seq membuat animasinya diulang).
+  const [added, setAdded] = useState<{ itemId: string; qty: number; seq: number } | null>(null)
+  useEffect(() => {
+    if (!added) return
+    const timer = setTimeout(() => setAdded(null), 400)
+    return () => clearTimeout(timer)
+  }, [added])
   // editKey: baris keranjang yang sedang diubah pilihannya; tanpa itu, baris baru.
   const [picking, setPicking] = useState<{ item: SellItem; selected: string[]; qty: number; note: string; editKey?: string } | null>(null)
   const [pickError, setPickError] = useState('')
@@ -546,6 +554,7 @@ export function SaleScreen({
     return out
   }, [open, orders, data, outbox.entries])
   const count = cart.reduce((sum, l) => sum + l.qty, 0)
+  const unsent = unsentQtyByItem(cart)
 
   // Keranjang berubah: penjualan baru (ID baru), pembayaran diisi ulang.
   useEffect(() => {
@@ -598,6 +607,7 @@ export function SaleScreen({
   function tapItem(item: SellItem) {
     if (item.groups.length === 0) {
       setCart(c => addLine(c, { itemId: item.id, modifierIds: [], qty: 1, note: '' }))
+      showAdded(item.id, 1)
       return
     }
     // Pilihan wajib tunggal yang hanya punya satu opsi langsung terpilih.
@@ -626,7 +636,12 @@ export function SaleScreen({
     const line = { itemId: picking.item.id, modifierIds: picking.selected, qty: picking.qty, note: picking.note }
     const editKey = picking.editKey
     setCart(c => (editKey ? replaceLine(c, editKey, line) : addLine(c, line)))
+    if (!editKey) showAdded(line.itemId, line.qty)
     setPicking(null)
+  }
+
+  function showAdded(itemId: string, qty: number) {
+    setAdded(a => ({ itemId, qty, seq: (a?.seq ?? 0) + 1 }))
   }
 
   /** Buka lagi pilihan baris yang belum dikirim dan belum didiskon, untuk diubah. */
@@ -1660,17 +1675,31 @@ export function SaleScreen({
         <div className="grid grid-cols-2 gap-2">
           {items
             .filter(i => i.category_id === category)
-            .map(item => (
-              <button
-                key={item.id}
-                type="button"
-                className="flex min-h-20 flex-col items-start justify-between rounded-md border border-line bg-surface-200 p-3 text-left hover:bg-surface-300"
-                onClick={() => tapItem(item)}
-              >
-                <span className="font-semibold leading-tight">{item.name}</span>
-                <span className="small font-mono text-ink-muted">{formatRupiah(linePrice(item, { modifierIds: [] }, channel))}</span>
-              </button>
-            ))}
+            .map(item => {
+              const qty = unsent.get(item.id) ?? 0
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="menu-tile relative flex min-h-20 flex-col items-start justify-between rounded-md border border-line bg-surface-200 p-3 text-left hover:bg-surface-300"
+                  aria-label={qty > 0 ? `${item.name}, ${qty} di keranjang` : undefined}
+                  onClick={() => tapItem(item)}
+                >
+                  <span className={`font-semibold leading-tight ${qty > 0 ? 'pr-8' : ''}`}>{item.name}</span>
+                  <span className="small font-mono text-ink-muted">{formatRupiah(linePrice(item, { modifierIds: [] }, channel))}</span>
+                  {qty > 0 && (
+                    <span key={`qty-${qty}`} className="menu-badge" aria-hidden="true">
+                      {qty}
+                    </span>
+                  )}
+                  {added?.itemId === item.id && (
+                    <span key={`added-${added.seq}`} className="menu-added" aria-hidden="true">
+                      +{added.qty}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
         </div>
       )}
 
@@ -1680,7 +1709,9 @@ export function SaleScreen({
             <span className="flex items-center gap-2">
               <ShoppingBag className="size-5" />
               {order ? `Meja ${order.table_name} · ` : ''}
-              {count} Item
+              <span key={count} className="count-bump">
+                {count} Item
+              </span>
               {order && drafts.length > 0 && <span className="tag">Belum Dikirim</span>}
             </span>
             <span className="font-mono">{formatRupiah(totals.total)}</span>
