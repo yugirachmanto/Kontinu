@@ -173,6 +173,9 @@ body {
   @media (prefers-reduced-motion: no-preference) {
     .sheet-backdrop { animation: fade-in 140ms ease-out; }
     .sheet { animation: sheet-in 180ms ease-out; }
+    /* Tutup: 120 ms, ketukan langsung tembus ke layar di belakang. */
+    .sheet-backdrop.closing { pointer-events: none; animation: fade-out 120ms ease-in forwards; }
+    .sheet-backdrop.closing .sheet { animation: sheet-out 120ms ease-in forwards; }
   }
 }
 
@@ -202,6 +205,7 @@ body {
 @keyframes drawer-out { to { transform: translateX(24px); opacity: 0; } }
 @keyframes confirm-out { to { transform: scale(0.98); opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
+@keyframes sheet-out { to { transform: translateY(24px); } }
 @keyframes confirm-in { from { transform: scale(0.98); opacity: 0; } }
 
 /* Tombol menu kasir: angka jumlah yang belum dikirim dan "+N" sesudah diketuk. */
