@@ -1,5 +1,7 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { blankCashRowMessage, isDefaultProfile, profileFromForm } from '@/lib/coa'
 import { failure, invitationResult, text, type FormState } from '@/lib/form'
 import { sendInvitationEmail } from '@/lib/supabase/admin'
@@ -28,4 +30,38 @@ export async function createBusiness(_: FormState, data: FormData): Promise<Form
   }
   const result = invitationResult(await sendInvitationEmail(email))
   return profileNote ? { ok: false, message: result.message + profileNote } : result
+}
+
+const productCodes = ['pos', 'purchasing_inventory', 'accounting', 'crm', 'hris']
+
+/** Tambah atau perpanjang produk satu usaha. Tanggal kosong = tanpa batas waktu. */
+export async function addProduct(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const product = text(data, 'product')
+  if (!productCodes.includes(product)) return { ok: false, message: 'Pilih produk.' }
+  const until = text(data, 'until')
+  if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) return { ok: false, message: 'Tanggal berlaku tidak valid.' }
+  const { error } = await supabase.rpc('admin_set_product', {
+    target_business: text(data, 'business'),
+    target_product: product,
+    active: true,
+    until: until || null,
+  })
+  if (error) return failure(error)
+  revalidatePath('/admin')
+  redirect('/admin')
+}
+
+/** Nonaktifkan produk: berlaku sampai kemarin. Datanya tidak dihapus. */
+export async function stopProduct(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const { error } = await supabase.rpc('admin_set_product', {
+    target_business: text(data, 'business'),
+    target_product: text(data, 'product'),
+    active: false,
+    until: null,
+  })
+  if (error) return failure(error)
+  revalidatePath('/admin')
+  redirect('/admin')
 }

@@ -48,7 +48,7 @@ Peran **pemilik** diusulkan memiliki semua izin manager.
 | `menu_categories`, `menu_items` | Menu per usaha; tiap menu wajib berkategori dan punya harga dasar. Kategori hanya bisa dihapus selama kosong; menu hanya dinonaktifkan |
 | `modifier_groups`, `modifiers` | Pilihan tambahan: wajib atau tidak, minimal dan maksimal pilih, tambahan harga |
 | `item_modifier_groups` | Menu mana memakai pilihan mana |
-| `menu_costs` | HPP (biaya bahan langsung) per menu, opsional. Hanya terbaca dan diubah pemegang izin Ubah Menu; kasir tidak melihatnya. Disalin ke compliment saat transaksi |
+| `menu_costs` | **Tidak dipakai sejak Tahap S1** (keputusan 16 Desember nomor 4: HPP hanya dari BoM dan Moving Average bila Inventory aktif). Dulu HPP manual per menu. Tabel dan datanya dibiarkan untuk riwayat; `record_sale` tidak lagi menyalinnya ke `order_items.unit_cost` atau compliment, dan mengubahnya hanya bisa bila Inventory aktif |
 | `compliment_types` | Jenis compliment per usaha; bawaan Officer Compliment dan Marketing Compliment. Nama unik, hanya dinonaktifkan. Diatur dengan izin Atur Pajak & Service |
 | `outlet_menu_items` | Harga khusus (kosong = ikut harga dasar) dan dijual atau tidak, per outlet |
 | `sales_channels` | Kanal online per usaha (GoFood, GrabFood, ShopeeFood disiapkan), persentase kenaikan dari harga outlet, kelipatan pembulatan ke atas. Tidak bisa dihapus selama aktif di outlet |

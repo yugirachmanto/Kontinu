@@ -37,7 +37,7 @@ describe('laporan tambahan', () => {
   it('pajak per bulan: nama bulan dan total', () => {
     const t = taxTable({ ...base, months: [{ month: '2026-11', outlet: 'U1', receipts: 3, net: 30000, service: 1500, dpp: 31500, tax: 3150, total: 34650 }] })
     expect(t.rows[0]![0]).toBe('November 2026')
-    expect(t.header).toEqual(['Bulan', 'Struk', 'Revenue Net', 'Service', 'DPP Pajak', 'Pajak', 'Revenue Gross'])
+    expect(t.header).toEqual(['Bulan', 'Struk', 'Revenue Sebelum MDR', 'Service', 'DPP Pajak', 'Pajak', 'Revenue Gross'])
     expect(t.total).toEqual(['Total', 3, 30000, 1500, 31500, 3150, 34650])
     // Data lama tanpa DPP: kolom terisi 0, bukan error.
     expect(taxTable({ ...base, months: [{ month: '2026-11', outlet: 'U1', receipts: 1, net: 1, service: 0, tax: 0, total: 1 }] }).rows[0]![4]).toBe(0)

@@ -59,7 +59,7 @@ export default async function ComplimentTypesPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1">
-          <PageTitle title="Jenis Compliment">Menu yang diberikan gratis. Tidak ditagih, tidak kena pajak dan service; biayanya dicatat dari HPP menu.</PageTitle>
+          <PageTitle title="Jenis Compliment">Menu yang diberikan gratis. Tidak ditagih, tidak kena pajak dan service.</PageTitle>
         </div>
         {editable && (
           <Link href={`${base}?panel=tambah`} scroll={false} className="btn btn-primary">

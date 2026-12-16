@@ -18,7 +18,12 @@ import {
   LayoutGrid,
   LogOut,
   Building2,
+  Boxes,
+  ChevronDown,
   Clock,
+  Plus,
+  Settings,
+  Wallet,
   FileChartColumn,
   KeyRound,
   Landmark,
@@ -56,6 +61,10 @@ const icons = {
   report: FileChartColumn,
   coa: BookOpen,
   finance: Landmark,
+  plus: Plus,
+  stock: Boxes,
+  settings: Settings,
+  money: Wallet,
 } satisfies Record<string, LucideIcon>
 export type IconName = keyof typeof icons
 
@@ -80,6 +89,10 @@ export interface MobileNav {
 export interface NavGroup {
   label: string
   items: NavItem[]
+  /** Bisa dibuka-tutup (grup produk dan Master). Dashboard dan Pengaturan tetap terbuka. */
+  collapsible?: boolean
+  /** Ikon grup saat sidebar diciutkan; bawaan ikon halaman pertamanya. */
+  icon?: IconName
 }
 
 function isActive(path: string, item: NavItem) {
@@ -115,14 +128,48 @@ interface ShellContext {
 const Shell = createContext<ShellContext | null>(null)
 
 const COLLAPSED_KEY = 'kontinu.sidebar.collapsed'
+/** Grup yang dibuka-tutup sendiri oleh pengguna, per email di perangkat ini. */
+const groupsKey = (email: string) => `kontinu.sidebar.groups:${email}`
+
+const groupActive = (path: string, group: NavGroup) => group.items.some(item => isActive(path, item))
 
 export function AppShell({ businessName, email, groups, signOut, headerEnd, mobileNav, children }: Props) {
   const path = usePathname()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
 
+  // Pilihan buka-tutup grup; grup yang berisi halaman aktif selalu terbuka.
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
+  // Sidebar diciutkan: daftar halaman satu grup yang sedang dibuka dari ikonnya.
+  const [flyout, setFlyout] = useState<{ label: string; top: number } | null>(null)
+
   useEffect(() => setCollapsed(localStorage.getItem(COLLAPSED_KEY) === '1'), [])
-  useEffect(() => setMobileOpen(false), [path])
+  useEffect(() => {
+    try {
+      setOpenGroups(JSON.parse(localStorage.getItem(groupsKey(email)) ?? '{}') as Record<string, boolean>)
+    } catch {
+      setOpenGroups({})
+    }
+  }, [email])
+  useEffect(() => {
+    setMobileOpen(false)
+    setFlyout(null)
+  }, [path])
+  useEffect(() => {
+    if (!flyout) return
+    const close = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && setFlyout(null)
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [flyout])
+
+  const isOpen = (group: NavGroup) => !group.collapsible || groupActive(path, group) || openGroups[group.label] === true
+  const toggleGroup = (group: NavGroup) => {
+    setOpenGroups(value => {
+      const next = { ...value, [group.label]: !isOpen(group) }
+      localStorage.setItem(groupsKey(email), JSON.stringify(next))
+      return next
+    })
+  }
 
   const toggle = () => {
     setCollapsed(value => {
@@ -179,35 +226,67 @@ export function AppShell({ businessName, email, groups, signOut, headerEnd, mobi
           </div>
 
           {/* Jarak rapat agar semua modul muat di layar laptop (±800 px) tanpa digulir. */}
-          <nav className={`flex-1 space-y-3 py-2 ${narrow ? 'px-2' : 'overflow-y-auto px-3'}`}>
-            {groups.map(group => (
-              <div key={group.label}>
-                {!narrow && <h3 className="mb-0.5 px-3 text-[10px] font-bold tracking-widest text-ink-muted uppercase">{group.label}</h3>}
-                <ul className="space-y-0.5">
-                  {group.items.map(item => {
-                    const active = isActive(path, item)
-                    const Icon = icons[item.icon]
-                    return (
-                      <li key={item.href}>
-                        <Link
-                          href={item.href}
-                          aria-current={active ? 'page' : undefined}
-                          aria-label={narrow ? item.label : undefined}
-                          data-tip={narrow ? item.label : undefined}
-                          className={`tip tip-right flex h-8 items-center gap-3 rounded-md text-sm font-medium ${
-                            narrow ? 'justify-center' : 'px-3'
-                          } ${active ? 'bg-surface-300 text-brand-strong' : 'text-ink-muted hover:bg-surface-100 hover:text-ink'}`}
-                        >
-                          <NavIcon icon={Icon} className="size-[18px] shrink-0" />
-                          {!narrow && <span className="truncate">{item.label}</span>}
-                        </Link>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-            ))}
-          </nav>
+          {narrow ? (
+            // Diciutkan: satu ikon per grup; mengetuknya membuka daftar halaman grup itu.
+            <nav className="flex-1 space-y-1 px-2 py-2">
+              {groups.map(group => {
+                const active = groupActive(path, group)
+                const Icon = icons[group.icon ?? group.items[0]!.icon]
+                const shown = flyout?.label === group.label
+                return (
+                  <button
+                    key={group.label}
+                    type="button"
+                    aria-label={group.label}
+                    aria-haspopup="menu"
+                    aria-expanded={shown}
+                    data-tip={shown ? undefined : group.label}
+                    onClick={event => {
+                      const rect = event.currentTarget.getBoundingClientRect()
+                      setFlyout(shown ? null : { label: group.label, top: rect.top })
+                    }}
+                    className={`tip tip-right flex h-9 w-full items-center justify-center rounded-md ${
+                      active ? 'bg-surface-300 text-brand-strong' : 'text-ink-muted hover:bg-surface-100 hover:text-ink'
+                    }`}
+                  >
+                    <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+                  </button>
+                )
+              })}
+            </nav>
+          ) : (
+            <nav className="flex-1 space-y-3 overflow-y-auto px-3 py-2">
+              {groups.map(group => {
+                const open = isOpen(group)
+                const listId = `grup-${group.label.replace(/[^a-z]/gi, '-').toLowerCase()}`
+                return (
+                  <div key={group.label}>
+                    {group.collapsible ? (
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-controls={listId}
+                        onClick={() => toggleGroup(group)}
+                        className="mb-0.5 flex h-6 w-full items-center gap-1 rounded-md px-3 text-left text-[10px] font-bold tracking-widest text-ink-muted uppercase hover:text-ink"
+                      >
+                        <span className="flex-1 truncate">{group.label}</span>
+                        <ChevronDown className={`size-3.5 shrink-0 transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <h3 className="mb-0.5 px-3 text-[10px] font-bold tracking-widest text-ink-muted uppercase">{group.label}</h3>
+                    )}
+                    {open && (
+                      <ul id={listId} className="space-y-0.5">
+                        {group.items.map(item => (
+                          <SideLink key={item.href} item={item} active={isActive(path, item)} />
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )
+              })}
+            </nav>
+          )}
 
           <div className="space-y-1 border-t border-line p-3">
             {!narrow && <p className="truncate px-3 pb-1 text-xs text-ink-muted">{email}</p>}
@@ -225,6 +304,32 @@ export function AppShell({ businessName, email, groups, signOut, headerEnd, mobi
             </form>
           </div>
         </aside>
+
+        {narrow && flyout && (
+          <>
+            <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setFlyout(null)} />
+            <div
+              role="menu"
+              aria-label={flyout.label}
+              style={{
+                top: Math.max(
+                  8,
+                  Math.min(flyout.top - 8, window.innerHeight - 64 - 36 * (groups.find(g => g.label === flyout.label)?.items.length ?? 1)),
+                ),
+              }}
+              className="fixed left-[68px] z-50 w-56 rounded-xl border border-line bg-surface-200 p-1.5 shadow-[0_8px_24px_rgb(16_26_20/0.14)]"
+            >
+              <p className="px-3 pt-1 pb-1.5 text-[10px] font-bold tracking-widest text-ink-muted uppercase">{flyout.label}</p>
+              <ul className="space-y-0.5">
+                {groups
+                  .find(g => g.label === flyout.label)
+                  ?.items.map(item => (
+                    <SideLink key={item.href} item={item} active={isActive(path, item)} role="menuitem" />
+                  ))}
+              </ul>
+            </div>
+          </>
+        )}
 
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-line bg-surface-200/95 px-3 pt-[env(safe-area-inset-top)] backdrop-blur md:border-b-0 md:px-4">
@@ -266,6 +371,26 @@ export function AppShell({ businessName, email, groups, signOut, headerEnd, mobi
         {bottom.length > 0 && <BottomNav items={bottom} primary={mobileNav?.primary} path={path} />}
       </div>
     </Shell.Provider>
+  )
+}
+
+/** Satu halaman di sidebar lebar atau di daftar grup saat sidebar diciutkan. */
+function SideLink({ item, active, role }: { item: NavItem; active: boolean; role?: 'menuitem' }) {
+  const Icon = icons[item.icon]
+  return (
+    <li>
+      <Link
+        href={item.href}
+        role={role}
+        aria-current={active ? 'page' : undefined}
+        className={`flex h-8 items-center gap-3 rounded-md px-3 text-sm font-medium ${
+          active ? 'bg-surface-300 text-brand-strong' : 'text-ink-muted hover:bg-surface-100 hover:text-ink'
+        }`}
+      >
+        <NavIcon icon={Icon} className="size-[18px] shrink-0" />
+        <span className="truncate">{item.label}</span>
+      </Link>
+    </li>
   )
 }
 
@@ -429,13 +554,18 @@ export function ModuleTiles() {
           </li>
         )}
       </ul>
-      {open && <MoreSheet items={more} onClose={() => setOpen(false)} />}
+      {open && (
+        <MoreSheet
+          sections={shell.groups.map(g => ({ label: g.label, items: g.items.filter(i => more.includes(i)) })).filter(g => g.items.length > 0)}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </section>
   )
 }
 
-/** Panel bawah berisi semua modul lain. Ditutup dengan menyentuh latar, Esc, atau menggeser ke bawah. */
-function MoreSheet({ items, onClose }: { items: NavItem[]; onClose: () => void }) {
+/** Panel bawah berisi semua modul lain per grup (nama grup sama dengan sidebar). Ditutup dengan menyentuh latar, Esc, atau menggeser ke bawah. */
+function MoreSheet({ sections, onClose }: { sections: { label: string; items: NavItem[] }[]; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const start = useRef<number | null>(null)
   useEffect(() => {
@@ -463,14 +593,21 @@ function MoreSheet({ items, onClose }: { items: NavItem[]; onClose: () => void }
       }}
     >
       <span className="sheet-grip" aria-hidden="true" />
-      <h2 className="heading px-5 pt-3 pb-3">Semua Modul</h2>
-      <ul className="grid grid-cols-4 gap-2 px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-        {items.map(item => (
-          <li key={item.href}>
-            <Tile item={item} onClick={() => ref.current?.close()} />
-          </li>
+      <h2 className="heading px-5 pt-3 pb-1">Semua Modul</h2>
+      <div className="max-h-[70dvh] space-y-3 overflow-y-auto px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+        {sections.map(section => (
+          <section key={section.label}>
+            <h3 className="px-1 pb-1.5 text-[10px] font-bold tracking-widest text-ink-muted uppercase">{section.label}</h3>
+            <ul className="grid grid-cols-4 gap-2">
+              {section.items.map(item => (
+                <li key={item.href}>
+                  <Tile item={item} onClick={() => ref.current?.close()} />
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
+      </div>
     </dialog>
   )
 }

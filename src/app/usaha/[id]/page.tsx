@@ -10,7 +10,7 @@ import { MenuRanking } from '@/components/menu-ranking'
 import { PeriodPicker } from '@/components/period-picker'
 import { SalesChart, type ChartBar } from '@/components/sales-chart'
 import { SalesStatement } from '@/components/sales-statement'
-import { average, change, dayCount, formatHour, formatShortDate, resolvePeriod, todayIn, type DashboardData } from '@/lib/dashboard'
+import { change, dayCount, formatHour, formatShortDate, outletSales, resolvePeriod, todayIn, type DashboardData } from '@/lib/dashboard'
 import { formatRupiah } from '@/lib/menu'
 import { businessDateAt } from '@/lib/outbox'
 import { orderTypeName, type OrderType } from '@/lib/order-types'
@@ -115,7 +115,7 @@ type OutletRow = {
   day_cutoff_minutes: number
 }
 
-/** Ringkasan: penjualan (angka utama dan grafik), lalu outlet dan langganan untuk pemilik dan manager. */
+/** Outlet Sales (dulu Ringkasan, alamat tetap): penjualan (angka utama dan grafik), lalu outlet dan langganan untuk pemilik dan manager. */
 export default async function OverviewPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Search> }) {
   const { id } = await params
   const search = await searchParams
@@ -189,6 +189,8 @@ export default async function OverviewPage({ params, searchParams }: { params: P
   })
   const data = dash?.data as DashboardData | undefined
 
+  const now_ = data ? outletSales(data.current) : null
+  const before = data ? outletSales(data.previous) : null
   const single = range.from === range.to
   // Satu keadaan kosong menggantikan kartu, grafik, dan rincian yang semuanya nol.
   const empty = !!data && data.current.receipts === 0 && data.current.net === 0 && data.current.voids === 0
@@ -206,7 +208,7 @@ export default async function OverviewPage({ params, searchParams }: { params: P
           key: String(h.hour),
           label: formatHour(h.hour).slice(0, 2),
           title: `${formatHour(h.hour)}–${formatHour((h.hour + 1) % 24)}`,
-          value: h.net,
+          value: h.revenue ?? h.net,
           receipts: h.receipts,
         }))
       : data.by_day.map(d => {
@@ -216,7 +218,7 @@ export default async function OverviewPage({ params, searchParams }: { params: P
             key: date,
             label: formatShortDate(date),
             title: formatBusinessDate(date),
-            value: d.net,
+            value: d.revenue ?? d.net,
             receipts: d.receipts,
           }
         })
@@ -264,7 +266,7 @@ export default async function OverviewPage({ params, searchParams }: { params: P
         <section className="space-y-4" aria-labelledby="ringkasan-penjualan">
           <div>
             <h2 id="ringkasan-penjualan" className="heading">
-              Penjualan
+              Outlet Sales
             </h2>
             <p className="small text-ink-muted">
               {rangeLabel} · {outlet ? `${outlet.code} ${outlet.name}` : `Semua Outlet (${data.outlets})`}
@@ -309,19 +311,33 @@ export default async function OverviewPage({ params, searchParams }: { params: P
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
-                <Stat label="Revenue Net" value={<CountUp value={data.current.net} rupiah />} wide>
-                  <Change current={data.current.net} previous={data.previous.net} against={against} />
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+                <Stat label="Revenue" value={<CountUp value={now_!.revenue} rupiah />} wide>
+                  <Change current={now_!.revenue} previous={before!.revenue} against={against} />
+                </Stat>
+                <Stat label="Gross Sales" value={<CountUp value={now_!.grossSales} rupiah />}>
+                  <Change current={now_!.grossSales} previous={before!.grossSales} against={against} />
+                </Stat>
+                <Stat label="Sales Collect" value={<CountUp value={now_!.salesCollect} rupiah />}>
+                  <Change current={now_!.salesCollect} previous={before!.salesCollect} against={against} />
                 </Stat>
                 <Stat label="Transaksi" value={<CountUp value={data.current.receipts} />}>
                   <Change current={data.current.receipts} previous={data.previous.receipts} against={against} />
                 </Stat>
-                <Stat label="Rata-rata per Transaksi" value={<CountUp value={average(data.current.net, data.current.receipts)} rupiah />}>
-                  <Change
-                    current={average(data.current.net, data.current.receipts)}
-                    previous={average(data.previous.net, data.previous.receipts)}
-                    against={against}
-                  />
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
+                <Stat label="Rata-rata per Transaksi" value={<CountUp value={now_!.perTransaction} rupiah />}>
+                  <Change current={now_!.perTransaction} previous={before!.perTransaction} against={against} />
+                </Stat>
+                <Stat label="Rata-rata per Pax" value={now_!.perPax === null ? '—' : <CountUp value={now_!.perPax} rupiah />}>
+                  {now_!.perPax === null ? (
+                    <p className="small mt-1 text-ink-muted">Belum ada pax tercatat</p>
+                  ) : (
+                    <p className="small mt-1 text-ink-muted">{(data.current.pax ?? 0).toLocaleString('id-ID')} pax</p>
+                  )}
+                </Stat>
+                <Stat label="TPP" value={now_!.tpp === null ? '—' : now_!.tpp.toLocaleString('id-ID', { minimumFractionDigits: 2 })}>
+                  <p className="small mt-1 text-ink-muted">Transaksi ÷ pax</p>
                 </Stat>
                 <Stat label="Diskon & Compliment" value={<CountUp value={data.current.discount + data.current.compliment} rupiah />}>
                   <p className="small mt-1 text-ink-muted">
@@ -333,7 +349,8 @@ export default async function OverviewPage({ params, searchParams }: { params: P
                 </Stat>
               </div>
               <p className="small text-ink-muted">
-                Revenue Net: sesudah diskon dan void, tanpa service dan pajak. Pembanding:{' '}
+                Revenue: Sales Collect dikurangi pajak dan service. Sales Collect: Gross Sales dikurangi diskon, void, dan MDR perkiraan. Rata-rata
+                dari Sales Collect; Rata-rata per Pax dan TPP hanya dari transaksi yang pax-nya tercatat. Pembanding:{' '}
                 {untilTime ? `kemarin sampai pukul ${untilTime}` : single ? 'hari sebelumnya' : `${dayCount(range.from, range.to)} hari sebelumnya`}.
               </p>
 
@@ -341,11 +358,11 @@ export default async function OverviewPage({ params, searchParams }: { params: P
               <ModuleTiles />
 
               <div className="rounded-lg border border-line bg-surface-200 p-4">
-                <h3 className="heading mb-4">{single ? 'Revenue Net per Jam' : 'Revenue Net per Hari'}</h3>
+                <h3 className="heading mb-4">{single ? 'Revenue per Jam' : 'Revenue per Hari'}</h3>
                 {data.current.receipts === 0 && data.current.net === 0 ? (
                   <p className="small py-12 text-center text-ink-muted">Belum ada penjualan pada periode ini.</p>
                 ) : (
-                  <SalesChart bars={bars} caption={`Revenue Net ${rangeLabel}`} labelEvery={labelEvery} />
+                  <SalesChart bars={bars} caption={`Revenue ${rangeLabel}`} labelEvery={labelEvery} />
                 )}
               </div>
 

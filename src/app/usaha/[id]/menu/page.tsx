@@ -2,7 +2,9 @@ import { Pencil, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Drawer } from '@/components/overlay'
+import { todayIn } from '@/lib/dashboard'
 import { formatAmount, formatRupiah, revenueGroupLabel, selectionRule, type RevenueGroup } from '@/lib/menu'
+import { activeProducts } from '@/lib/products'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { addItem, setItemActive, updateItem } from './actions'
@@ -37,19 +39,23 @@ export default async function MenuPage({
   const search = await searchParams
   const { supabase } = await requireUser()
   await requireAnyPermission(supabase, id, ['manage_menu'])
-  const [categories, items, groups, links, canEdit, costs] = await Promise.all([
+  const [categories, items, groups, links, canEdit, costs, subs] = await Promise.all([
     supabase.from('menu_categories').select('id, name, active, revenue_group').eq('business_id', id).order('position').order('name'),
     supabase.from('menu_items').select('id, category_id, name, price, active').eq('business_id', id).order('name'),
     supabase.from('modifier_groups').select('id, name, min_select, max_select, active').eq('business_id', id).order('name'),
     supabase.from('item_modifier_groups').select('menu_item_id, group_id').eq('business_id', id),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_menu' }),
-    // HPP hanya terbaca pemegang izin ubah menu; selain itu daftar ini kosong.
+    // HPP hanya terbaca pemegang izin ubah menu dan hanya bila Inventory aktif; selain itu daftar ini kosong.
     supabase.from('menu_costs').select('menu_item_id, cost').eq('business_id', id),
+    supabase.from('subscriptions').select('product, active_until').eq('business_id', id),
   ])
   if (categories.error || items.error || groups.error || links.error) throw new Error('Data tidak bisa dimuat')
 
   // Hanya untuk tampilan; database yang menolak bila tidak berizin.
   const editable = canEdit.data === true
+  // Pelanggan POS saja tidak punya HPP (keputusan 16 Desember nomor 4): field, kolom, dan peringatan HPP disembunyikan.
+  const inventory = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta')).has('purchasing_inventory')
+  const showCost = editable && inventory
   const base = `/usaha/${id}/menu`
   const allItems = items.data as Item[]
   const allGroups = groups.data as Group[]
@@ -63,7 +69,7 @@ export default async function MenuPage({
   // Menu aktif di kategori aktif yang belum punya HPP: laporan laba dan jurnal HPP-nya jadi tidak lengkap.
   const activeCategory = new Set(categories.data.filter(c => c.active).map(c => c.id as string))
   const missingCost = (item: Item) => item.active && activeCategory.has(item.category_id) && !costOf.has(item.id)
-  const costGaps = editable ? allItems.filter(missingCost) : []
+  const costGaps = showCost ? allItems.filter(missingCost) : []
   // Menu aktif di kategori nonaktif tidak tampil di POS (aturan sama dengan kasir dan server).
   const offPos = (item: Item) => item.active && !activeCategory.has(item.category_id)
   const offCategories = categories.data.filter(c => !c.active && itemsIn(c.id as string).some(i => i.active))
@@ -105,22 +111,24 @@ export default async function MenuPage({
           </div>
           <span className="hint">Berlaku di semua outlet. Harga khusus per outlet diatur di halaman outlet, tab Menu.</span>
         </label>
+        {inventory && (
         <label className="block">
-          HPP (Opsional)
-          <div className="relative mt-1">
-            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-muted">Rp</span>
-            <input
-              className="field mt-0 pl-10 font-mono"
-              name="cost"
-              inputMode="numeric"
-              defaultValue={item && costOf.has(item.id) ? formatAmount(costOf.get(item.id)!) : ''}
-              placeholder="6.500"
-            />
-          </div>
-          <span className="hint">
-            Biaya bahan langsung per porsi. Dipakai untuk mencatat biaya compliment; tidak terlihat kasir.
-          </span>
-        </label>
+            HPP (Opsional)
+            <div className="relative mt-1">
+              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-muted">Rp</span>
+              <input
+                className="field mt-0 pl-10 font-mono"
+                name="cost"
+                inputMode="numeric"
+                defaultValue={item && costOf.has(item.id) ? formatAmount(costOf.get(item.id)!) : ''}
+                placeholder="6.500"
+              />
+            </div>
+            <span className="hint">
+              Biaya bahan langsung per porsi; tidak terlihat kasir. Belum dipakai di transaksi sampai HPP dari BoM tersedia.
+            </span>
+          </label>
+        )}
         <fieldset className="space-y-2">
           <legend className="mb-1">Pilihan Tambahan</legend>
           {choices.length === 0 ? (
@@ -261,7 +269,7 @@ export default async function MenuPage({
                         </p>
                         <p className="small flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-muted">
                           {statusTag(item)}
-                          {editable &&
+                          {showCost &&
                             (missingCost(item) ? (
                               <span className="tag tag-warn">Belum Ada HPP</span>
                             ) : (
@@ -292,7 +300,7 @@ export default async function MenuPage({
                     <th scope="col" className="text-right">
                       Harga Dasar
                     </th>
-                    {editable && (
+                    {showCost && (
                       <th scope="col" className="text-right">
                         HPP
                       </th>
@@ -313,7 +321,7 @@ export default async function MenuPage({
                       <tr key={item.id} className={item.active ? '' : 'text-ink-muted'}>
                         <td className="font-semibold">{item.name}</td>
                         <td className="text-right font-mono">{formatRupiah(item.price)}</td>
-                        {editable && (
+                        {showCost && (
                           <td className="text-right font-mono text-ink-muted">
                             {missingCost(item) ? (
                               <span className="tag tag-warn font-sans">Belum Ada HPP</span>

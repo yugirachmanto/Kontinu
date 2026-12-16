@@ -165,8 +165,12 @@ async function syncGroups(
   return null
 }
 
-/** HPP boleh kosong; bila diisi, rupiah 0 sampai Rp100.000.000. */
-function readCost(data: FormData): number | null | FormState {
+/**
+ * HPP boleh kosong; bila diisi, rupiah 0 sampai Rp100.000.000. undefined: field HPP tidak ada di form
+ * (Inventory tidak aktif), HPP tidak disentuh.
+ */
+function readCost(data: FormData): number | null | undefined | FormState {
+  if (!data.has('cost')) return undefined
   const cost = parsePrice(text(data, 'cost'))
   if (cost === null) return null
   if (cost === undefined || cost > 100_000_000) {
@@ -202,14 +206,14 @@ export async function addItem(_: FormState, data: FormData): Promise<FormState> 
   const price = readPrice(data)
   if (typeof price !== 'number') return price
   const cost = readCost(data)
-  if (cost !== null && typeof cost !== 'number') return cost
+  if (cost !== null && cost !== undefined && typeof cost !== 'number') return cost
   const { data: item, error } = await supabase
     .from('menu_items')
     .insert({ business_id: business, category_id: text(data, 'category'), name, price })
     .select('id')
     .single()
   if (error) return explain(error, `Menu "${name}" sudah ada.`)
-  const costError = await saveCost(supabase, business, item.id, cost)
+  const costError = cost === undefined ? null : await saveCost(supabase, business, item.id, cost)
   if (costError) return { ok: false, message: `Menu tersimpan, tetapi HPP belum. ${failure(costError).message}` }
   const groups = await syncGroups(supabase, business, item.id, groupsFrom(data))
   if (groups) return { ok: false, message: `Menu tersimpan, tetapi pilihan tambahan belum terpasang. ${groups.message}` }
@@ -226,7 +230,7 @@ export async function updateItem(_: FormState, data: FormData): Promise<FormStat
   const price = readPrice(data)
   if (typeof price !== 'number') return price
   const cost = readCost(data)
-  if (cost !== null && typeof cost !== 'number') return cost
+  if (cost !== null && cost !== undefined && typeof cost !== 'number') return cost
   const { data: changed, error } = await supabase
     .from('menu_items')
     .update({ name, price, category_id: text(data, 'category') })
@@ -235,7 +239,7 @@ export async function updateItem(_: FormState, data: FormData): Promise<FormStat
     .select('id')
   if (error) return explain(error, `Menu "${name}" sudah ada.`)
   if (!changed.length) return noAccess
-  const costError = await saveCost(supabase, business, item, cost)
+  const costError = cost === undefined ? null : await saveCost(supabase, business, item, cost)
   if (costError) return { ok: false, message: `Menu tersimpan, tetapi HPP belum. ${failure(costError).message}` }
   const groups = await syncGroups(supabase, business, item, groupsFrom(data))
   if (groups) return { ok: false, message: `Menu tersimpan, tetapi pilihan tambahan belum terpasang. ${groups.message}` }

@@ -6,8 +6,10 @@ import { CancelLink, Confirm } from '@/components/overlay'
 import { PageTitle } from '@/components/page-title'
 import { Select } from '@/components/select'
 import { deviceNumber, formatDateTime, formatTime } from '@/lib/devices'
+import { todayIn } from '@/lib/dashboard'
 import { formatRupiah } from '@/lib/menu'
 import { paymentKindName } from '@/lib/payment-methods'
+import { activeProducts } from '@/lib/products'
 import { orderLabel } from '@/lib/sales-history'
 import {
   costGapText,
@@ -97,7 +99,7 @@ export default async function SettlementPage({
   const day = (isUuid(search.hari) ? days.data.find(d => d.id === search.hari) : undefined) ?? defaultDay(days.data)
   if (!day) return note('Belum ada hari bisnis di outlet ini. Hari bisnis dibuka otomatis saat kasir membuka shift pertama.', picker)
 
-  const [preview, history, costGaps, photoRows, photoFiles] = await Promise.all([
+  const [preview, history, costGaps, photoRows, photoFiles, subs] = await Promise.all([
     supabase.rpc('settlement_preview', { target_day: day.id }),
     supabase
       .from('settlements')
@@ -109,12 +111,15 @@ export default async function SettlementPage({
     // Foto per versi; bila gagal dimuat, riwayat tampil tanpa foto.
     supabase.from('settlements').select('id, handover_photo_path').eq('business_day_id', day.id),
     supabase.storage.from(HANDOVER_BUCKET).list(`${id}/${outletId}/${day.id}`),
+    supabase.from('subscriptions').select('product, active_until').eq('business_id', id),
   ])
   if (preview.error) return note(preview.error.code === 'P0001' ? preview.error.message : 'Data tidak bisa dimuat.', picker)
   if (history.error) throw new Error('Data tidak bisa dimuat')
   const p = preview.data as SettlementPreview
   const { checklist: chk, summary: sum } = p
-  const costGap = costGapText(costGaps.error ? null : (costGaps.data as DayCostGaps))
+  // HPP hanya bila Inventory aktif (keputusan 16 Desember nomor 4); tanpa Inventory cek HPP tidak tampil.
+  const inventory = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta')).has('purchasing_inventory')
+  const costGap = inventory ? costGapText(costGaps.error ? null : (costGaps.data as DayCostGaps)) : null
   const state = dayState(day)
 
   // Foto serah terima: untuk versi Settlement berikutnya selama hari belum dikunci.
@@ -272,11 +277,13 @@ export default async function SettlementPage({
               </p>
             )}
           </Check>
-          <Check ok={!costGap} warn title="Semua Menu Punya HPP">
-            {costGap
-              ? `${costGap} Tidak menghalangi Settlement, tapi laba dan jurnal HPP hari ini belum lengkap. Isi HPP-nya di Daftar Menu.`
-              : 'Semua menu yang terjual sudah punya HPP.'}
-          </Check>
+          {inventory && (
+            <Check ok={!costGap} warn title="Semua Menu Punya HPP">
+              {costGap
+                ? `${costGap} Tidak menghalangi Settlement, tapi laba dan jurnal HPP hari ini belum lengkap. Isi HPP-nya di Daftar Menu.`
+                : 'Semua menu yang terjual sudah punya HPP.'}
+            </Check>
+          )}
           <Check ok={chk.differences.length === 0} warn title="Kas Sesuai">
             {chk.differences.length === 0
               ? 'Tidak ada selisih kas.'
@@ -408,15 +415,17 @@ export default async function SettlementPage({
                   <td>Nilai jual ({sum.compliments.lines} item)</td>
                   <td className="text-right font-mono">{formatRupiah(sum.compliments.value)}</td>
                 </tr>
-                <tr>
-                  <td>
-                    Biaya bahan
-                    {sum.compliments.without_cost > 0 && (
-                      <span className="small block text-ink-muted">{sum.compliments.without_cost} item belum punya biaya bahan</span>
-                    )}
-                  </td>
-                  <td className="text-right font-mono">{formatRupiah(sum.compliments.cost)}</td>
-                </tr>
+                {inventory && (
+                  <tr>
+                    <td>
+                      Biaya bahan
+                      {sum.compliments.without_cost > 0 && (
+                        <span className="small block text-ink-muted">{sum.compliments.without_cost} item belum punya biaya bahan</span>
+                      )}
+                    </td>
+                    <td className="text-right font-mono">{formatRupiah(sum.compliments.cost)}</td>
+                  </tr>
+                )}
               </>
             )}
           </Table>

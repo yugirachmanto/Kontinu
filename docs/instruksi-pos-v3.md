@@ -1,0 +1,121 @@
+# Instruksi untuk Claude Code: POS dua mode, cetak CO per stall, onboarding Inventory, dan CoA
+
+Dibuat 16 Desember 2026, diperbarui hari yang sama dengan jawaban pemilik. Repo: yugirachmanto/Kontinu, dibaca di `main` 8cf7642.
+
+Sumber:
+- Dokumen "Master Module Map v0.3" (dulu bernama AGRANUSA; anggap semuanya Kontinu). Sebagian besar isinya sudah masuk `docs/keputusan-alur.md` pada 15 Desember. Instruksi ini hanya berisi yang belum.
+- Hasil meeting pemilik dengan rekan dan jawaban pemilik atas tujuh pertanyaan, 16 Desember 2026 (bagian "Keputusan 16 Desember" di bawah).
+
+Semua tahap sudah diputuskan pemilik. Bila menemukan hal yang mengubah alur bisnis dan belum tertulis, berhenti dan tanyakan.
+
+## Aturan kerja
+
+- Baca dulu `docs/keputusan-alur.md`, `docs/arsitektur-pos.md`, `docs/alur-layar-pos.md`, `docs/model-data-pos.md`, dan migrasi terakhir di `supabase/migrations/`.
+- Satu tahap = satu branch dan satu pull request. **Jangan merge ke `main` dan jangan menerapkan migrasi ke database live tanpa izin pemilik.**
+- Migrasi selalu file baru. Jangan mengubah migrasi lama.
+- Tabel baru memakai RLS, pola grant kolom yang sama seperti `20261211114650_tahap_a_column_grants.sql`, dan masuk `tests/live/isolation.sql` serta `tests/live/anon-api.mjs`.
+- Jangan merusak antrean offline kasir. Field baru ikut antrean yang sama dan tetap diterima dari tablet yang belum memuat ulang aplikasi (field baru boleh kosong).
+- Jangan mengubah angka laporan yang sudah ada.
+- Teks layar dalam Bahasa Indonesia, gaya sama dengan layar yang ada.
+- Jalankan tes di `tests/`, tambah tes untuk tiap perubahan, tulis di deskripsi PR apa yang sudah dicek dan apa yang belum dicoba di perangkat.
+- Keputusan desain kecil yang tidak tertulis: pilih yang paling sederhana, tulis di deskripsi PR, lanjutkan. Keputusan yang mengubah alur bisnis: berhenti dan tanyakan ke pemilik.
+- Langkah pertama tahap pertama: salin bagian "Keputusan 16 Desember" ke `docs/keputusan-alur.md`.
+
+## Keputusan 16 Desember
+
+Disalin ke `docs/keputusan-alur.md` bagian "Keputusan 16 Desember"; isi lengkapnya di sana.
+
+## Urutan tahap
+
+| Tahap | Isi | Status |
+|---|---|---|
+| S1 | Sidebar per produk sesuai blueprint, halaman super admin untuk menambah produk, HPP disembunyikan tanpa Inventory | Siap |
+| K1 | Stall: tiket CO dipisah per stall (masih RawBT) | Siap |
+| M1 | POS dua mode per outlet, ditetapkan super admin | Siap |
+| K2 | Aplikasi Android dan cetak CO otomatis ke printer LAN tiap stall | Siap |
+| I1 | Item Master dan UoM | Siap, sesudah S1 |
+| I2 | BoM berversi dan HPP | Siap, sesudah I1 |
+| I3 | Onboarding Inventory dan hitung belakangan | Siap, sesudah I2 |
+| I4 | Menu Engineering | Siap, sesudah I3 |
+| H1 | Harga jual menu dengan tanggal mulai berlaku | Siap |
+| A2 | CoA bawaan level 1 dan 2, akun sistem di level 3, saldo per outlet dan laporan semua outlet | Siap |
+| O1 | Pendaftaran usaha 5 langkah oleh super admin Kontinu, dan aturan outlet baru | Siap, sesudah S1, K1, M1, A2 |
+
+---
+
+## Tahap S1: sidebar per produk, tambah produk dari super admin, HPP tanpa Inventory
+
+Keputusan pemilik (12 Desember): setiap produk (POS, Inventory, Accounting, CRM, HRIS) bisa jalan sendiri. Mengaktifkan produk cukup dengan menambahkannya di halaman super admin Kontinu. Tabel `subscriptions` dan `app.has_product` sudah ada, tetapi sidebar belum membacanya dan belum ada halaman untuk menambah produk.
+
+### 1. Halaman super admin
+- Di `/admin`, tiap usaha menampilkan produk aktifnya dan tombol **Tambah Produk** (pos, purchasing_inventory, accounting, crm, hris) beserta tanggal berlaku (`active_until`, boleh kosong).
+- Hanya platform admin (`app.platform_admins`). Lewat fungsi database, tercatat di `audit_log`.
+- Menonaktifkan produk tidak menghapus data. Layar produk itu hilang, datanya tetap.
+- Menambah Inventory membuka onboarding Inventory (tahap I3) untuk pemilik usaha.
+- Kolom mode POS per outlet (Sederhana atau Lengkap) ditambahkan di halaman ini pada tahap M1.
+
+### 2. Susunan sidebar (mengikuti blueprint pemilik, 16 Desember)
+Blueprint pemilik: **Master** (kode induk dan konfigurasi) dipakai oleh produk per fungsi (**Outlet Operation**, **Procurement & Supply Chain**, **Finance & Accounting**, **People & Execution**, **Marketing & CRM**), lalu semuanya diringkas di **Dashboard** (KPI dan laporan dari modul sumber). Nama grup di sidebar memakai nama blueprint itu.
+
+Produk dimuat di sidebar sebagai grup yang bisa dibuka-tutup, bukan halaman produk terpisah. Urutan dari atas:
+
+| Grup | Isi | Tampil bila |
+|---|---|---|
+| Dashboard | Outlet Sales, Procurement & Supply Chain, Finance & Accounting, People & Execution, Marketing & CRM, lalu Laporan | tiap dashboard tampil bila produknya aktif dan dashboard-nya sudah dibangun; Laporan selalu (sesuai izin) |
+| Outlet Operation | POS, Meja, Pesanan dari HP, Penjualan, Shift, Settlement | POS aktif. Meja dan Pesanan dari HP hanya untuk outlet Mode Lengkap |
+| Procurement & Supply Chain | Stok (dengan Bin Card), Opname, Onboarding Inventory, lalu Store Request dan Penerimaan saat dibangun | Inventory aktif |
+| Finance & Accounting | Jurnal, Trial Balance, Laba Rugi, Neraca (saat dibangun) | Accounting aktif |
+| People & Execution | (belum dibangun) | HRIS aktif dan halamannya sudah ada |
+| Marketing & CRM | (belum dibangun) | CRM aktif dan halamannya sudah ada |
+| Master | Daftar Menu, Pilihan Tambahan, Kanal Online, Stall, Item Master, Satuan, BoM, Bagan Akun | Menu, Stall, dan Bagan Akun selalu; Item Master, Satuan, BoM bila Inventory aktif |
+| Pengaturan | Pengaturan Usaha (sesudah tahap O1, menggantikan Profil Keuangan), Outlet, Perangkat, Metode Bayar, Jenis Compliment, Anggota, Izin, PIN Persetujuan | selalu (sesuai izin) |
+
+Perilaku grup:
+- Grup produk (Outlet Operation sampai Marketing & CRM) dan Master bisa dibuka-tutup. Dashboard dan Pengaturan boleh tetap terbuka.
+- Grup yang berisi halaman yang sedang dibuka terbuka otomatis. Grup lain tertutup.
+- Pilihan buka-tutup diingat per pengguna (cukup di perangkat, `localStorage`).
+- Sidebar saat diciutkan (ikon saja) menampilkan satu ikon per grup; mengetuknya membuka daftar halaman grup itu.
+- Beranda tetap menampilkan kotak modul sebagai gambaran semua produk, dengan nama grup yang sama. Produk yang belum aktif tidak tampil.
+- Navigasi bawah HP memakai nama yang sama.
+
+Aturan lain:
+- Bagan Akun pindah dari Pengaturan ke Master. Alamat halaman tidak berubah.
+- Kelompok tanpa isi tidak tampil. Izin per peran tetap seperti sekarang.
+- Nama grup ditulis dalam bahasa Inggris sesuai blueprint; nama halaman di dalamnya tetap Bahasa Indonesia.
+
+### 2a. Dashboard per fungsi (keputusan pemilik 16 Desember: semua di grup Dashboard)
+Blueprint (bab 02 Dashboard) memberi tiap fungsi satu dashboard. Semua dashboard dikumpulkan di grup **Dashboard** paling atas, bukan di grup produknya.
+
+- **Outlet Sales:** halaman Ringkasan yang sekarang (`/usaha/[id]`) berganti nama menjadi Outlet Sales. Alamatnya tetap. Halaman ini juga tetap halaman pertama setelah masuk.
+- Di tahap S1 Outlet Sales mendapat empat angka dari definisi blueprint:
+  - Gross Sales.
+  - Sales Collect = Gross Sales dikurangi diskon, void, dan MDR.
+  - Rata-rata per Pax. Datanya sudah ada di `20261215095849_sales_collect_pax.sql`, tetapi baru tampil di Laporan.
+  - TPP = Transaksi dibagi Pax.
+- Label "Revenue Net" diganti **Revenue**. Pastikan hitungannya Sales Collect dikurangi pajak dan service. Bila hitungan sekarang berbeda (contoh MDR belum dikurangi), ikuti definisi ini dan tulis bedanya di deskripsi PR. Ganti label yang sama di Laporan.
+- Pakai fungsi yang sudah ada. Takeaway dan online dihitung 1 pax. Transaksi tanpa pax tercatat tidak ikut di Rata-rata per Pax dan TPP.
+- Perbandingan dengan periode sebelumnya sudah ada, jadi tidak perlu dibangun ulang. Menu Engineering dibuat di tahap I4 dan tampil di Outlet Sales bila Inventory aktif.
+- Dashboard lain dibangun bersama produknya. Di S1 cukup siapkan tempatnya di sidebar dan aturan tampilnya. Isinya menurut blueprint:
+  - **Procurement & Supply Chain** (Inventory): progres SR, PO, dan penerimaan, stok, pemakaian bahan, opname, transfer, rating vendor, riwayat harga.
+  - **Finance & Accounting** (Accounting): Budget vs Actual, Forecast, Actual vs Actual, proyeksi kas 13 minggu, AR Aging, AP dan pembayaran, progres closing.
+  - **People & Execution** (HRIS): kehadiran, SOP, Workspace, kinerja karyawan.
+  - **Marketing & CRM** (CRM): pelanggan baru dan langganan, sumber akuisisi, RCR, CAC per outlet, CSAT, NPS, feedback, Google Review.
+- Setiap dashboard memakai filter yang sama dengan Outlet Sales: outlet (termasuk Semua outlet) dan periode. Filter brand menunggu fitur brand (lihat daftar di akhir).
+- Izin: Outlet Sales memakai izin Ringkasan yang sekarang. Dashboard lain memakai izin melihat halaman produknya.
+
+### 3. HPP disembunyikan tanpa Inventory
+Keputusan 4: pelanggan POS saja tidak punya HPP.
+- Bila Inventory tidak aktif: field harga modal di form menu, peringatan HPP di daftar menu, dan cek HPP di Settlement (`day_cost_gaps`) tidak tampil dan tidak menahan apa pun.
+- `order_items.unit_cost` tetap kosong untuk usaha tanpa Inventory. `record_sale` tidak membaca `menu_costs` lagi.
+- Jangan hapus tabel atau data `menu_costs`. Tandai tidak dipakai di `docs/model-data-pos.md`.
+- Laporan dan Outlet Sales yang menampilkan HPP atau margin hanya menampilkannya bila Inventory aktif.
+
+### 4. Tes
+- Usaha tanpa Inventory tidak melihat kelompok Inventory, field HPP, dan cek HPP di Settlement. Fungsi database Inventory menolak (pakai `app.has_product`).
+- Hanya platform admin yang bisa menambah atau menonaktifkan produk.
+- Grup Dashboard hanya menampilkan dashboard yang produknya aktif dan sudah dibangun. Alamat Ringkasan lama tetap membuka Outlet Sales.
+- Rata-rata per Pax dan TPP tidak menghitung transaksi tanpa pax; takeaway dan online dihitung 1 pax.
+
+---
+
+Tahap berikutnya (K1, M1, K2, I1–I4, H1, A2, O1) dan daftar "Dicatat dari dokumen, belum dikerjakan" ada di instruksi asli dari pemilik (16 Desember 2026). Bagian tahap itu ditambahkan ke file ini saat tahapnya mulai dikerjakan.

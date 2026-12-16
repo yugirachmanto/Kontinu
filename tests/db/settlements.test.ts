@@ -73,7 +73,7 @@ beforeAll(async () => {
   const minuman = (await one(users.owner, `insert into menu_categories (business_id, name) values ('${business}', 'Minuman') returning id`)).id
   kopi = (await one(users.owner, `insert into menu_items (business_id, category_id, name, price) values ('${business}', '${minuman}', 'Kopi', 15000) returning id`)).id as string
   teh = (await one(users.owner, `insert into menu_items (business_id, category_id, name, price) values ('${business}', '${minuman}', 'Es Teh', 10000) returning id`)).id as string
-  await as(users.manager, `insert into menu_costs (business_id, menu_item_id, cost) values ('${business}', '${teh}', 4000)`)
+  // HPP manual (menu_costs) tidak dipakai lagi sejak Tahap S1; tanpa Inventory tidak bisa diisi.
   // Pajak 10% di luar harga, pembulatan tunai Rp100.
   await as(users.owner, `update charge_settings set tax_enabled = true, tax_bps = 1000 where outlet_id = '${outlet}'`)
   officer = (await one(users.owner, `select id from compliment_types where business_id = '${business}' and name = 'Officer Compliment'`)).id as string
@@ -165,7 +165,8 @@ describe('Settlement', () => {
       total: 49500,
       received: 60500,
       refunded: 11000,
-      compliments: { lines: 1, value: 10000, cost: 4000, without_cost: 0 },
+      // Tahap S1: HPP manual tidak disalin lagi, jadi compliment tanpa biaya bahan.
+      compliments: { lines: 1, value: 10000, cost: 0, without_cost: 1 },
       voids: { count: 1, full: 1, partial: 0, refund: 11000, by_reason: [{ reason: 'wrong_input', count: 1 }] },
       cash_difference: -500,
     })

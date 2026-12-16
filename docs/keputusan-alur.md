@@ -57,9 +57,30 @@ Sales Collect berstatus **Sementara** saat Settlement, karena MDR masih perkiraa
 - **Tagihan Sementara.** Isinya item yang sudah dikirim ke dapur untuk tagihan meja itu (termasuk meja yang digabung), ditambah pajak, service, dan pembulatan yang dikunci saat meja dibuka. Diskon dan item yang belum dikirim tidak termasuk. Hanya dilihat, tidak dicetak. Hitungannya di HP memakai modul yang sama dengan kasir.
 - **Tablet lama.** Tablet yang belum memuat ulang tetap menerima pesanan pelayan lewat `waiter_inbox`, tetapi tidak melapor meja dan tidak menerapkan aksi meja. Muat ulang halaman kasir sekali setelah pembaruan.
 
+## Keputusan 16 Desember
+
+Hasil meeting pemilik dan jawaban pemilik, 16 Desember 2026. Urutan tahapnya di `docs/instruksi-pos-v3.md`. Keputusan di sini menggantikan keputusan lama yang bertentangan (ditandai di bawah).
+
+1. **POS dua mode.** Mode Sederhana memakai HP, Mode Lengkap memakai tablet. Mode diputuskan Kontinu bersama pihak bisnis di awal (saat registrasi), karena setupnya berbeda, termasuk perangkat dan printer. Mode bukan pilihan per perangkat dan tidak bisa diganti sendiri oleh pengguna. Mode disimpan per outlet dan hanya super admin Kontinu yang bisa mengubahnya. Mode Sederhana hanya bayar di depan: tanpa meja, tanpa pesanan dari HP pelayan, tanpa pisah bill.
+2. **Stall** adalah tempat CO dicetak di dalam satu outlet dan satu bill. Tidak ada laporan penjualan per stall.
+3. **Cetak CO otomatis** ke printer LAN atau WiFi di tiap stall, lewat aplikasi Android di tablet kasir. Mode Sederhana (HP) tetap punya RawBT sebagai cadangan bila printer LAN bermasalah.
+4. **Pelanggan POS saja tidak punya HPP sama sekali.** HPP hanya ada bila produk Inventory aktif, dihitung dari BoM dan Moving Average (lihat keputusan 9). Ini menggantikan keputusan 11 Desember (harga modal manual per menu dan BoM di POS).
+5. **Item Master, UoM, BoM, dan Menu Engineering** hanya terbuka untuk pelanggan Inventory. Saat Inventory diaktifkan, pelanggan wajib membuat BoM untuk menu yang ada.
+6. **Penjualan sebelum BoM selesai tetap ditampung** dan dihitung belakangan ("sync later"), dengan aturan di tahap I3.
+7. **Pemakaian bahan** dipotong dari BoM saat Settlement. Produksi per order dan batch WIP dengan pemakaian aktual menyusul.
+8. **CoA bawaan hanya level 1 dan 2.** Bila satu cabang akun hanya punya 2 level, akun level 2 itu yang dipakai untuk mencatat. Bila pengguna menambah level 3, level 1 dan 2 menjadi header dan level 3 yang dipakai, begitu seterusnya sampai level 4. Pengecualian: akun yang dipakai penjurnalan otomatis (contoh Kas Kasir, Penjualan Makanan, Hutang PB1) dibuat otomatis di level 3. Dua usaha yang sudah ada tetap memakai CoA lamanya.
+9. **Nilai persediaan memakai Moving Average per item per outlet**, sesuai blueprint. Ini menggantikan keputusan 11 Desember (HPP FIFO). Ada juga **harga rata-rata pembelian bulanan** per item per outlet untuk Menu Engineering (tahap I2 dan I4).
+10. **Stok per outlet:** item didaftarkan sekali per usaha lalu diaktifkan per outlet. Tiap item di tiap outlet punya Bin Card. Opname dilakukan tiap akhir minggu; opname bertanggal hari terakhir bulan adalah opname akhir bulan untuk tutup buku. Tidak ada formulir opname bulanan terpisah (tahap I3).
+11. **Harga jual punya tanggal mulai berlaku** (tahap H1).
+12. **Bulan Final:** laporan bulan lalu dikunci tanggal 4 bulan berikutnya. Revisi sesudahnya hanya lewat Adjusting Journal yang membuat versi baru (tahap A2).
+13. **Beban terpusat dari Revenue:** selain pembagian biaya Pusat, usaha bisa membebankan biaya seperti SST, Marketing, dan gaji HQ ke outlet sebesar persen dari Revenue outlet (tahap A2).
+14. **Istilah penjualan mengikuti blueprint:** Gross Sales, Sales Collect (Gross dikurangi diskon, void, MDR), dan Revenue (Sales Collect dikurangi pajak dan service). Kata "Revenue Net" di layar diganti Revenue.
+
+Keputusan lama yang tetap berlaku: biaya tidak langsung opsional 10 persen masuk jurnal HPP, transfer dinilai dari Moving Average pengirim saat dikirim untuk jumlah yang diterima, harga jual, konversi satuan, dan BoM berversi dengan tanggal berlaku, jurnal penjualan satu per hari per outlet, PB1 dan PPN.
+
 ## Keputusan yang sudah dikunci (belum dibangun)
 
-Untuk produk berikutnya.
+Untuk produk berikutnya. Poin HPP FIFO di bawah digantikan keputusan 16 Desember nomor 9 (Moving Average).
 
 - **Peran proses**: Purchasing, AP Officer, Approver. Bawaannya dipegang pemilik; usaha besar bisa memisahkannya ke anggota lain.
 - **Purchasing**: Store Keeper membuat Store Request, Outlet Manager menyetujui. SR baru ditahan bila outlet punya penerimaan lebih dari 7 hari yang GR atau invoicenya belum lengkap. Purchasing membuat PO per vendor; satu SR bisa jadi beberapa PO. Bila budget dipakai, PO diuji ke budget disetujui minus aktual minus PO terbuka. Tidak ada batas nilai persetujuan PO.
@@ -78,4 +99,4 @@ Untuk produk berikutnya.
 
 ## Masih terbuka
 
-- Kapan halaman super admin untuk menambah produk dibangun.
+- ~~Kapan halaman super admin untuk menambah produk dibangun.~~ Dibangun di Tahap S1.

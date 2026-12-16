@@ -15,6 +15,13 @@ export interface DashboardTotals {
   compliment: number
   voids: number
   refund: number
+  /** Tahap S1; kosong bila database belum diperbarui. MDR perkiraan dari uang diterima. */
+  mdr?: number
+  /** Pax dari struk yang pax-nya tercatat (bawa pulang dan online selalu 1). */
+  pax?: number
+  pax_transactions?: number
+  /** Sales Collect dari struk yang pax-nya tercatat saja: pembagi Rata-rata per Pax. */
+  pax_sales_collect?: number
 }
 
 export interface DashboardBreakdown {
@@ -43,8 +50,9 @@ export interface DashboardData {
   /** Struk pada hari bisnis yang belum di-Settlement. */
   unsettled?: { days: number; receipts: number }
   breakdown: DashboardBreakdown
-  by_day: { date: string; net: number; receipts: number }[]
-  by_hour: { hour: number; net: number; receipts: number }[]
+  /** revenue: net dikurangi MDR perkiraan (Tahap S1); kosong bila database belum diperbarui. */
+  by_day: { date: string; net: number; revenue?: number; receipts: number }[]
+  by_hour: { hour: number; net: number; revenue?: number; receipts: number }[]
 }
 
 export const periods = ['hari-ini', 'kemarin', '7-hari', '30-hari', 'bulan-ini', 'bulan-lalu'] as const
@@ -126,6 +134,33 @@ export function change(current: number, previous: number): number | null {
 }
 
 export const average = (net: number, receipts: number) => (receipts > 0 ? Math.round(net / receipts) : 0)
+
+/**
+ * Angka Outlet Sales sesuai definisi blueprint (docs/keputusan-alur.md):
+ * Gross Sales = Item Sales + pajak/service di luar harga; Sales Collect = Gross Sales − diskon − void − MDR;
+ * Revenue = Sales Collect − pajak − service. Rata-rata dari Sales Collect, sama dengan Laporan Sales Collect.
+ * Rata-rata per Pax dan TPP hanya dari transaksi yang pax-nya tercatat.
+ */
+export function outletSales(t: DashboardTotals) {
+  const added = t.total - (t.gross - t.discount)
+  const grossSales = t.item_sales + added
+  const mdr = t.mdr ?? 0
+  const salesCollect = grossSales - t.discount - t.void_value - mdr
+  const revenue = salesCollect - t.tax - t.service
+  const pax = t.pax ?? 0
+  const paxTransactions = t.pax_transactions ?? 0
+  return {
+    grossSales,
+    mdr,
+    salesCollect,
+    revenue,
+    perTransaction: average(salesCollect, t.receipts),
+    /** Kosong bila belum ada pax tercatat. */
+    perPax: pax > 0 && t.pax_sales_collect !== undefined ? Math.round(t.pax_sales_collect / pax) : null,
+    /** TPP = Transaksi ÷ Pax (definisi pemilik, 16 Desember), dua desimal. */
+    tpp: pax > 0 ? Math.round((paxTransactions / pax) * 100) / 100 : null,
+  }
+}
 
 const shortDate = new Intl.DateTimeFormat('id-ID', {
   day: 'numeric',
