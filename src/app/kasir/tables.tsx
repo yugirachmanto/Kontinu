@@ -4,15 +4,28 @@ import { Printer } from 'lucide-react'
 import { formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
 import type { Entry } from '@/lib/outbox'
-import { elapsed, kitchenTicket, ticketLines, ticketNumber, type DiningTable, type KitchenMeta, type LocalTableOrder, type TableArea } from '@/lib/table-order'
+import { stationLabel } from '@/lib/stations'
+import {
+  elapsed,
+  kitchenTickets,
+  stationPrinted,
+  ticketLines,
+  ticketNumber,
+  type DiningTable,
+  type KitchenMeta,
+  type LocalTableOrder,
+  type TableArea,
+} from '@/lib/table-order'
 import { orderTag, tableState, type Seating, type TableState, type Unseated } from '@/lib/seating'
 import { printDocs } from './print'
 import { Sheet } from './sheet'
 
-/** Kirim tiket dapur ke RawBT. Hasil cetak tidak bisa diketahui; kasir yang menandai sudah tercetak. */
-export function printKitchen(entry: Entry, timezone: string) {
-  const meta = entry.meta as KitchenMeta
-  printDocs([kitchenTicket({ ...meta, lines: ticketLines(entry) }, ticketNumber(entry), timezone)])
+/**
+ * Kirim tiket CO ke RawBT: semua stall sekaligus, atau satu stall (key). Hasil cetak tidak bisa
+ * diketahui; kasir yang menandai sudah tercetak.
+ */
+export function printKitchen(entry: Entry, timezone: string, key?: string) {
+  printDocs(kitchenTickets(entry, timezone, key).map(t => t.doc))
 }
 
 /** Daftar meja per area dengan statusnya: Kosong, Terisi (belum atau sudah bayar), Perlu Dibersihkan. */
@@ -142,7 +155,7 @@ export function UnseatedList({
   )
 }
 
-/** Kiriman ke dapur untuk satu meja, dengan status kirim dan cetak. */
+/** Kiriman ke dapur untuk satu meja: satu tiket per stall, dengan status kirim dan cetak per stall. */
 export function KitchenList({
   entries,
   timezone,
@@ -151,8 +164,9 @@ export function KitchenList({
 }: {
   entries: Entry[]
   timezone: string
-  onPrint: (entry: Entry) => void
-  onMarkPrinted: (entry: Entry) => void
+  /** key kosong (undefined): cetak semua stall kiriman itu. */
+  onPrint: (entry: Entry, key?: string) => void
+  onMarkPrinted: (entry: Entry, key: string) => void
 }) {
   if (entries.length === 0) return null
   return (
@@ -162,38 +176,70 @@ export function KitchenList({
         {entries.map(e => {
           const meta = e.meta as KitchenMeta
           const number = ticketNumber(e)
-          const count = ticketLines(e).reduce((sum, l) => sum + l.qty, 0)
+          const label = number ? `Kiriman ${number}` : 'Kiriman Baru'
+          const tickets = kitchenTickets(e, timezone)
+          const lines = ticketLines(e)
+          const countOf = (key: string) => lines.filter(l => (l.station_id ?? '') === key).reduce((sum, l) => sum + l.qty, 0)
           return (
-            <li key={e.key ?? meta.sent_at} className="flex items-center gap-2 rounded-md border border-line bg-surface-200 px-3 py-2">
-              <div className="min-w-0 flex-1">
-                <p className="small">
-                  <span className="font-semibold">{number ? `Kiriman ${number}` : 'Kiriman Baru'}</span>
-                  <span className="text-ink-muted">
-                    {' '}
-                    · {formatTime(meta.sent_at, timezone, true)}
-                    {meta.sent_by_name && ` · ${meta.sent_by_name}`} · {count} item
-                  </span>
-                </p>
-                <p className="mt-1 flex flex-wrap gap-1">
-                  {e.status === 'pending' && <span className="tag">Menunggu Terkirim</span>}
-                  {e.status === 'failed' && <span className="tag text-error">Ditolak Server</span>}
-                  {!meta.printed && <span className="tag">Belum Tercetak</span>}
-                </p>
+            <li key={e.key ?? meta.sent_at} className="rounded-md border border-line bg-surface-200">
+              <div className="flex items-center gap-2 px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="small">
+                    <span className="font-semibold">{label}</span>
+                    <span className="text-ink-muted">
+                      {' '}
+                      · {formatTime(meta.sent_at, timezone, true)}
+                      {meta.sent_by_name && ` · ${meta.sent_by_name}`}
+                    </span>
+                  </p>
+                  {(e.status === 'pending' || e.status === 'failed') && (
+                    <p className="mt-1 flex flex-wrap gap-1">
+                      {e.status === 'pending' && <span className="tag">Menunggu Terkirim</span>}
+                      {e.status === 'failed' && <span className="tag text-error">Ditolak Server</span>}
+                    </p>
+                  )}
+                </div>
+                {tickets.length > 1 && (
+                  <button
+                    type="button"
+                    className="btn btn-icon tip tip-left"
+                    data-tip="Cetak Semua Stall"
+                    aria-label={`Cetak semua tiket ${label.toLowerCase()}`}
+                    onClick={() => onPrint(e)}
+                  >
+                    <Printer className="size-4" />
+                  </button>
+                )}
               </div>
-              {!meta.printed && (
-                <button type="button" className="btn" onClick={() => onMarkPrinted(e)}>
-                  Sudah Tercetak
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn btn-icon tip tip-left"
-                data-tip={meta.printed ? 'Cetak Ulang' : 'Cetak'}
-                aria-label={`Cetak ${number ? `kiriman ${number}` : 'kiriman baru'}`}
-                onClick={() => onPrint(e)}
-              >
-                <Printer className="size-4" />
-              </button>
+              <ul className="divide-y divide-line border-t border-line">
+                {tickets.map(t => {
+                  const printed = stationPrinted(meta, t.key)
+                  const name = stationLabel(t.name)
+                  return (
+                    <li key={t.key} className="flex items-center gap-2 py-2 pr-3 pl-5">
+                      <p className="small min-w-0 flex-1">
+                        <span className="font-semibold">{name}</span>
+                        <span className="text-ink-muted"> · {countOf(t.key)} item</span>
+                        {!printed && <span className="tag ml-2">Belum Tercetak</span>}
+                      </p>
+                      {!printed && (
+                        <button type="button" className="btn" onClick={() => onMarkPrinted(e, t.key)}>
+                          Sudah Tercetak
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-icon tip tip-left"
+                        data-tip={printed ? `Cetak Ulang ${name}` : `Cetak ${name}`}
+                        aria-label={`Cetak tiket ${name} ${label.toLowerCase()}`}
+                        onClick={() => onPrint(e, tickets.length > 1 ? t.key : undefined)}
+                      >
+                        <Printer className="size-4" />
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
             </li>
           )
         })}

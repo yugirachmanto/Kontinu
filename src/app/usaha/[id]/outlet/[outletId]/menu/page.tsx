@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { OutletPriceInput } from '@/components/outlet-price-input'
 import { formatRupiah } from '@/lib/menu'
+import { resolveStation } from '@/lib/stations'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { saveOutletMenu } from './actions'
@@ -18,18 +19,32 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
   const { id, outletId } = await params
   const { supabase } = await requireUser()
   await requireAnyPermission(supabase, id, ['manage_menu'], `/usaha/${id}/outlet/${outletId}`)
-  const [categories, items, settings, canEdit] = await Promise.all([
+  const [categories, items, settings, canEdit, stations, categoryStations] = await Promise.all([
     supabase.from('menu_categories').select('id, name').eq('business_id', id).eq('active', true).order('position').order('name'),
     supabase.from('menu_items').select('id, category_id, name, price').eq('business_id', id).eq('active', true).order('name'),
-    supabase.from('outlet_menu_items').select('menu_item_id, price, available').eq('outlet_id', outletId),
+    supabase.from('outlet_menu_items').select('menu_item_id, price, available, station_id').eq('outlet_id', outletId),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_menu' }),
+    supabase.from('stations').select('id, name').eq('outlet_id', outletId).eq('active', true).order('position').order('name'),
+    supabase.from('outlet_category_stations').select('category_id, station_id').eq('outlet_id', outletId),
   ])
   // Outlet sudah diperiksa di layout tab.
   if (categories.error || items.error || settings.error) throw new Error('Data tidak bisa dimuat')
 
   const editable = canEdit.data === true
   const allItems = items.data as Item[]
-  const setting = new Map(settings.data.map(s => [s.menu_item_id as string, s as { price: number | null; available: boolean }]))
+  const setting = new Map(
+    settings.data.map(s => [s.menu_item_id as string, s as { price: number | null; available: boolean; station_id: string | null }]),
+  )
+  // Stall cetak CO (Tahap K1). Ditampilkan bila outlet punya lebih dari satu stall aktif.
+  const activeStations = stations.data ?? []
+  const categoryStation = new Map((categoryStations.data ?? []).map(c => [c.category_id as string, c.station_id as string]))
+  const showStation = activeStations.length > 1
+  const stationOf = (item: Item) => {
+    const station = resolveStation(activeStations, categoryStation, { category_id: item.category_id, station_id: setting.get(item.id)?.station_id })
+    const own = activeStations.some(s => s.id === setting.get(item.id)?.station_id) || activeStations.some(s => s.id === categoryStation.get(item.category_id))
+    return { name: station?.name ?? '', fallback: !own }
+  }
+  const unassigned = showStation ? allItems.filter(i => stationOf(i).fallback).length : 0
   const itemsIn = (categoryId: string) => allItems.filter(i => i.category_id === categoryId)
   const visible = categories.data.filter(c => itemsIn(c.id).length > 0)
   const special = allItems.filter(i => setting.get(i.id)?.price != null).length
@@ -79,7 +94,18 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
                 const sold = own?.available ?? true
                 return (
                   <tr key={item.id} className={sold ? '' : 'text-ink-muted'}>
-                    <td className="font-semibold">{item.name}</td>
+                    <td>
+                      <span className="font-semibold">{item.name}</span>
+                      {showStation && (
+                        <span className="small mt-0.5 flex flex-wrap items-center gap-1 text-ink-muted">
+                          {stationOf(item).fallback ? (
+                            <span className="tag tag-warn">Tanpa Stall, Dicetak di {stationOf(item).name}</span>
+                          ) : (
+                            <>Stall {stationOf(item).name}</>
+                          )}
+                        </span>
+                      )}
+                    </td>
                     <td className="text-right font-mono">{formatRupiah(item.price)}</td>
                     <td>
                       {editable ? (
@@ -135,6 +161,16 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
         {below > 0 && <> · <span className="font-semibold text-ink">{below} di bawah harga dasar</span></>}. Kosongkan
         harga untuk ikut harga dasar; perubahan harga dasar langsung berlaku.
       </p>
+
+      {unassigned > 0 && (
+        <p className="small rounded-md border border-line bg-surface-200 px-4 py-3">
+          {unassigned} menu belum punya stall dan dicetak di stall pertama. Atur di{' '}
+          <Link href={`/usaha/${id}/outlet/${outletId}/stall`} className="font-semibold text-brand-strong underline">
+            tab Stall
+          </Link>
+          .
+        </p>
+      )}
 
       {!editable && (
         <p className="small rounded-md border border-line bg-surface-200 px-4 py-3 text-ink-muted">

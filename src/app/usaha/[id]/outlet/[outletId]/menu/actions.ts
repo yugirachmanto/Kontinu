@@ -17,8 +17,8 @@ function explain(error: { code?: string; message: string }): FormState {
 
 /**
  * Simpan harga khusus dan status dijual untuk semua menu di satu outlet.
- * Baris yang sama dengan bawaan (ikut harga dasar, dijual) dihapus agar
- * perubahan harga dasar langsung berlaku di outlet ini.
+ * Baris yang sama dengan bawaan (ikut harga dasar, dijual, ikut stall kategori) dihapus agar
+ * perubahan harga dasar langsung berlaku di outlet ini. Baris dengan stall khusus menu tetap disimpan.
  */
 export async function saveOutletMenu(_: FormState, data: FormData): Promise<FormState> {
   const { supabase } = await requireUser()
@@ -36,7 +36,7 @@ export async function saveOutletMenu(_: FormState, data: FormData): Promise<Form
 
   const { data: current, error } = await supabase
     .from('outlet_menu_items')
-    .select('menu_item_id, price, available')
+    .select('menu_item_id, price, available, station_id')
     .eq('outlet_id', outlet)
   if (error) return explain(error)
   const existing = new Map(current.map(row => [row.menu_item_id as string, row]))
@@ -49,7 +49,7 @@ export async function saveOutletMenu(_: FormState, data: FormData): Promise<Form
     const isDefault = next.price === null && next.available
     if (!row) {
       if (!isDefault) insert.push({ business_id: business, outlet_id: outlet, menu_item_id: item, ...next })
-    } else if (isDefault) {
+    } else if (isDefault && !row.station_id) {
       remove.push(item)
     } else if (row.price !== next.price || row.available !== next.available) {
       update.push({ item, ...next })

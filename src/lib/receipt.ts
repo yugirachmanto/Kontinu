@@ -7,6 +7,7 @@
 import type { Totals } from '../domain/bill'
 import { formatAmount } from './menu'
 import { newDocument, type PrintDocument, type RasterImage } from './printing/escpos'
+import { stationGroups, ticketTitle } from './stations'
 
 export interface ReceiptLine {
   name: string
@@ -183,6 +184,9 @@ export interface KitchenLine {
   qty: number
   modifiers: string[]
   note: string | null
+  /** Stall tempat item ini dicetak (Tahap K1); kosong: tiket tanpa nama stall. */
+  station_id?: string | null
+  station_name?: string | null
 }
 
 export interface OrderKitchen {
@@ -196,6 +200,12 @@ export interface OrderKitchen {
   at: string
   timeZone: string
   lines: KitchenLine[]
+  /** Jumlah tamu Makan di Tempat. */
+  pax?: number | null
+  /** Nama kasir yang mencatat pesanan. */
+  cashier?: string | null
+  /** Nama stall di kepala tiket; kosong: TIKET DAPUR. */
+  station?: string | null
 }
 
 /** "ZA1-K1-261209-0007" → "0007": cukup untuk mencocokkan tiket dengan struk di hari yang sama. */
@@ -208,15 +218,17 @@ const shortBill = (bill: string) => bill.split('-').pop() ?? bill
 export function kitchenDocument(o: OrderKitchen): PrintDocument {
   const d = newDocument()
   const heading = o.customer ?? (o.queueNumber ? `ANTREAN ${o.queueNumber}` : `#${shortBill(o.billNumber)}`)
-  d.ops.push({ t: 'text', text: 'TIKET DAPUR', bold: true, align: 'center' })
+  d.ops.push({ t: 'text', text: ticketTitle(o.station), bold: true, align: 'center' })
   d.ops.push({ t: 'text', text: heading, bold: true, align: 'center', large: true })
   if (o.customer && o.queueNumber) d.ops.push({ t: 'text', text: `Antrean ${o.queueNumber}`, bold: true, align: 'center' })
   d.ops.push(
     { t: 'text', text: o.channelRef ? `${o.label} #${o.channelRef}` : o.label, align: 'center' },
     { t: 'text', text: `Struk ${o.billNumber}`, align: 'center' },
     { t: 'text', text: `Jam ${stamp(o.at, o.timeZone).slice(-5)}`, align: 'center' },
-    { t: 'rule' },
   )
+  if (o.pax) d.ops.push({ t: 'text', text: `${o.pax} tamu`, align: 'center' })
+  if (o.cashier) d.ops.push({ t: 'text', text: `Kasir: ${o.cashier}`, align: 'center' })
+  d.ops.push({ t: 'rule' })
   for (const l of o.lines) {
     d.ops.push({ t: 'text', text: `${l.qty}x ${l.name}`, bold: true })
     if (l.modifiers.length) d.ops.push({ t: 'text', text: `   - ${l.modifiers.join(', ')}` })
@@ -224,4 +236,9 @@ export function kitchenDocument(o: OrderKitchen): PrintDocument {
   }
   d.ops.push({ t: 'rule' }, { t: 'feed', lines: 2 })
   return d
+}
+
+/** Tiket CO pesanan langsung, satu per stall yang punya item (Tahap K1). */
+export function kitchenDocuments(o: OrderKitchen): { key: string; name: string | null; doc: PrintDocument }[] {
+  return stationGroups(o.lines).map(g => ({ key: g.key, name: g.name, doc: kitchenDocument({ ...o, station: g.name, lines: g.lines }) }))
 }

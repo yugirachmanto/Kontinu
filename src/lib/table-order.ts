@@ -9,6 +9,7 @@ import type { ChargeRow, TaxType } from './charges'
 import type { Entry } from './outbox'
 import { newDocument, type PrintDocument } from './printing/escpos'
 import { modifiersOf, type CartLine, type SellItem } from './sale'
+import { stationGroups, ticketTitle } from './stations'
 
 export interface DiningTable {
   id: string
@@ -49,6 +50,9 @@ export interface SentLine {
   unit_price: number
   modifiers: SentModifier[]
   note: string | null
+  /** Stall tempat item ini dicetak (Tahap K1). Tiket lama: tidak ada. */
+  station_id?: string | null
+  station_name?: string | null
 }
 
 export interface LocalTableOrder {
@@ -83,8 +87,12 @@ export interface KitchenMeta {
   sent_at: string
   /** Nama kasir yang menekan Kirim ke Dapur (tiket lama di tablet belum punya). */
   sent_by_name?: string
-  /** Tiket sudah tercetak di printer dapur. */
+  /** Semua tiket stall kiriman ini sudah tercetak. */
   printed: boolean
+  /** Stall yang tiketnya sudah tercetak (kunci dari stationGroups), bila belum semua. */
+  printed_stations?: string[]
+  /** Jumlah tamu meja saat dikirim; dicetak di tiket. */
+  pax?: number
   /** Kiriman dari pesanan HP pelayan yang diterima kasir; status Tiket Dicetak dikirim ke HP pelayan. */
   waiter_order_id?: string
 }
@@ -254,6 +262,7 @@ export function kitchenItems(drafts: readonly CartLine[], items: ReadonlyMap<str
       unit_price: item.price,
       modifiers: mods.map(m => ({ id: m.id, group_name: m.group, name: m.name, extra_price: m.extra_price })),
       note: d.note || null,
+      ...(item.station ? { station_id: item.station.id, station_name: item.station.name } : {}),
     })
   }
   return { payload, lines }
@@ -281,22 +290,34 @@ export function elapsed(from: string, now: Date): string {
   return minutes % 60 ? `${hours} j ${minutes % 60} mnt` : `${hours} j`
 }
 
-/** Tiket dapur 58 mm: meja besar, nomor kiriman, item tanpa harga. */
+/** Tiket stall ini sudah tercetak. */
+export const stationPrinted = (meta: Pick<KitchenMeta, 'printed' | 'printed_stations'>, key: string) =>
+  meta.printed || (meta.printed_stations ?? []).includes(key)
+
+/** Tandai satu stall tercetak; printed menjadi true bila semua stall kiriman ini sudah. */
+export function markStationPrinted(meta: KitchenMeta, keys: readonly string[], key: string): KitchenMeta {
+  const done = [...new Set([...(meta.printed_stations ?? []), key])].filter(k => keys.includes(k))
+  return keys.every(k => done.includes(k)) ? { ...meta, printed: true, printed_stations: undefined } : { ...meta, printed_stations: done }
+}
+
+/** Tiket CO 58 mm untuk satu stall: nama stall, meja besar, nomor kiriman, item tanpa harga. */
 export function kitchenTicket(
-  meta: Pick<KitchenMeta, 'table_name' | 'lines' | 'sent_at' | 'sent_by_name'>,
+  meta: Pick<KitchenMeta, 'table_name' | 'lines' | 'sent_at' | 'sent_by_name' | 'waiter_order_id' | 'pax'>,
   number: number | null,
   timeZone: string,
+  station: string | null = null,
 ): PrintDocument {
   const time = new Intl.DateTimeFormat('id-ID', { timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(
     new Date(meta.sent_at),
   )
   const d = newDocument()
   d.ops.push(
-    { t: 'text', text: 'TIKET DAPUR', bold: true, align: 'center' },
+    { t: 'text', text: ticketTitle(station), bold: true, align: 'center' },
     { t: 'text', text: `MEJA ${meta.table_name}`, bold: true, align: 'center', large: true },
     { t: 'text', text: `${number ? `Kiriman ${number}` : 'Kiriman baru'} - ${time.replaceAll('.', ':')}`, align: 'center' },
   )
-  if (meta.sent_by_name) d.ops.push({ t: 'text', text: `Kasir: ${meta.sent_by_name}`, align: 'center' })
+  if (meta.pax) d.ops.push({ t: 'text', text: `${meta.pax} tamu`, align: 'center' })
+  if (meta.sent_by_name) d.ops.push({ t: 'text', text: `${meta.waiter_order_id ? 'Pelayan' : 'Kasir'}: ${meta.sent_by_name}`, align: 'center' })
   d.ops.push({ t: 'rule' })
   for (const l of meta.lines) {
     d.ops.push({ t: 'text', text: `${l.qty}x ${l.name}`, bold: true })
@@ -307,3 +328,10 @@ export function kitchenTicket(
   return d
 }
 
+/** Tiket CO satu kiriman, satu per stall; key: hanya stall itu (cetak satu stall). */
+export function kitchenTickets(entry: Entry, timeZone: string, key?: string): { key: string; name: string | null; doc: PrintDocument }[] {
+  const meta = entry.meta as KitchenMeta
+  return stationGroups(ticketLines(entry))
+    .filter(g => key === undefined || g.key === key)
+    .map(g => ({ key: g.key, name: g.name, doc: kitchenTicket({ ...meta, lines: g.lines }, ticketNumber(entry), timeZone, g.name) }))
+}

@@ -38,6 +38,7 @@ import {
   keptOrders,
   kitchenEntries,
   kitchenItems,
+  markStationPrinted,
   openOrders,
   pendingMerges,
   planMerge,
@@ -46,6 +47,7 @@ import {
   sentCart,
   sentLines,
   tableCharges,
+  ticketLines,
   unsellableDrafts,
   type DiningTable,
   type KitchenMeta,
@@ -60,9 +62,10 @@ import type { RefundOption } from '@/lib/void'
 import { newId } from '@/lib/id'
 import type { PrintDocument } from '@/lib/printing/escpos'
 import { orderTag, seatProblem, tableState, type Seating, type TableState, type Unseated } from '@/lib/seating'
-import { kitchenDocument, receiptDocument, type OrderKitchen, type Receipt, type ReceiptHeader } from '@/lib/receipt'
+import { kitchenDocuments, receiptDocument, type OrderKitchen, type Receipt, type ReceiptHeader } from '@/lib/receipt'
 import { AdjustSheet, type Adjustment, type ComplimentType } from './adjust'
 import { printDocs } from './print'
+import { resolveStation, stationGroups, stationLabel } from '@/lib/stations'
 import { Sheet } from './sheet'
 import { KitchenList, TableBoard, TableSheet, UnseatedList, printKitchen } from './tables'
 import { useSeating } from './seating'
@@ -116,7 +119,7 @@ interface Done {
    * Tiket dapur pesanan langsung. Dicetak lewat tombol setelah struk disobek: Chrome Android
    * hanya membuka RawBT sesaat setelah layar disentuh, jadi cetak berjeda otomatis tidak bisa.
    */
-  kitchen?: PrintDocument
+  kitchen?: { key: string; name: string | null; doc: PrintDocument }[]
   kitchenSent?: boolean
   /** Meja yang dipilih saat bayar; problem bila server tidak bisa memasangkannya. */
   seat?: { table: string; problem: string | null }
@@ -142,7 +145,7 @@ async function fetchRaw(device: PairedDevice): Promise<Raw> {
   const r = await withTimeout(Promise.all([
     supabase.from('menu_categories').select('id, name').eq('business_id', b).eq('active', true).order('position').order('name'),
     supabase.from('menu_items').select('id, category_id, name, price').eq('business_id', b).eq('active', true).order('name'),
-    supabase.from('outlet_menu_items').select('menu_item_id, price, available').eq('outlet_id', o),
+    supabase.from('outlet_menu_items').select('menu_item_id, price, available, station_id').eq('outlet_id', o),
     supabase.from('modifier_groups').select('id, name, min_select, max_select').eq('business_id', b).eq('active', true),
     supabase.from('modifiers').select('id, group_id, name, extra_price').eq('business_id', b).eq('active', true).order('position').order('name'),
     supabase.from('item_modifier_groups').select('menu_item_id, group_id').eq('business_id', b).order('position'),
@@ -156,6 +159,9 @@ async function fetchRaw(device: PairedDevice): Promise<Raw> {
     supabase.from('compliment_types').select('id, name').eq('business_id', b).eq('active', true).order('name'),
     supabase.from('table_areas').select('id, name').eq('outlet_id', o).order('name'),
     supabase.from('dining_tables').select('id, name, area_id').eq('outlet_id', o).eq('active', true).order('name'),
+    // Tahap K1: stall cetak CO di outlet ini.
+    supabase.from('stations').select('id, name').eq('outlet_id', o).eq('active', true).order('position').order('name'),
+    supabase.from('outlet_category_stations').select('category_id, station_id').eq('outlet_id', o),
   ]))
   const failed = r.find(x => x.error)
   if (failed?.error) throw failed.error
@@ -231,11 +237,11 @@ function EmptyMenu({ hidden }: { hidden: SaleData['hidden'] }) {
 }
 
 function buildSaleData(raw: Raw): SaleData {
-  const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges, complimentTypes, areas, tables] =
+  const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges, complimentTypes, areas, tables, stations, categoryStations] =
     raw as [
       { id: string; name: string }[],
       { id: string; category_id: string; name: string; price: number }[],
-      { menu_item_id: string; price: number | null; available: boolean }[],
+      { menu_item_id: string; price: number | null; available: boolean; station_id?: string | null }[],
       { id: string; name: string; min_select: number; max_select: number }[],
       { id: string; group_id: string; name: string; extra_price: number }[],
       { menu_item_id: string; group_id: string }[],
@@ -251,6 +257,9 @@ function buildSaleData(raw: Raw): SaleData {
       // Salinan lama di tablet belum punya meja.
       TableArea[] | undefined,
       DiningTable[] | undefined,
+      // Salinan lama di tablet belum punya stall: satu tiket tanpa nama stall.
+      { id: string; name: string }[] | undefined,
+      { category_id: string; station_id: string }[] | undefined,
     ]
 
   // Sama dengan aturan server: kategori aktif, menu aktif, tidak dimatikan di outlet.
@@ -260,15 +269,18 @@ function buildSaleData(raw: Raw): SaleData {
     groups.map(g => [g.id, { ...g, modifiers: mods.filter(m => m.group_id === g.id).map(({ id, name, extra_price }) => ({ id, name, extra_price })) }]),
   )
   const items = new Map<string, SellItem>()
+  const categoryStation = new Map((categoryStations ?? []).map(c => [c.category_id, c.station_id]))
   for (const m of menu) {
     const row = outletRow.get(m.id)
     if (!activeCategory.has(m.category_id) || row?.available === false) continue
+    const station = resolveStation(stations ?? [], categoryStation, { category_id: m.category_id, station_id: row?.station_id })
     items.set(m.id, {
       id: m.id,
       category_id: m.category_id,
       name: m.name,
       price: row?.price ?? m.price,
       groups: links.filter(l => l.menu_item_id === m.id).flatMap(l => groupDef.get(l.group_id) ?? []),
+      ...(station ? { station: { id: station.id, name: station.name } } : {}),
     })
   }
   const hidden = {
@@ -938,6 +950,7 @@ export function SaleScreen({
       sent_at: sentAt,
       sent_by_name: receiptHead.cashier || undefined,
       printed: false,
+      pax: clampPax(order.pax ?? 1),
     }
     setBusy(true)
     try {
@@ -1023,6 +1036,7 @@ export function SaleScreen({
       sent_by_name: w.waiter_name || receiptHead.cashier || undefined,
       printed: false,
       waiter_order_id: w.id,
+      pax: clampPax(target.pax ?? 1),
     }
     const result = await sendCommand(device, 'kitchen', ticket)
     if (!result.ok) {
@@ -1302,11 +1316,16 @@ export function SaleScreen({
           channelRef: kind === 'online' ? channelRef.trim() || null : null,
           at: orderedAt,
           timeZone: timezone,
-          lines: receipt.lines.map(({ name, qty, modifiers, note }) => ({ name, qty, modifiers, note })),
+          lines: receipt.lines.map(({ name, qty, modifiers, note }, i) => {
+            const station = data.items.get(cart[i]!.itemId)?.station
+            return { name, qty, modifiers, note, ...(station ? { station_id: station.id, station_name: station.name } : {}) }
+          }),
+          pax: kind === 'dine_in' ? pax : null,
+          cashier: receiptHead.cashier || null,
         }
     const finish = (done: Done) => {
       const doc = receiptDocument({ ...receipt, billNumber: done.bill_number, pending: done.pending })
-      const ticket = kitchen && kitchenDocument({ ...kitchen, billNumber: done.bill_number })
+      const ticket = kitchen && kitchenDocuments({ ...kitchen, billNumber: done.bill_number })
       const seatInfo = seatTo ? { seat: { table: seatTo.table.name, problem: done.pending ? null : seatProblem(done.seat?.problem, seatTo.table.name) } } : {}
       const unseated = !order && kind === 'dine_in' && seatOn && (!seatTo || Boolean(seatInfo.seat?.problem))
       setDone({ ...done, ...seatInfo, unseated, receipt: doc, ...(ticket ? { kitchen: ticket, kitchenSent: false } : {}) })
@@ -1416,7 +1435,7 @@ export function SaleScreen({
           {done.pending && (
             <p className="small text-ink-muted">Belum terkirim ke server; dikirim otomatis saat tersambung. Nomor struk bisa berubah bila hari bisnis di server berbeda.</p>
           )}
-          {done.kitchen && !done.kitchenSent && (
+          {done.kitchen && done.kitchen.length > 0 && !done.kitchenSent && (
             <p role="status" className="small text-ink-muted">Sobek struknya, lalu cetak tiket dapur.</p>
           )}
           <div className="grid gap-2">
@@ -1426,23 +1445,37 @@ export function SaleScreen({
                 Cetak Ulang Struk
               </button>
             )}
-            {done.kitchen && (
+            {done.kitchen && done.kitchen.length > 0 && (
               <button
                 type="button"
                 className={`btn btn-block btn-lg ${done.kitchenSent ? '' : 'btn-primary'}`}
                 onClick={() => {
-                  printDocs([done.kitchen!])
+                  printDocs(done.kitchen!.map(k => k.doc))
                   setDone({ ...done, kitchenSent: true })
                 }}
               >
                 <ChefHat className="size-5" />
-                {done.kitchenSent ? 'Cetak Ulang Tiket Dapur' : 'Cetak Tiket Dapur'}
+                {done.kitchen.length > 1
+                  ? `${done.kitchenSent ? 'Cetak Ulang' : 'Cetak'} ${done.kitchen.length} Tiket Dapur`
+                  : done.kitchenSent
+                    ? 'Cetak Ulang Tiket Dapur'
+                    : 'Cetak Tiket Dapur'}
               </button>
+            )}
+            {done.kitchen && done.kitchen.length > 1 && (
+              <div className="flex flex-wrap justify-center gap-2">
+                {done.kitchen.map(k => (
+                  <button key={k.key} type="button" className="btn" onClick={() => printDocs([k.doc])}>
+                    <Printer className="size-4" />
+                    {stationLabel(k.name)}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
           <button
             type="button"
-            className={`btn btn-block btn-lg ${done.kitchen && !done.kitchenSent ? '' : 'btn-primary'}`}
+            className={`btn btn-block btn-lg ${done.kitchen?.length && !done.kitchenSent ? '' : 'btn-primary'}`}
             onClick={() => setDone(null)}
           >
             Pesanan Baru
@@ -2022,11 +2055,12 @@ export function SaleScreen({
             <KitchenList
               entries={tableKitchen.concat(tableRejected)}
               timezone={timezone}
-              onPrint={e => printKitchen(e, timezone)}
-              onMarkPrinted={e => {
+              onPrint={(e, key) => printKitchen(e, timezone, key)}
+              onMarkPrinted={(e, key) => {
                 const meta = e.meta as KitchenMeta
-                if (meta.waiter_order_id) inbox.markPrinted(meta.waiter_order_id)
-                void outbox.annotate(e, { ...meta, printed: true })
+                const next = markStationPrinted(meta, stationGroups(ticketLines(e)).map(g => g.key), key)
+                if (next.printed && meta.waiter_order_id) inbox.markPrinted(meta.waiter_order_id)
+                void outbox.annotate(e, next)
               }}
             />
           )}

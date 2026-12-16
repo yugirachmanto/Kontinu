@@ -197,6 +197,34 @@ async function saveCost(supabase: Awaited<ReturnType<typeof requireUser>>['supab
 
 const groupsFrom = (data: FormData) => data.getAll('group').map(String).filter(Boolean)
 
+/**
+ * Stall khusus menu ini per outlet (Tahap K1). Hanya outlet yang tampil di form (stall_outlet).
+ * Kosong: ikut stall kategori. Baris outlet_menu_items yang kembali sama dengan bawaan dihapus.
+ */
+async function syncStations(supabase: Awaited<ReturnType<typeof requireUser>>['supabase'], business: string, item: string, data: FormData): Promise<{ message: string } | null> {
+  const outlets = data.getAll('stall_outlet').map(String)
+  if (!outlets.length) return null
+  const { data: rows, error } = await supabase
+    .from('outlet_menu_items')
+    .select('outlet_id, price, available, station_id')
+    .eq('menu_item_id', item)
+    .in('outlet_id', outlets)
+  if (error) return failure(error)
+  for (const outlet of outlets) {
+    const wanted = text(data, `stall:${outlet}`) || null
+    const row = rows.find(r => r.outlet_id === outlet)
+    if ((row?.station_id ?? null) === wanted) continue
+    const result = !row
+      ? await supabase.from('outlet_menu_items').insert({ business_id: business, outlet_id: outlet, menu_item_id: item, station_id: wanted }).select('menu_item_id')
+      : !wanted && row.price === null && row.available
+        ? await supabase.from('outlet_menu_items').delete().eq('outlet_id', outlet).eq('menu_item_id', item).select('menu_item_id')
+        : await supabase.from('outlet_menu_items').update({ station_id: wanted }).eq('outlet_id', outlet).eq('menu_item_id', item).select('menu_item_id')
+    if (result.error) return failure(result.error)
+    if (!result.data.length) return noAccess
+  }
+  return null
+}
+
 export async function addItem(_: FormState, data: FormData): Promise<FormState> {
   const { supabase } = await requireUser()
   const business = text(data, 'business')
@@ -217,6 +245,8 @@ export async function addItem(_: FormState, data: FormData): Promise<FormState> 
   if (costError) return { ok: false, message: `Menu tersimpan, tetapi HPP belum. ${failure(costError).message}` }
   const groups = await syncGroups(supabase, business, item.id, groupsFrom(data))
   if (groups) return { ok: false, message: `Menu tersimpan, tetapi pilihan tambahan belum terpasang. ${groups.message}` }
+  const stations = await syncStations(supabase, business, item.id, data)
+  if (stations) return { ok: false, message: `Menu tersimpan, tetapi stall per outlet belum. ${stations.message}` }
   done(data)
 }
 
@@ -243,6 +273,8 @@ export async function updateItem(_: FormState, data: FormData): Promise<FormStat
   if (costError) return { ok: false, message: `Menu tersimpan, tetapi HPP belum. ${failure(costError).message}` }
   const groups = await syncGroups(supabase, business, item, groupsFrom(data))
   if (groups) return { ok: false, message: `Menu tersimpan, tetapi pilihan tambahan belum terpasang. ${groups.message}` }
+  const stations = await syncStations(supabase, business, item, data)
+  if (stations) return { ok: false, message: `Menu tersimpan, tetapi stall per outlet belum. ${stations.message}` }
   done(data)
 }
 

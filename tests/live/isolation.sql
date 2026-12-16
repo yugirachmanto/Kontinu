@@ -107,6 +107,10 @@ insert into public.outlet_sales_channels (business_id, outlet_id, channel_id)
 insert into public.channel_item_prices (business_id, channel_id, menu_item_id, price)
   select business_id, id, '7e570000-0000-4000-8000-0000000000a5', 12000 from public.sales_channels
   where business_id = '7e570000-0000-4000-8000-0000000000a1' and logo = 'gofood';
+-- Tahap K1: stall Dapur dibuat otomatis saat outlet dibuat; kategori Minuman diarahkan ke stall itu.
+insert into public.outlet_category_stations (business_id, outlet_id, category_id, station_id)
+  select business_id, outlet_id, '7e570000-0000-4000-8000-0000000000a4', id from public.stations
+  where outlet_id = '7e570000-0000-4000-8000-0000000000a2' and name = 'Dapur';
 insert into public.table_areas (id, business_id, outlet_id, name) values
   ('7e570000-0000-4000-8000-0000000000a8', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'Teras Uji');
 insert into public.dining_tables (id, business_id, outlet_id, area_id, name) values
@@ -214,7 +218,7 @@ declare
     'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
     'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds',
     'settlements', 'device_queue_status', 'outbox_events', 'table_orders', 'kitchen_tickets', 'receipt_settings', 'seatings',
-    'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions'];
+    'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions', 'stations', 'outlet_category_stations'];
   t text;
   col text;
   n bigint;
@@ -260,6 +264,21 @@ begin
   perform pg_temp.check('pemilik B menunjuk menu usaha A dari outletnya: ditolak', owner_b,
     format('with x as (insert into public.outlet_menu_items (business_id, outlet_id, menu_item_id, price) values (%L, %L, %L, 5000) returning 1) select count(*) from x', b, b1, item_a),
     'deny:foreign key');
+  -- Tahap K1: stall.
+  perform pg_temp.check('pemilik B menambah stall di outlet usaha A: ditolak', owner_b,
+    format('with x as (insert into public.stations (business_id, outlet_id, name) values (%L, %L, %L) returning 1) select count(*) from x', a, a1, 'Sisipan'),
+    'deny:row-level security');
+  perform pg_temp.check('pemilik B mengganti nama stall usaha A: 0 baris', owner_b,
+    format('with x as (update public.stations set name = %L where business_id = %L returning 1) select count(*) from x', 'X', a), 'count=0');
+  perform pg_temp.check('pemilik B memindah kategori usaha A ke stall: 0 baris', owner_b,
+    format('with x as (delete from public.outlet_category_stations where business_id = %L returning 1) select count(*) from x', a), 'count=0');
+  perform pg_temp.check('kasir A menambah stall: ditolak', cashier_a,
+    format('with x as (insert into public.stations (business_id, outlet_id, name) values (%L, %L, %L) returning 1) select count(*) from x', a, a1, 'Kasir'),
+    'deny:row-level security');
+  perform pg_temp.check('kasir A membaca stall outletnya', cashier_a,
+    format('select count(*) from public.stations where outlet_id = %L', a1), 'count=1');
+  perform pg_temp.check('pemilik A tidak bisa menghapus stall', owner_a,
+    format('with x as (delete from public.stations where business_id = %L returning 1) select count(*) from x', a), 'deny:permission denied');
   perform pg_temp.check('pemilik B menghapus kategori usaha A: 0 baris', owner_b,
     format('with x as (delete from public.menu_categories where business_id = %L returning 1) select count(*) from x', a), 'count=0');
 
