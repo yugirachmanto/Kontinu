@@ -101,6 +101,10 @@ body {
     .btn-icon { width: 44px; }
     .btn-lg { height: 52px; }
     .btn:not(.btn-icon) { padding: 0 14px; }
+    /* Tombol yang dibagi rata dalam satu baris (flex-1): boleh menyempit dan tulisannya turun ke baris kedua,
+       supaya baris tidak melebar di HP sempit (H10 ±360 px). */
+    .btn.flex-1 { min-width: 0; padding: 0 8px; gap: 6px; white-space: normal; text-align: center; line-height: 1.15; }
+    .btn > svg { flex-shrink: 0; }
     .field { font-size: 16px; }
     .card { padding: 12px; }
     .title { font-size: 18px; line-height: 26px; }
