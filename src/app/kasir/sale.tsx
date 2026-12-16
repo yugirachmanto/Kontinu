@@ -1600,8 +1600,8 @@ export function SaleScreen({
             <span className="text-lg font-semibold">Meja {order.table_name}</span>
             <span className="small text-ink-muted"> · dibuka {formatTime(order.opened_at, timezone)}</span>
           </p>
-          {/* HP: tombol di baris sendiri, dibagi rata; tablet: satu baris dengan judul. */}
-          <div className="flex gap-2 sm:shrink-0 [&>.btn]:flex-1 [&>.btn]:px-2 sm:[&>.btn]:flex-none sm:[&>.btn]:px-4">
+          {/* HP: tombol di baris sendiri, dibagi rata, tulisan boleh dua baris (H10 ±360 px); tablet: satu baris dengan judul. */}
+          <div className="flex gap-2 sm:shrink-0 [&>.btn]:min-w-0 [&>.btn]:flex-1 [&>.btn]:gap-1.5 [&>.btn]:px-2 [&>.btn]:text-center [&>.btn]:leading-tight [&>.btn]:whitespace-normal sm:[&>.btn]:flex-none sm:[&>.btn]:gap-2 sm:[&>.btn]:px-4 sm:[&>.btn]:whitespace-nowrap [&_svg]:shrink-0">
             {tableKitchen.length === 0 && drafts.length === 0 && (
               <button type="button" className="btn" onClick={closeEmptyTable}>
                 Tutup Meja

@@ -488,16 +488,19 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
   const countCash = cashOn || (shift ? shift.opening_cash > 0 || localExpectedCash(entries, shift) > 0 : true)
 
   const header = device && (
-    <header className="mb-4 flex items-start justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-bold">{device.outlet_name}</h1>
-        <p className="small text-ink-muted">
+    // HP sempit (H10 ±360 px): nama dan email boleh terpotong, kode outlet disembunyikan, supaya kepala tidak melebar.
+    <header className="mb-4 flex items-start justify-between gap-2 sm:gap-3">
+      <div className="min-w-0">
+        <h1 className="truncate text-xl font-bold sm:text-2xl" title={device.outlet_name}>
+          {device.outlet_name}
+        </h1>
+        <p className="small truncate text-ink-muted" title={`${deviceNumber(device.number)} ${device.name} · ${email}`}>
           {deviceNumber(device.number)} {device.name} · {email}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <StatusChip online={outbox.reachable} pending={pending} failed={failed} sending={outbox.sending} onClick={() => setQueueOpen(true)} />
-        <span className="tag font-mono">{device.outlet_code}</span>
+        <span className="tag font-mono max-sm:hidden">{device.outlet_code}</span>
         {state.kind === 'ready' && state.info.can?.office && (
           <Link href={`/usaha/${device.business_id}`} className="btn btn-ghost tip tip-left" data-tip="Back Office" aria-label="Back Office">
             <LayoutDashboard className="size-4" />
