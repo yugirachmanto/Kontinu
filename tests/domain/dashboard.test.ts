@@ -10,6 +10,10 @@ describe('periode ringkasan', () => {
     expect(resolvePeriod('7-hari', today)).toEqual({ period: '7-hari', from: '2026-12-03', to: today })
     expect(resolvePeriod('30-hari', today)).toEqual({ period: '30-hari', from: '2026-11-10', to: today })
     expect(resolvePeriod('bulan-ini', today)).toEqual({ period: 'bulan-ini', from: '2026-12-01', to: today })
+    expect(resolvePeriod('bulan-lalu', today)).toEqual({ period: 'bulan-lalu', from: '2026-11-01', to: '2026-11-30' })
+    // Pergantian tahun dan Februari kabisat.
+    expect(resolvePeriod('bulan-lalu', '2027-01-15')).toEqual({ period: 'bulan-lalu', from: '2026-12-01', to: '2026-12-31' })
+    expect(resolvePeriod('bulan-lalu', '2028-03-01')).toEqual({ period: 'bulan-lalu', from: '2028-02-01', to: '2028-02-29' })
   })
 
   it('rentang bebas yang sah dipakai; yang tidak sah kembali ke Hari Ini', () => {

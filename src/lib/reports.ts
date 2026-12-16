@@ -79,7 +79,8 @@ export type ReportData = Common & {
     difference: number | null
     offline: boolean
   }[]
-  months?: { month: string; outlet: string; receipts: number; net: number; service: number; tax: number; total: number }[]
+  /** dpp: Dasar Pengenaan Pajak (Revenue Net + Service bila kena pajak, hanya struk berpajak); kosong di data lama. */
+  months?: { month: string; outlet: string; receipts: number; net: number; service: number; dpp?: number; tax: number; total: number }[]
   by_outlet?: (DashboardTotals & { code: string; name: string })[]
   collect?: (SalesCollect & { date: string; outlet: string; status: 'belum' | 'sementara' | 'final' })[]
 }
@@ -279,6 +280,7 @@ export function taxTable(data: ReportData): Table {
     ['Struk', false, m => m.receipts],
     ['Revenue Net', true, m => m.net],
     ['Service', true, m => m.service],
+    ['DPP Pajak', true, m => m.dpp ?? 0],
     ['Pajak', true, m => m.tax],
     ['Revenue Gross', true, m => m.total],
   ]

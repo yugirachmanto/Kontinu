@@ -47,7 +47,7 @@ export interface DashboardData {
   by_hour: { hour: number; net: number; receipts: number }[]
 }
 
-export const periods = ['hari-ini', 'kemarin', '7-hari', '30-hari', 'bulan-ini'] as const
+export const periods = ['hari-ini', 'kemarin', '7-hari', '30-hari', 'bulan-ini', 'bulan-lalu'] as const
 export type Period = (typeof periods)[number] | 'rentang'
 
 export const periodName: Record<Period, string> = {
@@ -56,6 +56,7 @@ export const periodName: Record<Period, string> = {
   '7-hari': '7 Hari',
   '30-hari': '30 Hari',
   'bulan-ini': 'Bulan Ini',
+  'bulan-lalu': 'Bulan Lalu',
   rentang: 'Rentang',
 }
 
@@ -108,6 +109,11 @@ export function resolvePeriod(
       return { period: '30-hari', from: addDays(today, -29), to: today }
     case 'bulan-ini':
       return { period: 'bulan-ini', from: `${today.slice(0, 8)}01`, to: today }
+    case 'bulan-lalu': {
+      // Hari terakhir bulan lalu = sehari sebelum tanggal 1 bulan ini.
+      const to = addDays(`${today.slice(0, 8)}01`, -1)
+      return { period: 'bulan-lalu', from: `${to.slice(0, 8)}01`, to }
+    }
     default:
       return { period: 'hari-ini', from: today, to: today }
   }
