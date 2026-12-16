@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { ModuleTiles } from '@/components/app-shell'
 import { BreakdownList } from '@/components/breakdown-list'
 import { ChannelLogo } from '@/components/channel-logo'
+import { CountUp } from '@/components/count-up'
 import { MenuRanking } from '@/components/menu-ranking'
 import { PeriodPicker } from '@/components/period-picker'
 import { SalesChart, type ChartBar } from '@/components/sales-chart'
@@ -90,9 +91,9 @@ function CountSection({ count, outlet }: { count: CountSummary; outlet: OutletRo
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-            <Stat label="Transaksi" value={count.receipts.toLocaleString('id-ID')} />
-            <Stat label="Porsi Terjual" value={count.items.toLocaleString('id-ID')} />
-            <Stat label="Void" value={count.voids.toLocaleString('id-ID')} />
+            <Stat label="Transaksi" value={<CountUp value={count.receipts} />} />
+            <Stat label="Porsi Terjual" value={<CountUp value={count.items} />} />
+            <Stat label="Void" value={<CountUp value={count.voids} />} />
           </div>
           <ModuleTiles />
           <div className="grid gap-4 md:grid-cols-2">
@@ -309,25 +310,25 @@ export default async function OverviewPage({ params, searchParams }: { params: P
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
-                <Stat label="Revenue Net" value={formatRupiah(data.current.net)} wide>
+                <Stat label="Revenue Net" value={<CountUp value={data.current.net} rupiah />} wide>
                   <Change current={data.current.net} previous={data.previous.net} against={against} />
                 </Stat>
-                <Stat label="Transaksi" value={data.current.receipts.toLocaleString('id-ID')}>
+                <Stat label="Transaksi" value={<CountUp value={data.current.receipts} />}>
                   <Change current={data.current.receipts} previous={data.previous.receipts} against={against} />
                 </Stat>
-                <Stat label="Rata-rata per Transaksi" value={formatRupiah(average(data.current.net, data.current.receipts))}>
+                <Stat label="Rata-rata per Transaksi" value={<CountUp value={average(data.current.net, data.current.receipts)} rupiah />}>
                   <Change
                     current={average(data.current.net, data.current.receipts)}
                     previous={average(data.previous.net, data.previous.receipts)}
                     against={against}
                   />
                 </Stat>
-                <Stat label="Diskon & Compliment" value={formatRupiah(data.current.discount + data.current.compliment)}>
+                <Stat label="Diskon & Compliment" value={<CountUp value={data.current.discount + data.current.compliment} rupiah />}>
                   <p className="small mt-1 text-ink-muted">
                     Diskon {formatRupiah(data.current.discount)} · Compliment {formatRupiah(data.current.compliment)}
                   </p>
                 </Stat>
-                <Stat label="Void & Refund" value={formatRupiah(data.current.refund)}>
+                <Stat label="Void & Refund" value={<CountUp value={data.current.refund} rupiah />}>
                   <p className="small mt-1 text-ink-muted">{data.current.voids.toLocaleString('id-ID')} void</p>
                 </Stat>
               </div>
