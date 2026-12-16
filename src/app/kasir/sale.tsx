@@ -1373,6 +1373,11 @@ export function SaleScreen({
       <main className="page space-y-4">
         {header}
         <section className="card space-y-4 text-center">
+          {/* Centang tergambar sekali per transaksi; kembalian tetap tampil seketika. */}
+          <svg className="done-check mx-auto" viewBox="0 0 48 48" width="56" height="56" aria-hidden="true">
+            <circle cx="24" cy="24" r="22" />
+            <path d="M14 25l7 7 13-15" pathLength={1} />
+          </svg>
           <p className="flex justify-center gap-2">
             <span className="tag tag-ok">Lunas</span>
             {done.pending && <span className="tag">Tersimpan di Tablet</span>}

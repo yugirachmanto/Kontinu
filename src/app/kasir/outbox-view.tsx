@@ -1,5 +1,6 @@
 'use client'
 
+import { LoaderCircle } from 'lucide-react'
 import { formatTime } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
 import { failedEntries, pendingEntries, type Entry, type SaleMeta } from '@/lib/outbox'
@@ -36,6 +37,7 @@ export function StatusChip({
   const tone = failed > 0 ? 'border-error text-error' : pending === 0 && online ? 'tag-ok' : ''
   return (
     <button type="button" className={`tag ${tone} hover:border-ink-muted`} onClick={onClick} aria-label={`Antrean: ${label}`}>
+      {sending && pending > 0 && failed === 0 && <LoaderCircle className="spin size-3.5" aria-hidden="true" />}
       {label}
     </button>
   )
