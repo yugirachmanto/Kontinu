@@ -110,8 +110,18 @@ export default async function MenuPage({
         </label>
         <CategoryPicker
           business={id}
-          categories={categories.data.map(c => ({ id: c.id, name: c.name, active: c.active, group: c.revenue_group as RevenueGroup, items: itemsIn(c.id).length }))}
+          categories={categories.data.map(c => ({
+            id: c.id,
+            name: c.name,
+            active: c.active,
+            group: c.revenue_group as RevenueGroup,
+            items: itemsIn(c.id).length,
+            stations: Object.fromEntries(
+              (categoryStations.data ?? []).filter(r => r.category_id === c.id).map(r => [r.outlet_id as string, r.station_id as string]),
+            ),
+          }))}
           defaultValue={item?.category_id ?? search.di ?? categories.data[0]?.id}
+          stallOutlets={stallOutlets.map(o => ({ id: o.id, name: o.name, stations: o.stations.map(s => ({ id: s.id, name: s.name })) }))}
         />
         <label className="block">
           Harga Dasar
@@ -181,7 +191,7 @@ export default async function MenuPage({
         {stallOutlets.length > 0 && (
           <fieldset className="space-y-3">
             <legend className="mb-1">Stall per Outlet</legend>
-            <p className="small text-ink-muted">Tempat CO menu ini dicetak. Ikut Kategori memakai stall kategori di halaman outlet, tab Stall.</p>
+            <p className="small text-ink-muted">Tempat CO menu ini dicetak. Ikut Kategori memakai stall kategori, yang diatur di Kelola Kategori atau di tab Stall outlet.</p>
             {stallOutlets.map(o => {
               const current = item ? overrideOf(o.id, item.id) : undefined
               return (

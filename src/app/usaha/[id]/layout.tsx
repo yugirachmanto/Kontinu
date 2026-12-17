@@ -94,6 +94,8 @@ export default async function BusinessLayout({ children, params }: { children: R
               ...((online.data?.length ?? 0) > 0
                 ? [{ href: `${base}/menu/kanal`, label: 'Kanal Online', icon: 'channel' as const, match: { prefix: `${base}/menu/kanal` } }]
                 : []),
+              // Stall diatur per outlet (tab Stall); halaman ini memilih outletnya (tahap S1 dan K1).
+              { href: `${base}/stall`, label: 'Stall', icon: 'stall' as const },
             ]
           : []),
         // Bagan Akun milik Core (pindah dari Pengaturan, alamat tetap): pemilik dan manager melihat, hanya pemilik yang mengubah.
