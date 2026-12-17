@@ -99,9 +99,12 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
                       {showStation && (
                         <span className="small mt-0.5 flex flex-wrap items-center gap-1 text-ink-muted">
                           {stationOf(item).fallback ? (
-                            <span className="tag tag-warn">Tanpa Stall, Dicetak di {stationOf(item).name}</span>
+                            <>
+                              <span className="tag tag-warn whitespace-nowrap">Tanpa Stall</span>
+                              <span className="whitespace-nowrap">ke {stationOf(item).name}</span>
+                            </>
                           ) : (
-                            <>Stall {stationOf(item).name}</>
+                            <span className="whitespace-nowrap">Stall {stationOf(item).name}</span>
                           )}
                         </span>
                       )}

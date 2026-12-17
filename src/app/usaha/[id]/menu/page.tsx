@@ -40,7 +40,7 @@ export default async function MenuPage({
   const search = await searchParams
   const { supabase } = await requireUser()
   await requireAnyPermission(supabase, id, ['manage_menu'])
-  const [categories, items, groups, links, canEdit, costs, subs, outlets, stations, overrides] = await Promise.all([
+  const [categories, items, groups, links, canEdit, costs, subs, outlets, stations, overrides, categoryStations] = await Promise.all([
     supabase.from('menu_categories').select('id, name, active, revenue_group').eq('business_id', id).order('position').order('name'),
     supabase.from('menu_items').select('id, category_id, name, price, active').eq('business_id', id).order('name'),
     supabase.from('modifier_groups').select('id, name, min_select, max_select, active').eq('business_id', id).order('name'),
@@ -53,6 +53,7 @@ export default async function MenuPage({
     supabase.from('outlets').select('id, code, name').eq('business_id', id).eq('active', true).order('code'),
     supabase.from('stations').select('id, outlet_id, name').eq('business_id', id).eq('active', true).order('position').order('name'),
     supabase.from('outlet_menu_items').select('outlet_id, menu_item_id, station_id').eq('business_id', id).not('station_id', 'is', null),
+    supabase.from('outlet_category_stations').select('outlet_id, category_id, station_id').eq('business_id', id),
   ])
   if (categories.error || items.error || groups.error || links.error) throw new Error('Data tidak bisa dimuat')
 
@@ -89,6 +90,11 @@ export default async function MenuPage({
   const stallOutlets = (outlets.data ?? [])
     .map(o => ({ ...o, stations: (stations.data ?? []).filter(s => s.outlet_id === o.id) }))
     .filter(o => o.stations.length > 1)
+  // Nama stall yang dipakai bila menu ikut kategori: stall kategori, kalau tidak ada stall pertama.
+  const categoryStationName = (outlet: (typeof stallOutlets)[number], categoryId: string) => {
+    const mapped = (categoryStations.data ?? []).find(c => c.outlet_id === outlet.id && c.category_id === categoryId)?.station_id
+    return (outlet.stations.find(s => s.id === mapped) ?? outlet.stations[0])?.name
+  }
   const overrideOf = (outletId: string, itemId: string) =>
     (overrides.data ?? []).find(r => r.outlet_id === outletId && r.menu_item_id === itemId)?.station_id as string | undefined
 
@@ -185,7 +191,10 @@ export default async function MenuPage({
                     label={stallOutlets.length > 1 ? `${o.code} · ${o.name}` : o.name}
                     name={`stall:${o.id}`}
                     defaultValue={current && o.stations.some(s => s.id === current) ? current : ''}
-                    options={[{ value: '', label: 'Ikut Kategori' }, ...o.stations.map(s => ({ value: s.id, label: s.name }))]}
+                    options={[
+                      { value: '', label: item ? `Ikut Kategori (${categoryStationName(o, item.category_id)})` : 'Ikut Kategori' },
+                      ...o.stations.map(s => ({ value: s.id, label: s.name })),
+                    ]}
                   />
                 </div>
               )
