@@ -159,6 +159,18 @@ export function prunable(entries: readonly Entry[], now: Date, keepDays = 14): E
   return entries.filter(e => e.status === 'sent' && e.shift_id !== open && new Date(e.created_at).getTime() < limit)
 }
 
+/**
+ * Tanggal bisnis untuk shift baru. Hari terbuka yang terakhir diketahui tablet dipakai, kecuali
+ * sudah basi: misalnya hari itu ditutup di back office saat tablet offline. Rentangnya sama dengan
+ * server (2 hari ke belakang sampai 1 hari ke depan dari jam buka); di luar itu pakai tanggal jam buka.
+ */
+export function shiftBusinessDate(openDayDate: string | null, at: Date, timeZone: string, cutoffMinutes: number): string {
+  const natural = businessDateAt(at, timeZone, cutoffMinutes)
+  if (!openDayDate) return natural
+  const days = (Date.parse(`${openDayDate}T00:00:00Z`) - Date.parse(`${natural}T00:00:00Z`)) / 86_400_000
+  return days >= -2 && days <= 1 ? openDayDate : natural
+}
+
 /** Tanggal bisnis menurut jam outlet dikurangi jam ganti hari. Cermin app.business_date_at. */
 export function businessDateAt(at: Date, timeZone: string, cutoffMinutes: number): string {
   const shifted = new Date(at.getTime() - cutoffMinutes * 60_000)

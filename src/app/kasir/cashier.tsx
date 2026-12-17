@@ -14,6 +14,7 @@ import {
   failedEntries,
   localExpectedCash,
   pendingEntries,
+  shiftBusinessDate,
   type Entry,
   type ShiftMeta,
 } from '@/lib/outbox'
@@ -330,7 +331,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
     const now = new Date()
     const shiftId = newId()
     const meta: ShiftMeta = {
-      business_date: info.openDayDate ?? businessDateAt(now, info.timezone, info.cutoff),
+      business_date: shiftBusinessDate(info.openDayDate, now, info.timezone, info.cutoff),
       opening_cash: amount,
       opened_at: now.toISOString(),
     }

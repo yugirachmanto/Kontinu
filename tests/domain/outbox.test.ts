@@ -12,6 +12,7 @@ import {
   queueReport,
   reportEveryMs,
   retryDelay,
+  shiftBusinessDate,
   shouldReport,
   type Entry,
   type SaleMeta,
@@ -123,5 +124,22 @@ describe('laporan antrean untuk Settlement', () => {
     expect(shouldReport({ pending: 1, failed: 0 }, last, 2_000)).toBe(true)
     expect(shouldReport({ pending: 0, failed: 1 }, last, 2_000)).toBe(true)
     expect(shouldReport(empty, last, 1_000 + reportEveryMs)).toBe(true)
+  })
+})
+
+describe('tanggal bisnis shift baru', () => {
+  // 11 Desember 16.36 WIB.
+  const at = new Date('2026-12-11T09:36:00Z')
+  it('hari terbuka yang diketahui tablet dipakai selama masih dekat jam buka', () => {
+    expect(shiftBusinessDate('2026-12-11', at, 'Asia/Jakarta', 0)).toBe('2026-12-11')
+    expect(shiftBusinessDate('2026-12-09', at, 'Asia/Jakarta', 0)).toBe('2026-12-09')
+    expect(shiftBusinessDate('2026-12-12', at, 'Asia/Jakarta', 0)).toBe('2026-12-12')
+  })
+  it('hari basi (sudah ditutup saat tablet offline) diganti tanggal jam buka', () => {
+    expect(shiftBusinessDate('2026-12-08', at, 'Asia/Jakarta', 0)).toBe('2026-12-11')
+    expect(shiftBusinessDate('2026-12-13', at, 'Asia/Jakarta', 0)).toBe('2026-12-11')
+  })
+  it('tanpa hari terbuka: tanggal jam buka', () => {
+    expect(shiftBusinessDate(null, at, 'Asia/Jakarta', 0)).toBe('2026-12-11')
   })
 })
