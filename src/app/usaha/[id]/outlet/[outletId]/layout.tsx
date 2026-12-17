@@ -47,6 +47,7 @@ export default async function OutletLayout({
         tabs={[
           { href: base, label: 'Umum' },
           ...(can.has('manage_menu') ? [{ href: `${base}/menu`, label: 'Menu' }] : []),
+          ...(can.has('manage_menu') ? [{ href: `${base}/stall`, label: 'Stall' }] : []),
           ...(can.has('manage_tables') ? [{ href: `${base}/meja`, label: 'Meja' }] : []),
           ...(can.has('manage_charges') ? [{ href: `${base}/pajak`, label: 'Pajak & Service' }] : []),
           ...(can.has('manage_receipt') ? [{ href: `${base}/struk`, label: 'Struk' }] : []),

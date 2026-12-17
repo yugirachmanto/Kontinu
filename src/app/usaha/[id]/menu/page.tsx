@@ -2,6 +2,7 @@ import { Pencil, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Drawer } from '@/components/overlay'
+import { Select } from '@/components/select'
 import { todayIn } from '@/lib/dashboard'
 import { formatAmount, formatRupiah, revenueGroupLabel, selectionRule, type RevenueGroup } from '@/lib/menu'
 import { activeProducts } from '@/lib/products'
@@ -39,7 +40,7 @@ export default async function MenuPage({
   const search = await searchParams
   const { supabase } = await requireUser()
   await requireAnyPermission(supabase, id, ['manage_menu'])
-  const [categories, items, groups, links, canEdit, costs, subs] = await Promise.all([
+  const [categories, items, groups, links, canEdit, costs, subs, outlets, stations, overrides] = await Promise.all([
     supabase.from('menu_categories').select('id, name, active, revenue_group').eq('business_id', id).order('position').order('name'),
     supabase.from('menu_items').select('id, category_id, name, price, active').eq('business_id', id).order('name'),
     supabase.from('modifier_groups').select('id, name, min_select, max_select, active').eq('business_id', id).order('name'),
@@ -48,6 +49,10 @@ export default async function MenuPage({
     // HPP hanya terbaca pemegang izin ubah menu dan hanya bila Inventory aktif; selain itu daftar ini kosong.
     supabase.from('menu_costs').select('menu_item_id, cost').eq('business_id', id),
     supabase.from('subscriptions').select('product, active_until').eq('business_id', id),
+    // Tahap K1: stall khusus menu per outlet. Hanya outlet yang bisa diakses yang terbaca.
+    supabase.from('outlets').select('id, code, name').eq('business_id', id).eq('active', true).order('code'),
+    supabase.from('stations').select('id, outlet_id, name').eq('business_id', id).eq('active', true).order('position').order('name'),
+    supabase.from('outlet_menu_items').select('outlet_id, menu_item_id, station_id').eq('business_id', id).not('station_id', 'is', null),
   ])
   if (categories.error || items.error || groups.error || links.error) throw new Error('Data tidak bisa dimuat')
 
@@ -80,6 +85,12 @@ export default async function MenuPage({
       <span className={item.active ? 'tag tag-ok' : 'tag'}>{item.active ? 'Aktif' : 'Nonaktif'}</span>
     )
   const hidden = <input type="hidden" name="business" value={id} />
+  // Pilihan stall hanya untuk outlet yang punya lebih dari satu stall aktif.
+  const stallOutlets = (outlets.data ?? [])
+    .map(o => ({ ...o, stations: (stations.data ?? []).filter(s => s.outlet_id === o.id) }))
+    .filter(o => o.stations.length > 1)
+  const overrideOf = (outletId: string, itemId: string) =>
+    (overrides.data ?? []).find(r => r.outlet_id === outletId && r.menu_item_id === itemId)?.station_id as string | undefined
 
   const itemFields = (item?: Item) => {
     const attached = item ? groupsOf(item.id) : []
@@ -161,6 +172,26 @@ export default async function MenuPage({
             </ul>
           )}
         </fieldset>
+        {stallOutlets.length > 0 && (
+          <fieldset className="space-y-3">
+            <legend className="mb-1">Stall per Outlet</legend>
+            <p className="small text-ink-muted">Tempat CO menu ini dicetak. Ikut Kategori memakai stall kategori di halaman outlet, tab Stall.</p>
+            {stallOutlets.map(o => {
+              const current = item ? overrideOf(o.id, item.id) : undefined
+              return (
+                <div key={o.id}>
+                  <input type="hidden" name="stall_outlet" value={o.id} />
+                  <Select
+                    label={stallOutlets.length > 1 ? `${o.code} · ${o.name}` : o.name}
+                    name={`stall:${o.id}`}
+                    defaultValue={current && o.stations.some(s => s.id === current) ? current : ''}
+                    options={[{ value: '', label: 'Ikut Kategori' }, ...o.stations.map(s => ({ value: s.id, label: s.name }))]}
+                  />
+                </div>
+              )
+            })}
+          </fieldset>
+        )}
       </>
     )
   }

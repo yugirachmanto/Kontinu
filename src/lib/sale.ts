@@ -35,6 +35,8 @@ export interface SellItem {
   /** Harga di outlet ini: harga outlet, atau harga dasar bila outlet tidak mengisi. */
   price: number
   groups: ModifierGroup[]
+  /** Stall tempat CO menu ini dicetak di outlet ini. Salinan menu lama di tablet: tidak ada, satu tiket tanpa nama stall. */
+  station?: { id: string; name: string }
 }
 
 export interface SaleChannel extends ChannelPricing {

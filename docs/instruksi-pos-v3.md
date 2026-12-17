@@ -116,6 +116,34 @@ Keputusan 4: pelanggan POS saja tidak punya HPP.
 - Grup Dashboard hanya menampilkan dashboard yang produknya aktif dan sudah dibangun. Alamat Ringkasan lama tetap membuka Outlet Sales.
 - Rata-rata per Pax dan TPP tidak menghitung transaksi tanpa pax; takeaway dan online dihitung 1 pax.
 
+## Tahap K1: stall dan tiket CO per stall
+
+Hasil meeting: kertas CO dikirim ke stall masing-masing berdasarkan kategori. Pesan makanan saja, CO keluar di Dapur. Pesan makanan dan minuman, CO keluar di Dapur dan di Bar, masing-masing hanya berisi itemnya. Usaha dengan banyak stall (ramen, matcha, yakiniku) sama.
+
+Stall hanya tempat cetak. Tidak ada laporan penjualan per stall.
+
+Di tahap ini cetak masih lewat RawBT di perangkat kasir. Cetak otomatis ada di tahap K2.
+
+### 1. Data
+- Tabel baru `stations` per outlet: nama (Dapur, Bar, Ramen, ...), urutan, aktif. Outlet baru dan outlet lama otomatis punya satu stall "Dapur".
+- Stall bawaan per kategori per outlet (`outlet_category_stations`, karena stall berbeda antar outlet).
+- Pengecualian per menu per outlet: `outlet_menu_items.station_id`, kosong berarti ikut kategori.
+- Menu tanpa stall masuk stall pertama outlet, dan layar menu menandainya.
+
+### 2. Tiket
+- Saat Kirim ke Dapur, saat Terima pesanan pelayan, dan saat Bayar di depan (bawa pulang, online, Mode Sederhana), item dikelompokkan per stall. Satu kiriman menghasilkan satu tiket per stall yang punya item.
+- Tiket memuat nama stall di kepala, meja atau nomor antrean, jumlah tamu, nama kasir atau pelayan, waktu, item, pilihan tambahan, catatan. Tanpa harga.
+- `kitchen_tickets.items` tetap; tambahkan `station_id` dan `station_name` per item supaya cetak ulang memakai stall yang sama.
+- Status Belum Tercetak dan Sudah Tercetak berlaku per tiket stall.
+- Gabung meja tidak mencetak ulang tiket lama (aturan yang sudah ada).
+
+### 3. Layar
+- Halaman Outlet: bagian **Stall**, tambah, ubah nama, urutkan, nonaktifkan (ditolak bila masih dipakai kategori aktif).
+- Form kategori dan form menu: pilihan stall per outlet.
+- Kasir: setelah Kirim ke Dapur, daftar tiket per stall dengan tombol Cetak masing-masing, dan satu tombol cetak semua bila RawBT menerima beberapa dokumen sekaligus (seperti `printDocs` sekarang).
+
 ---
 
-Tahap berikutnya (K1, M1, K2, I1–I4, H1, A2, O1) dan daftar "Dicatat dari dokumen, belum dikerjakan" ada di instruksi asli dari pemilik (16 Desember 2026). Bagian tahap itu ditambahkan ke file ini saat tahapnya mulai dikerjakan.
+---
+
+Tahap berikutnya (M1, K2, I1–I4, H1, A2, O1) dan daftar "Dicatat dari dokumen, belum dikerjakan" ada di instruksi asli dari pemilik (16 Desember 2026). Bagian tahap itu ditambahkan ke file ini saat tahapnya mulai dikerjakan.
