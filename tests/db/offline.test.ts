@@ -195,8 +195,15 @@ describe('bentrok dan hari yang sudah ditutup', () => {
     await closeShift(users.cashier, k1, { id: r.shift_id, counted_cash: 0 })
   })
 
-  it('tanggal bisnis yang jauh dari jam buka ditolak', async () => {
-    await expect(openShift(users.cashier, k1, { opened_at: ago(5), offline: true, business_date: '2020-01-01' }))
-      .rejects.toThrow(/Tanggal bisnis shift tidak cocok/)
+  it('tanggal bisnis basi dari tablet diganti tanggal jam buka; shift dan penjualannya tetap tercatat', async () => {
+    // Hari sekarang sudah ditutup di tes sebelumnya; tablet offline masih membawa tanggal lama.
+    const today = (await db.query<{ d: string }>(`select app.business_date_at('${outlet}', now())::text as d`)).rows[0]!.d
+    const r = await openShift(users.cashier, k1, { opened_at: ago(5), offline: true, business_date: '2020-01-01' })
+    expect(r.business_date).toBe(today)
+    const sale = await recordSale(users.cashier, k1, kopiSale(r.shift_id as string, { offline: true }, 18000))
+    expect(sale.total).toBe(18000)
+    const day = await one(users.owner, `select late_data from business_days where business_date = '${today}' and outlet_id = '${outlet}'`)
+    expect(day).toEqual({ late_data: true })
+    await closeShift(users.cashier, k1, { id: r.shift_id, counted_cash: 18000 })
   })
 })
