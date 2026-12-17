@@ -5,13 +5,15 @@ import { CancelLink, Confirm, Drawer } from '@/components/overlay'
 import { PageTitle } from '@/components/page-title'
 import { Select } from '@/components/select'
 import { todayIn } from '@/lib/dashboard'
+import { asPosMode, posModeHint, posModeName } from '@/lib/pos-mode'
 import { productGroup, productName, products, type Product } from '@/lib/products'
 import { requireUser } from '@/lib/supabase/server'
-import { addProduct, stopProduct } from './actions'
+import { addProduct, setPosMode, stopProduct } from './actions'
 
-type Search = { q?: string; usaha?: string; nonaktif?: string }
+type Search = { q?: string; usaha?: string; nonaktif?: string; mode?: string }
 type Sub = { product: Product; active_until: string | null; active: boolean }
-type Row = { id: string; name: string; created_at: string; outlets: number; products: Sub[] }
+type OutletRow = { id: string; code: string; name: string; active: boolean; pos_mode: string }
+type Row = { id: string; name: string; created_at: string; outlets: number; outlet_list?: OutletRow[]; products: Sub[] }
 
 /** Produk aktif yang berakhir dalam sekian hari ditandai kuning. */
 const SOON_DAYS = 14
@@ -42,6 +44,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const open = all.find(b => b.id === search.usaha)
   const openHref = open ? withQ(`usaha=${open.id}`) : listHref
   const stopping = open?.products.find(p => p.product === search.nonaktif && p.active)
+  // Ganti mode satu outlet: konfirmasi di atas panel usaha.
+  const switching = open?.outlet_list?.find(o => o.id === search.mode)
+  const switchTo = switching && (asPosMode(switching.pos_mode) === 'full' ? 'simple' : 'full')
+  const dialog = stopping || switching
 
   return (
     <div className="space-y-6">
@@ -119,7 +125,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </div>
       )}
 
-      {open && !stopping && (
+      {open && !dialog && (
         <Drawer title={open.name} closeHref={listHref}>
           <div className="space-y-6">
             <p className="small text-ink-muted">
@@ -127,6 +133,36 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             </p>
 
             <section className="space-y-2">
+              <h3 className="heading">Outlet dan Mode POS</h3>
+              <p className="small text-ink-muted">
+                Mode ditetapkan Kontinu bersama pihak usaha. Pengguna usaha hanya melihat modenya. Outlet baru yang dibuat pemilik memakai Mode
+                Lengkap.
+              </p>
+              <ul className="divide-y divide-line rounded-md border border-line">
+                {(open.outlet_list ?? []).map(o => {
+                  const mode = asPosMode(o.pos_mode)
+                  return (
+                    <li key={o.id} className="flex items-start gap-3 px-3 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold">
+                          {o.name} <span className="small font-normal text-ink-muted">{o.code}</span>
+                        </p>
+                        <p className="small text-ink-muted">{posModeHint[mode]}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span className={mode === 'simple' ? 'tag tag-warn' : 'tag tag-ok'}>{posModeName[mode]}</span>
+                        {!o.active && <span className="tag">Nonaktif</span>}
+                        <Link href={withQ(`usaha=${open.id}&mode=${o.id}`)} scroll={false} className="small text-brand-strong hover:underline">
+                          Ganti ke {posModeName[mode === 'full' ? 'simple' : 'full']}
+                        </Link>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+
+            <section className="space-y-2 border-t border-line pt-4">
               <h3 className="heading">Produk</h3>
               {open.products.length === 0 ? (
                 <p className="small text-ink-muted">Belum ada produk.</p>
@@ -189,6 +225,28 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             </section>
           </div>
         </Drawer>
+      )}
+
+      {open && switching && switchTo && (
+        <Confirm title={`Ganti ${switching.name} ke ${posModeName[switchTo]}?`} closeHref={openHref}>
+          {switchTo === 'simple' ? (
+            <p className="text-ink-muted">
+              Kasir di outlet ini menjadi bayar di depan saja, satu kolom untuk HP. Meja, Pesanan dari HP, pisah bill, dan tagihan sementara tidak
+              tersedia lagi. Ditolak bila masih ada meja terbuka, meja terisi, atau pesanan HP pelayan yang belum diterima. Kasir perlu memuat ulang
+              aplikasi.
+            </p>
+          ) : (
+            <p className="text-ink-muted">
+              Kasir di outlet ini kembali punya meja, Pesanan dari HP, pisah bill, dan tagihan sementara. Meja perlu diatur di halaman outlet bila
+              belum ada. Kasir perlu memuat ulang aplikasi.
+            </p>
+          )}
+          <ActionForm action={setPosMode} submit={`Ganti ke ${posModeName[switchTo]}`} extra={<CancelLink href={openHref} />}>
+            <input type="hidden" name="business" value={open.id} />
+            <input type="hidden" name="outlet" value={switching.id} />
+            <input type="hidden" name="mode" value={switchTo} />
+          </ActionForm>
+        </Confirm>
       )}
 
       {open && stopping && (

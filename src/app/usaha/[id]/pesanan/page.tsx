@@ -11,12 +11,22 @@ export default async function WaiterOrderPage({ params }: { params: Promise<{ id
   const { supabase, user } = await requireUser()
   const chosen = await chosenOutlet(id)
   const [outlets, can] = await Promise.all([
-    supabase.from('outlets').select('id, code, name, active, timezone').eq('business_id', id).eq('active', true).order('code'),
+    supabase.from('outlets').select('id, code, name, active, timezone, pos_mode').eq('business_id', id).eq('active', true).order('code'),
     supabase.rpc('can_i', { target_business: id, target_permission: 'take_order' }),
   ])
   if (outlets.error) throw new Error('Data tidak bisa dimuat')
   const heading = <h1 className="title">Pesanan dari HP</h1>
-  const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], chosen)
+  // Tahap M1: hanya outlet Mode Lengkap yang punya Pesanan dari HP.
+  const fullOutlets = (outlets.data as (PickerOutlet & { timezone: string; pos_mode: string })[]).filter(o => o.pos_mode !== 'simple')
+  const outlet = pickOutlet(fullOutlets, chosen)
+  if (!outlet && outlets.data.length > 0) {
+    return (
+      <div className="space-y-4">
+        {heading}
+        <p className="small text-ink-muted">Outlet Anda memakai Mode Sederhana (bayar di depan saja), jadi tidak ada Pesanan dari HP.</p>
+      </div>
+    )
+  }
   if (can.data !== true || !outlet) {
     return (
       <div className="space-y-4">
@@ -47,7 +57,7 @@ export default async function WaiterOrderPage({ params }: { params: Promise<{ id
   return (
     <div className="max-w-xl space-y-4">
       {heading}
-      <OutletPicker outlets={outlets.data as PickerOutlet[]} current={outlet.id} all={chosen === null} />
+      <OutletPicker outlets={fullOutlets} current={outlet.id} all={chosen === null} />
       <OrderPad
         key={outlet.id}
         outletId={outlet.id}

@@ -29,6 +29,7 @@ import { ShiftHistory } from './history'
 import { refreshApprovers } from './approval'
 import { OutboxSheet, StatusChip } from './outbox-view'
 import { SaleScreen, cachedMethods } from './sale'
+import { asPosMode, type PosMode } from '@/lib/pos-mode'
 import { sendCommand, useOutbox } from './use-outbox'
 
 /** Salinan data outlet di tablet, supaya kasir tetap bisa dibuka tanpa internet. */
@@ -56,6 +57,8 @@ interface CashierInfo {
   cashEnabled?: boolean
   /** Aturan identitas pelanggan usaha. Salinan lama: tidak ada, dianggap tidak ditanya. */
   identityMode?: IdentityMode
+  /** Mode POS outlet (tahap M1). Salinan lama: tidak ada, dianggap Mode Lengkap. */
+  posMode?: PosMode
 }
 
 interface ClosedSummary {
@@ -98,7 +101,7 @@ async function fetchInfo(device: PairedDevice, userId: string) {
   const [me, outlet, settings, day, lastDay, shifts, canDiscount, canCompliment, canVoid, canOffice, canClose, canReopen, business, identity, profile, receipt] = await withTimeout(
     Promise.all([
       supabase.from('devices').select('revoked_at, is_primary').eq('id', device.device_id).maybeSingle(),
-      supabase.from('outlets').select('timezone, day_cutoff_minutes').eq('id', device.outlet_id).maybeSingle(),
+      supabase.from('outlets').select('timezone, day_cutoff_minutes, pos_mode').eq('id', device.outlet_id).maybeSingle(),
       supabase.from('charge_settings').select('opening_cash, cash_enabled').eq('outlet_id', device.outlet_id).maybeSingle(),
       supabase.from('business_days').select('business_date').eq('outlet_id', device.outlet_id).is('closed_at', null).maybeSingle(),
       supabase
@@ -248,6 +251,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         receiptHeader: server.receiptHeader ?? cached?.receiptHeader,
         cashEnabled: (server.settings?.cash_enabled as boolean | undefined) ?? true,
         identityMode: server.identityMode ?? cached?.identityMode ?? 'off',
+        posMode: asPosMode(server.outlet.pos_mode),
       }
       await setValue(infoKey(d), info).catch(() => undefined)
       // Salinan penyetuju dan PIN-nya untuk persetujuan tanpa internet.
@@ -810,6 +814,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         userId={userId}
         can={info.can ?? { discount: false, compliment: false }}
         identityMode={info.identityMode ?? 'off'}
+        posMode={asPosMode(info.posMode)}
         outbox={outbox}
         timezone={info.timezone}
         receiptHead={{

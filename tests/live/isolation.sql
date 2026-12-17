@@ -306,6 +306,10 @@ begin
     format('select count(*) from (select public.admin_set_product(%L, %L, true, null)) s', a, 'purchasing_inventory'), 'deny:super admin');
   perform pg_temp.check('pemilik B menonaktifkan produk usaha A: ditolak', owner_b,
     format('select count(*) from (select public.admin_set_product(%L, %L, false, null)) s', a, 'pos'), 'deny:super admin');
+  perform pg_temp.check('pemilik A mengganti mode POS outletnya: ditolak', owner_a,
+    format('select count(*) from (select public.admin_set_pos_mode(%L, %L)) s', a1, 'simple'), 'deny:super admin');
+  perform pg_temp.check('pemilik A mengubah kolom mode POS langsung: ditolak', owner_a,
+    format('with x as (update public.outlets set pos_mode = %L where id = %L returning 1) select count(*) from x', 'simple', a1), 'deny:permission denied');
   perform pg_temp.check('HPP menu tanpa Inventory: ditolak', owner_a,
     format('with x as (insert into public.menu_costs (business_id, menu_item_id, cost) values (%L, %L, 1000) returning 1) select count(*) from x', a, item_a), 'deny:row-level security');
   perform pg_temp.check('orang luar membuat usaha: ditolak', stranger,
