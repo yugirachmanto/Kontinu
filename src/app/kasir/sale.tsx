@@ -1391,17 +1391,18 @@ export function SaleScreen({
     return (
       <main className="page space-y-4">
         {header}
-        <section className="card space-y-4 text-center">
+        {/* Dipadatkan supaya Pesanan Baru terlihat tanpa menggulir di HP. */}
+        <section className="card space-y-3 text-center">
           {/* Centang tergambar sekali per transaksi; kembalian tetap tampil seketika. */}
-          <svg className="done-check mx-auto" viewBox="0 0 48 48" width="56" height="56" aria-hidden="true">
-            <circle cx="24" cy="24" r="22" />
-            <path d="M14 25l7 7 13-15" pathLength={1} />
-          </svg>
-          <p className="flex justify-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <svg className="done-check" viewBox="0 0 48 48" width="28" height="28" aria-hidden="true">
+              <circle cx="24" cy="24" r="22" />
+              <path d="M14 25l7 7 13-15" pathLength={1} />
+            </svg>
             <span className="tag tag-ok">Lunas</span>
             {done.pending && <span className="tag">Tersimpan di Tablet</span>}
-          </p>
-          <p className="font-mono text-sm text-ink-muted">{done.bill_number}</p>
+            <span className="font-mono text-sm text-ink-muted">{done.bill_number}</span>
+          </div>
           {done.queue_number && (
             <p>
               Nomor Antrean <span className="block text-5xl font-bold">{done.queue_number}</span>
@@ -1417,44 +1418,44 @@ export function SaleScreen({
           {done.unseated && !done.seat && (
             <p className="small text-ink-muted">Belum dapat meja. Pasangkan saat mengantar dari tab Meja, daftar Belum Dapat Meja.</p>
           )}
-          <dl className="space-y-1 text-left">
-            <div className="flex justify-between">
-              <dt className="text-ink-muted">Total</dt>
+          <dl className="flex items-end justify-between gap-3 text-left">
+            <div>
+              <dt className="small text-ink-muted">Total</dt>
               <dd className="font-mono">{formatRupiah(done.total)}</dd>
+              {done.cash_rounding !== 0 && <dd className="small font-mono text-ink-muted">Pembulatan −{formatRupiah(-done.cash_rounding)}</dd>}
             </div>
-            {done.cash_rounding !== 0 && (
-              <div className="flex justify-between">
-                <dt className="text-ink-muted">Pembulatan Tunai</dt>
-                <dd className="font-mono">−{formatRupiah(-done.cash_rounding)}</dd>
-              </div>
-            )}
+            <div className="text-right">
+              <dt className="small text-ink-muted">Kembalian</dt>
+              <dd className="font-mono text-3xl font-bold">{formatRupiah(done.change)}</dd>
+            </div>
           </dl>
-          <p>
-            Kembalian <span className="block font-mono text-4xl font-bold">{formatRupiah(done.change)}</span>
-          </p>
           {done.pending && (
             <p className="small text-ink-muted">Belum terkirim ke server; dikirim otomatis saat tersambung. Nomor struk bisa berubah bila hari bisnis di server berbeda.</p>
           )}
           {done.kitchen && done.kitchen.length > 0 && !done.kitchenSent && (
             <p role="status" className="small text-ink-muted">Sobek struknya, lalu cetak tiket dapur.</p>
           )}
-          <div className="grid gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {done.receipt && (
-              <button type="button" className="btn btn-block btn-lg" onClick={() => printDocs([done.receipt!])}>
-                <Printer className="size-5" />
+              <button
+                type="button"
+                className={`btn btn-block ${done.kitchen && done.kitchen.length > 0 ? '' : 'col-span-2'}`}
+                onClick={() => printDocs([done.receipt!])}
+              >
+                <Printer className="size-4" />
                 Cetak Ulang Struk
               </button>
             )}
             {done.kitchen && done.kitchen.length > 0 && (
               <button
                 type="button"
-                className={`btn btn-block btn-lg ${done.kitchenSent ? '' : 'btn-primary'}`}
+                className={`btn btn-block ${done.receipt ? '' : 'col-span-2'} ${done.kitchenSent ? '' : 'btn-primary'}`}
                 onClick={() => {
                   printDocs(done.kitchen!.map(k => k.doc))
                   setDone({ ...done, kitchenSent: true })
                 }}
               >
-                <ChefHat className="size-5" />
+                <ChefHat className="size-4" />
                 {done.kitchen.length > 1
                   ? `${done.kitchenSent ? 'Cetak Ulang' : 'Cetak'} ${done.kitchen.length} Tiket Dapur`
                   : done.kitchenSent
@@ -1463,7 +1464,7 @@ export function SaleScreen({
               </button>
             )}
             {done.kitchen && done.kitchen.length > 1 && (
-              <div className="flex flex-wrap justify-center gap-2">
+              <div className="col-span-2 flex flex-wrap justify-center gap-2">
                 {done.kitchen.map(k => (
                   <button key={k.key} type="button" className="btn" onClick={() => printDocs([k.doc])}>
                     <Printer className="size-4" />
