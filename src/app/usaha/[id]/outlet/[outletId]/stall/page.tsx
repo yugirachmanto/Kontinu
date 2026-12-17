@@ -100,26 +100,27 @@ export default async function StationsPage({
                 </div>
                 {editable && (
                   <div className="flex shrink-0 gap-1">
-                    {(['up', 'down'] as const).map(direction => {
-                      const disabled = direction === 'up' ? i === 0 : i === all.length - 1
-                      const label = direction === 'up' ? 'Naikkan' : 'Turunkan'
-                      return (
-                        <form key={direction} action={moveStationButton}>
-                          {hidden}
-                          <input type="hidden" name="station" value={s.id} />
-                          <input type="hidden" name="direction" value={direction} />
-                          <button
-                            type="submit"
-                            className="btn btn-ghost btn-icon tip tip-left"
-                            disabled={disabled}
-                            aria-label={`${label} ${s.name}`}
-                            data-tip={label}
-                          >
-                            {direction === 'up' ? <ArrowUp className="size-4" /> : <ArrowDown className="size-4" />}
-                          </button>
-                        </form>
-                      )
-                    })}
+                    {all.length > 1 &&
+                      (['up', 'down'] as const).map(direction => {
+                        const disabled = direction === 'up' ? i === 0 : i === all.length - 1
+                        const label = direction === 'up' ? 'Naikkan' : 'Turunkan'
+                        return (
+                          <form key={direction} action={moveStationButton}>
+                            {hidden}
+                            <input type="hidden" name="station" value={s.id} />
+                            <input type="hidden" name="direction" value={direction} />
+                            <button
+                              type="submit"
+                              className="btn btn-ghost btn-icon tip tip-left"
+                              disabled={disabled}
+                              aria-label={`${label} ${s.name}`}
+                              data-tip={label}
+                            >
+                              {direction === 'up' ? <ArrowUp className="size-4" /> : <ArrowDown className="size-4" />}
+                            </button>
+                          </form>
+                        )
+                      })}
                     <Link
                       href={`${base}?stall=${s.id}`}
                       scroll={false}
@@ -206,22 +207,26 @@ export default async function StationsPage({
               <h3 className="font-semibold">{editing.active ? 'Nonaktifkan Stall' : 'Aktifkan Stall'}</h3>
               <p className="small text-ink-muted">
                 {editing.active
-                  ? usedBy(editing.id).length
-                    ? `Masih dipakai kategori ${usedBy(editing.id)
-                        .map(c => c.name)
-                        .join(', ')}. Pindahkan kategorinya ke stall lain dulu di Stall per Kategori.`
-                    : 'Menu yang dikecualikan ke stall ini ikut stall kategorinya lagi. Tiket lama tidak berubah.'
+                  ? active.length === 1
+                    ? 'Ini satu-satunya stall aktif di outlet ini, jadi tidak bisa dinonaktifkan. Tambah stall lain dulu bila ingin menggantinya.'
+                    : usedBy(editing.id).length
+                      ? `Masih dipakai kategori ${usedBy(editing.id)
+                          .map(c => c.name)
+                          .join(', ')}. Pindahkan kategorinya ke stall lain dulu di Stall per Kategori.`
+                      : 'Menu yang dikecualikan ke stall ini ikut stall kategorinya lagi. Tiket lama tidak berubah.'
                   : 'Stall akan bisa dipilih lagi untuk kategori dan menu.'}
               </p>
-              <ActionForm
-                action={setStationActive}
-                submit={editing.active ? `Nonaktifkan ${editing.name}` : `Aktifkan ${editing.name}`}
-                variant={editing.active ? 'danger' : 'secondary'}
-              >
-                {hidden}
-                <input type="hidden" name="station" value={editing.id} />
-                <input type="hidden" name="active" value={String(!editing.active)} />
-              </ActionForm>
+              {!(editing.active && (active.length === 1 || usedBy(editing.id).length > 0)) && (
+                <ActionForm
+                  action={setStationActive}
+                  submit={editing.active ? `Nonaktifkan ${editing.name}` : `Aktifkan ${editing.name}`}
+                  variant={editing.active ? 'danger' : 'secondary'}
+                >
+                  {hidden}
+                  <input type="hidden" name="station" value={editing.id} />
+                  <input type="hidden" name="active" value={String(!editing.active)} />
+                </ActionForm>
+              )}
             </div>
           </div>
         </Drawer>
