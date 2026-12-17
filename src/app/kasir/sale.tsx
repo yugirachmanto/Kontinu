@@ -1932,7 +1932,8 @@ export function SaleScreen({
               <span className="hint">Dicetak besar di tiket dapur supaya pengantar tahu tujuan pesanan.</span>
             </label>
           )}
-          <ul className="divide-y divide-line">
+          {/* Panel sempit (HP): nama dan harga satu baris penuh, tombol di bawahnya. */}
+          <ul className="@container divide-y divide-line">
             {cart.map(l => {
               const item = data.items.get(l.itemId)
               if (!item && !l.locked) return null
@@ -1942,7 +1943,7 @@ export function SaleScreen({
               const locked = isAdjusted(l)
               const fixedQty = locked || Boolean(l.locked)
               return (
-                <li key={l.key} className="flex items-start gap-3 py-3">
+                <li key={l.key} className="flex flex-col gap-2 py-3 @md:flex-row @md:items-start @md:gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">
                       {name}
@@ -1974,7 +1975,7 @@ export function SaleScreen({
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex shrink-0 items-center justify-end gap-1">
                     {item && !l.locked && !locked && (
                       <button
                         type="button"
