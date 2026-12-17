@@ -28,6 +28,13 @@ export async function createBusiness(_: FormState, data: FormData): Promise<Form
     const saved = await supabase.rpc('set_business_profile', { target_business: business as string, profile })
     if (saved.error) profileNote = ` Profil keuangan belum tersimpan (${failure(saved.error).message}) dan bisa dilengkapi pemilik nanti.`
   }
+  // Mode POS outlet pertama (tahap M1). Outlet baru selalu Mode Lengkap; Mode Sederhana dipasang sesudahnya.
+  if (text(data, 'pos_mode') === 'simple') {
+    const list = await supabase.rpc('admin_businesses')
+    const outlet = ((list.data ?? []) as { id: string; outlet_list?: { id: string }[] }[]).find(b => b.id === business)?.outlet_list?.[0]?.id
+    const saved = outlet ? await supabase.rpc('admin_set_pos_mode', { target_outlet: outlet, mode: 'simple' }) : null
+    if (!saved || saved.error) profileNote += ' Mode Sederhana belum terpasang; outlet memakai Mode Lengkap dan bisa diganti di Daftar Usaha.'
+  }
   const result = invitationResult(await sendInvitationEmail(email))
   return profileNote ? { ok: false, message: result.message + profileNote } : result
 }
@@ -50,6 +57,17 @@ export async function addProduct(_: FormState, data: FormData): Promise<FormStat
     active: true,
     until: until || null,
   })
+  if (error) return failure(error)
+  revalidatePath('/admin')
+  redirect(businessHref(text(data, 'business')))
+}
+
+/** Ganti mode POS satu outlet (tahap M1). Database menolak ke Mode Sederhana bila masih ada meja atau pesanan pelayan. */
+export async function setPosMode(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const mode = text(data, 'mode')
+  if (mode !== 'simple' && mode !== 'full') return { ok: false, message: 'Pilih Mode Sederhana atau Mode Lengkap.' }
+  const { error } = await supabase.rpc('admin_set_pos_mode', { target_outlet: text(data, 'outlet'), mode })
   if (error) return failure(error)
   revalidatePath('/admin')
   redirect(businessHref(text(data, 'business')))

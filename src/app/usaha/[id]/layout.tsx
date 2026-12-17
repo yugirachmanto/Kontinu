@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { AppShell, type MobileNav, type NavGroup } from '@/components/app-shell'
 import { AppSplash } from '@/components/app-splash'
 import { OutletSwitch } from '@/components/outlet-switch'
-import { validChoice } from '@/lib/outlet-choice'
+import { allOutlets, validChoice } from '@/lib/outlet-choice'
+import { asPosMode } from '@/lib/pos-mode'
 import { todayIn } from '@/lib/dashboard'
 import { approvalPermissions } from '@/lib/pin'
 import { activeProducts, productGroup } from '@/lib/products'
@@ -20,7 +21,7 @@ export default async function BusinessLayout({ children, params }: { children: R
   const [business, outlets, online, chosen, me, subs, can, ...approve] = await Promise.all([
     supabase.from('businesses').select('id, name').eq('id', id).maybeSingle(),
     // Hanya outlet yang boleh diakses pengguna ini (aturan database).
-    supabase.from('outlets').select('id, code, name, active').eq('business_id', id).order('active', { ascending: false }).order('code'),
+    supabase.from('outlets').select('id, code, name, active, pos_mode').eq('business_id', id).order('active', { ascending: false }).order('code'),
     // Kanal Online hanya relevan bila jenis pesanan Online aktif di salah satu outlet.
     supabase.from('order_type_settings').select('outlet_id').eq('business_id', id).eq('order_type', 'online').eq('enabled', true).limit(1),
     chosenOutlet(id),
@@ -40,6 +41,21 @@ export default async function BusinessLayout({ children, params }: { children: R
   const active = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta'))
   const pos = active.has('pos')
   const inventory = active.has('purchasing_inventory')
+  const outletList = (outlets.data ?? []) as {
+    id: string
+    code: string
+    name: string
+    active: boolean
+    pos_mode: string
+  }[]
+  const current = validChoice(
+    chosen ?? undefined,
+    outletList.map(o => o.id),
+  )
+  // Tahap M1: Meja dan Pesanan dari HP hanya untuk Mode Lengkap. Outlet terpilih menentukan; di
+  // Semua Outlet tampil bila salah satu outlet aktif memakai Mode Lengkap.
+  const inScope = current === allOutlets ? outletList.filter(o => o.active) : outletList.filter(o => o.id === current)
+  const tableMode = inScope.some(o => asPosMode(o.pos_mode) === 'full')
   // Susunan blueprint 16 Desember (docs/instruksi-pos-v3.md, Tahap S1): Dashboard, grup per produk,
   // Master, Pengaturan. Grup tanpa isi tidak tampil; halaman yang belum dibangun belum dimasukkan.
   const allGroups: NavGroup[] = [
@@ -62,9 +78,8 @@ export default async function BusinessLayout({ children, params }: { children: R
         ? []
         : [
             ...(can.has('take_payment') || can.has('run_shift') ? [{ href: '/kasir', label: 'POS', icon: 'cashier' as const }] : []),
-            // Mode Sederhana (tanpa meja dan pesanan dari HP) datang di tahap M1; sekarang semua outlet seperti Mode Lengkap.
-            ...(can.has('manage_seating') ? [{ href: `${base}/meja`, label: 'Meja', icon: 'seating' as const }] : []),
-            ...(can.has('take_order') ? [{ href: `${base}/pesanan`, label: 'Pesanan dari HP', icon: 'order' as const, short: 'Pesanan' }] : []),
+            ...(tableMode && can.has('manage_seating') ? [{ href: `${base}/meja`, label: 'Meja', icon: 'seating' as const }] : []),
+            ...(tableMode && can.has('take_order') ? [{ href: `${base}/pesanan`, label: 'Pesanan dari HP', icon: 'order' as const, short: 'Pesanan' }] : []),
             ...(can.has('view_sales') ? [{ href: `${base}/penjualan`, label: 'Penjualan', icon: 'sales' as const }] : []),
             ...(can.has('run_shift') || can.has('close_day') ? [{ href: `${base}/shift`, label: 'Shift', icon: 'shift' as const }] : []),
             ...(can.has('close_day') ? [{ href: `${base}/settlement`, label: 'Settlement', icon: 'settlement' as const }] : []),
@@ -156,13 +171,6 @@ export default async function BusinessLayout({ children, params }: { children: R
   const mobileNav: MobileNav | undefined = role
     ? { hrefs: bottom[role].filter(href => present.has(href)), primary: primary[role], tiles: tiles[role] }
     : undefined
-  const outletList = (outlets.data ?? []) as {
-    id: string
-    code: string
-    name: string
-    active: boolean
-  }[]
-
   return (
     <AppSplash>
       <AppShell
@@ -175,10 +183,7 @@ export default async function BusinessLayout({ children, params }: { children: R
           <OutletSwitch
             businessId={id}
             outlets={outletList}
-            current={validChoice(
-              chosen ?? undefined,
-              outletList.map(o => o.id),
-            )}
+            current={current}
           />
         }
       >

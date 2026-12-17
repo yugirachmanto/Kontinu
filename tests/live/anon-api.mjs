@@ -91,6 +91,7 @@ const functions = {
   finish_table_action: { device_token: 'x', target: dummy, applied: false, reason: 'x' },
   admin_businesses: {},
   admin_set_product: { target_business: dummy, target_product: 'crm', active: true, until: null },
+  admin_set_pos_mode: { target_outlet: dummy, mode: 'simple' },
 }
 
 const results = []

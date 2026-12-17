@@ -72,6 +72,7 @@ import { useSeating } from './seating'
 import { useWaiterInbox, WaiterButton, WaiterSheet } from './waiter-inbox'
 import { waiterLines, waiterProblem, type WaiterOrder } from '@/lib/waiter-order'
 import { actionNotice, billOfTable, deviceTables, planTableAction, type ActionPlan, type TableAction } from '@/lib/waiter-table'
+import type { PosMode } from '@/lib/pos-mode'
 import { sendCommand, type Outbox } from './use-outbox'
 import { useSplashReady } from '@/components/splash-gate'
 
@@ -341,6 +342,7 @@ export function SaleScreen({
   timezone,
   receiptHead,
   identityMode,
+  posMode,
 }: {
   device: PairedDevice
   shift: LocalShift
@@ -352,6 +354,8 @@ export function SaleScreen({
   can: { discount: boolean; compliment: boolean }
   /** Aturan identitas pelanggan usaha: isian nama PIC dan nomor HP di layar Bayar. */
   identityMode: IdentityMode
+  /** Mode POS outlet (tahap M1). Mode Sederhana: tanpa meja, jadi semua fitur meja dan HP pelayan tidak tampil. */
+  posMode: PosMode
   outbox: Outbox
   header: ReactNode
 }) {
@@ -425,7 +429,9 @@ export function SaleScreen({
     setLoadError('')
     try {
       const loaded = await loadSaleData(device, shift)
-      const next = loaded.data
+      // Mode Sederhana: daftar meja dikosongkan, jadi papan meja, pilih meja saat bayar, tempat duduk,
+      // dan pesanan HP pelayan tidak tampil (semuanya hanya aktif bila outlet punya meja).
+      const next = posMode === 'simple' ? { ...loaded.data, tables: [], areas: [] } : loaded.data
       setData(next)
       setCachedData(loaded.cached)
       setServer({ seq: loaded.serverSeq, queue: loaded.serverQueue })
@@ -436,7 +442,7 @@ export function SaleScreen({
       setLoadError(cashierError(error as { code?: string; message: string }))
     }
     // Muat ulang saat shift berganti atau buka shift terkirim (nomor dari server jadi tersedia).
-  }, [device, shift.id, shift.synced])
+  }, [device, shift.id, shift.synced, posMode])
 
   useEffect(() => {
     void load()

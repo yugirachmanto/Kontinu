@@ -4,6 +4,7 @@ import { FinanceProfileFields } from '@/components/finance-profile-fields'
 import { Select } from '@/components/select'
 import { defaultChannels } from '@/lib/channels'
 import { timezoneName, timezones } from '@/lib/outlet'
+import { posModeHint, posModeName, posModes } from '@/lib/pos-mode'
 import { createBusiness } from '../actions'
 
 export default function AdminPage() {
@@ -43,6 +44,12 @@ export default function AdminPage() {
               name="timezone"
               defaultValue="Asia/Jakarta"
               options={timezones.map(tz => ({ value: tz, label: timezoneName[tz] }))}
+            />
+            <Select
+              label="Mode POS"
+              name="pos_mode"
+              defaultValue="full"
+              options={posModes.map(m => ({ value: m, label: posModeName[m], hint: posModeHint[m] }))}
             />
             <label className="block">
               Email Pemilik

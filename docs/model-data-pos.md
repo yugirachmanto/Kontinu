@@ -28,7 +28,7 @@ Inti rancangan: **pesanan** (apa yang diminta) terpisah dari **bill** (apa yang 
 | Tabel | Isi |
 |---|---|
 | `businesses` | Usaha (pelanggan Kontinu) |
-| `outlets` | Outlet, zona waktu, jam ganti hari, kode outlet |
+| `outlets` | Outlet, zona waktu, jam ganti hari, kode outlet, mode POS (`pos_mode`: `full` Mode Lengkap atau `simple` Mode Sederhana; hanya super admin lewat `admin_set_pos_mode`, tahap M1) |
 | `profiles` | Satu orang satu akun |
 | `memberships` | Orang, usaha, peran (pemilik, manager, kasir, pelayan) |
 | `membership_outlets` | Outlet yang boleh diakses |

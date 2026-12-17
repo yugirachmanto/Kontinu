@@ -144,6 +144,33 @@ Di tahap ini cetak masih lewat RawBT di perangkat kasir. Cetak otomatis ada di t
 
 ---
 
+## Tahap M1: POS dua mode
+
+### 1. Cara menetapkan mode
+- Mode disimpan per outlet: `outlets.pos_mode` (`simple` atau `full`), wajib diisi.
+- Ditetapkan oleh super admin Kontinu di halaman `/admin` saat registrasi usaha dan saat outlet baru dibuat. Usaha satu outlet cukup diisi sekali.
+- Pengguna usaha (pemilik, manager, kasir) hanya bisa melihat mode outletnya, tidak bisa mengubahnya. Ubah lewat fungsi database yang hanya bisa dipanggil platform admin, tercatat di `audit_log`.
+- Outlet yang sudah ada diisi `full` lewat migrasi, supaya perilakunya tidak berubah.
+- Lebar layar dan rotasi tidak mengubah mode. Layar tetap responsif, tetapi isinya mengikuti mode outlet.
+- Mengganti mode outlet adalah keputusan Kontinu bersama pihak bisnis (perangkat dan printer ikut berubah). Saat diganti dari Lengkap ke Sederhana, ditolak bila masih ada meja terbuka atau pesanan pelayan yang belum diterima.
+
+### 2. Mode Sederhana (HP)
+- Bayar di depan saja: pilih menu, keranjang, Bayar, struk. Jenis pesanan bawa pulang, online, dan makan di tempat tanpa meja (nomor antrean).
+- Tidak ada: tab Meja, buka, pindah, atau gabung meja, pesanan dari HP pelayan, pisah bill, tagihan sementara.
+- Tetap ada: shift, diskon dan compliment dengan PIN, void dan refund, antrean offline, pax (bawaan 1, bisa diubah), identitas pelanggan sesuai pengaturan, tiket CO per stall.
+- Cetak: struk dan CO lewat RawBT seperti sekarang. Bila HP memakai aplikasi Android (tahap K2) dan outlet punya printer stall, CO dikirim ke printer LAN, dan tombol **Cetak lewat RawBT** tetap ada di tiap tiket sebagai cadangan.
+- Satu kolom, muat di layar 360 px.
+
+### 3. Mode Lengkap (tablet)
+Semua yang ada sekarang, ditambah cetak otomatis tahap K2.
+
+### 4. Aturan
+- Outlet Mode Sederhana tidak menampilkan menu Meja dan Pesanan dari HP di sidebar dan navigasi bawah.
+- Server ikut menjaga: fungsi buka meja, pesanan pelayan, pisah bill, dan tagihan sementara menolak bila outlet memakai Mode Sederhana. Fungsi lain tetap memeriksa izin seperti sekarang.
+- Antrean offline: bila mode outlet berubah saat ada antrean dari mode lama, transaksi bayar di depan tetap diterima; transaksi meja yang ditolak tampil di daftar gagal kirim seperti sekarang.
+
 ---
 
-Tahap berikutnya (M1, K2, I1–I4, H1, A2, O1) dan daftar "Dicatat dari dokumen, belum dikerjakan" ada di instruksi asli dari pemilik (16 Desember 2026). Bagian tahap itu ditambahkan ke file ini saat tahapnya mulai dikerjakan.
+---
+
+Tahap berikutnya (K2, I1–I4, H1, A2, O1) dan daftar "Dicatat dari dokumen, belum dikerjakan" ada di instruksi asli dari pemilik (16 Desember 2026). Bagian tahap itu ditambahkan ke file ini saat tahapnya mulai dikerjakan.

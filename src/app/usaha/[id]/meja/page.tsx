@@ -17,7 +17,7 @@ export default async function SeatingPage({
   const { supabase } = await requireUser()
   const chosen = await chosenOutlet(id)
   const [outlets, can] = await Promise.all([
-    supabase.from('outlets').select('id, code, name, active, timezone').eq('business_id', id).eq('active', true).order('code'),
+    supabase.from('outlets').select('id, code, name, active, timezone, pos_mode').eq('business_id', id).eq('active', true).order('code'),
     supabase.rpc('can_i', {
       target_business: id,
       target_permission: 'manage_seating',
@@ -25,7 +25,17 @@ export default async function SeatingPage({
   ])
   if (outlets.error) throw new Error('Data tidak bisa dimuat')
   const heading = <h1 className="title">Meja</h1>
-  const outlet = pickOutlet(outlets.data as (PickerOutlet & { timezone: string })[], chosen)
+  // Tahap M1: hanya outlet Mode Lengkap yang punya Meja.
+  const fullOutlets = (outlets.data as (PickerOutlet & { timezone: string; pos_mode: string })[]).filter(o => o.pos_mode !== 'simple')
+  const outlet = pickOutlet(fullOutlets, chosen)
+  if (!outlet && outlets.data.length > 0) {
+    return (
+      <div className="space-y-4">
+        {heading}
+        <p className="small text-ink-muted">Outlet Anda memakai Mode Sederhana (bayar di depan saja), jadi tidak ada Meja.</p>
+      </div>
+    )
+  }
   if (can.data !== true || !outlet) {
     return (
       <div className="space-y-4">
@@ -45,7 +55,7 @@ export default async function SeatingPage({
   return (
     <div className="max-w-xl space-y-4">
       {heading}
-      <OutletPicker outlets={outlets.data as PickerOutlet[]} current={outlet.id} all={chosen === null} />
+      <OutletPicker outlets={fullOutlets} current={outlet.id} all={chosen === null} />
       <SeatingView key={outlet.id} outletId={outlet.id} timezone={outlet.timezone} areas={areas.data as TableArea[]} tables={sorted} />
     </div>
   )
