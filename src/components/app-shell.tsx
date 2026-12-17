@@ -5,6 +5,7 @@ import {
   Bike,
   BookOpen,
   Calculator,
+  ChefHat,
   PanelLeftClose,
   PanelLeftOpen,
   ClipboardCheck,
@@ -63,6 +64,7 @@ const icons = {
   finance: Landmark,
   plus: Plus,
   stock: Boxes,
+  stall: ChefHat,
   settings: Settings,
   money: Wallet,
 } satisfies Record<string, LucideIcon>

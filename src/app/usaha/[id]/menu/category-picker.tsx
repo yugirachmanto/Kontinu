@@ -5,7 +5,16 @@ import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent }
 import { openModal } from '@/components/overlay'
 import { Select } from '@/components/select'
 import { revenueGroups, type RevenueGroup } from '@/lib/menu'
-import { createCategory, deleteCategory, moveCategory, renameCategory, setCategoryActive, setCategoryGroup, type CategoryResult } from './actions'
+import {
+  createCategory,
+  deleteCategory,
+  moveCategory,
+  renameCategory,
+  setCategoryActive,
+  setCategoryGroup,
+  setCategoryStation,
+  type CategoryResult,
+} from './actions'
 
 export interface PickerCategory {
   id: string
@@ -15,6 +24,15 @@ export interface PickerCategory {
   group: RevenueGroup
   /** Jumlah menu di kategori ini; hanya kategori kosong yang bisa dihapus. */
   items: number
+  /** Stall kategori per outlet (id outlet ke id stall); tidak ada berarti ikut stall pertama. */
+  stations?: Record<string, string>
+}
+
+/** Outlet dengan lebih dari satu stall aktif; urutan stall = urutan di tab Stall (pertama = bawaan). */
+export interface StallOutlet {
+  id: string
+  name: string
+  stations: { id: string; name: string }[]
 }
 
 /**
@@ -22,7 +40,17 @@ export interface PickerCategory {
  * menambah kategori dan, di bawahnya, mengelola semua kategori (ganti nama, urutan, aktif, hapus).
  * Dialog ini berada di dalam form menu, jadi tidak memakai <form> sendiri dan isian menu tidak hilang.
  */
-export function CategoryPicker({ business, categories, defaultValue }: { business: string; categories: PickerCategory[]; defaultValue?: string }) {
+export function CategoryPicker({
+  business,
+  categories,
+  defaultValue,
+  stallOutlets = [],
+}: {
+  business: string
+  categories: PickerCategory[]
+  defaultValue?: string
+  stallOutlets?: StallOutlet[]
+}) {
   const [list, setList] = useState(categories)
   const [value, setValue] = useState(defaultValue ?? categories[0]?.id ?? '')
   const [open, setOpen] = useState(false)
@@ -46,6 +74,7 @@ export function CategoryPicker({ business, categories, defaultValue }: { busines
       {open && (
         <CategoryDialog
           business={business}
+          stallOutlets={stallOutlets}
           list={list}
           setList={setList}
           onAdded={id => {
@@ -67,6 +96,7 @@ export function CategoryPicker({ business, categories, defaultValue }: { busines
 
 function CategoryDialog({
   business,
+  stallOutlets,
   list,
   setList,
   onAdded,
@@ -74,6 +104,7 @@ function CategoryDialog({
   onClose,
 }: {
   business: string
+  stallOutlets: StallOutlet[]
   list: PickerCategory[]
   setList: (update: (list: PickerCategory[]) => PickerCategory[]) => void
   onAdded: (id: string) => void
@@ -220,6 +251,7 @@ function CategoryDialog({
             <p className="small text-ink-muted">
               Urutan ini juga urutan kategori di kasir. Kategori nonaktif dan menunya tidak muncul di kasir. Kelompok (Makanan, Minuman, Lainnya)
               memisahkan pendapatan di laporan dan jurnal.
+              {stallOutlets.length > 0 && ' Stall menentukan tempat CO menu kategori itu dicetak di tiap outlet.'}
             </p>
             <ul className="divide-y divide-line rounded-md border border-line">
               {list.map((category, index) => (
@@ -287,7 +319,7 @@ function CategoryDialog({
                           {category.items} menu{category.active ? '' : ' · Nonaktif'}
                         </span>
                       </span>
-                      <span className="ml-auto flex shrink-0 items-center gap-1">
+                      <span className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
                         <select
                           className="field mt-0 h-9 w-auto py-0 text-sm"
                           aria-label={`Kelompok pendapatan ${category.name}`}
@@ -360,6 +392,44 @@ function CategoryDialog({
                           <Trash2 className="size-4" />
                         </button>
                       </span>
+                      {stallOutlets.length > 0 && (
+                        <span className="flex basis-full flex-wrap gap-x-3 gap-y-1 pb-1">
+                          {stallOutlets.map(outlet => (
+                            <label key={outlet.id} className="small flex max-w-full min-w-0 items-center gap-2 text-ink-muted">
+                              {stallOutlets.length > 1 ? `Stall ${outlet.name}` : 'Stall'}
+                              <select
+                                className="field mt-0 h-9 w-auto max-w-full min-w-0 py-0 text-sm text-ink"
+                                aria-label={`Stall ${category.name} di ${outlet.name}`}
+                                value={category.stations?.[outlet.id] ?? ''}
+                                disabled={pending}
+                                onChange={event => {
+                                  const station = event.target.value
+                                  run(
+                                    () => setCategoryStation(business, outlet.id, category.id, station),
+                                    () =>
+                                      setList(l =>
+                                        l.map(c => {
+                                          if (c.id !== category.id) return c
+                                          const stations = { ...c.stations }
+                                          if (station) stations[outlet.id] = station
+                                          else delete stations[outlet.id]
+                                          return { ...c, stations }
+                                        }),
+                                      ),
+                                  )
+                                }}
+                              >
+                                <option value="">Ikut Stall Pertama ({outlet.stations[0]?.name})</option>
+                                {outlet.stations.map(s => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          ))}
+                        </span>
+                      )}
                     </>
                   )}
                 </li>

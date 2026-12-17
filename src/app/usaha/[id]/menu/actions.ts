@@ -100,6 +100,41 @@ export async function setCategoryGroup(business: string, category: string, group
   return changeCategory(business, category, { revenue_group: group })
 }
 
+/**
+ * Stall kategori di satu outlet (tahap K1), dari Kelola Kategori. Kosong berarti ikut stall pertama outlet.
+ * Tabel yang sama dengan tab Stall di halaman outlet; database menegakkan izin dan akses outlet.
+ */
+export async function setCategoryStation(business: string, outlet: string, category: string, station: string): Promise<CategoryResult> {
+  const { supabase } = await requireUser()
+  const { data: current, error } = await supabase
+    .from('outlet_category_stations')
+    .select('station_id')
+    .eq('outlet_id', outlet)
+    .eq('category_id', category)
+    .maybeSingle()
+  if (error) return failed(explain(error))
+  if (((current?.station_id as string | undefined) ?? '') === station) return { ok: true }
+  const result = !station
+    ? await supabase.from('outlet_category_stations').delete().eq('outlet_id', outlet).eq('category_id', category).select('category_id')
+    : current
+      ? await supabase
+          .from('outlet_category_stations')
+          .update({ station_id: station })
+          .eq('outlet_id', outlet)
+          .eq('category_id', category)
+          .select('category_id')
+      : await supabase
+          .from('outlet_category_stations')
+          .insert({ business_id: business, outlet_id: outlet, category_id: category, station_id: station })
+          .select('category_id')
+  if (result.error) return failed(explain(result.error))
+  if (!result.data.length) return failed(noAccess)
+  revalidatePath(menuPath(business))
+  revalidatePath(`/usaha/${business}/outlet/${outlet}/stall`)
+  revalidatePath(`/usaha/${business}/outlet/${outlet}/menu`)
+  return { ok: true }
+}
+
 /** Hanya kategori kosong yang bisa dihapus (database menolak bila masih ada menunya). */
 export async function deleteCategory(business: string, category: string): Promise<CategoryResult> {
   const { supabase } = await requireUser()
