@@ -69,4 +69,11 @@ describe('peringatan HPP', () => {
       '3 menu terjual tanpa HPP: A, B, dan 1 lainnya.',
     )
   })
+
+  it('menyebut alasan bila ada (tahap I2)', () => {
+    const items = [{ ...item('Es Teh'), reason: 'no_bom' as const }, { ...item('Matcha'), reason: 'no_price' as const }]
+    expect(costGapText({ lines: 4, lines_without_cost: 2, items })).toBe(
+      '2 menu terjual tanpa HPP: Es Teh (belum ada BoM), Matcha (ada bahan tanpa harga awal).',
+    )
+  })
 })

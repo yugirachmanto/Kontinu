@@ -2,6 +2,7 @@
  * Settlement: tipe dan label untuk layar back office. Aturannya ditegakkan database
  * (public.settlement_preview, settle_day, reopen_day).
  */
+import { costGapReasonLabel, type CostGapReason } from './bom'
 import type { OrderType } from './order-types'
 import type { PaymentKind } from './payment-methods'
 import type { VoidReason } from './void'
@@ -159,11 +160,14 @@ export function signed(amount: number, format: (n: number) => string): string {
   return amount > 0 ? `+${format(amount)}` : amount < 0 ? `−${format(-amount)}` : format(0)
 }
 
-/** Hasil `day_cost_gaps`: baris terjual di hari itu yang menunya belum punya HPP. */
+/**
+ * Hasil `day_cost_gaps`: baris terjual di hari itu yang belum bisa diberi HPP, dengan alasannya
+ * (tahap I2: belum ada BoM, atau ada bahan tanpa harga awal).
+ */
 export interface DayCostGaps {
   lines: number
   lines_without_cost: number
-  items: { menu_item_id: string; name: string; qty: number; amount: number }[]
+  items: { menu_item_id: string; name: string; qty: number; amount: number; reason?: CostGapReason }[]
 }
 
 /**
@@ -172,7 +176,7 @@ export interface DayCostGaps {
  */
 export function costGapText(gaps: DayCostGaps | null | undefined, max = 5): string {
   if (!gaps || gaps.items.length === 0) return ''
-  const names = gaps.items.slice(0, max).map(i => i.name)
+  const names = gaps.items.slice(0, max).map(i => (i.reason ? `${i.name} (${costGapReasonLabel[i.reason]})` : i.name))
   const more = gaps.items.length - names.length
   return `${gaps.items.length} menu terjual tanpa HPP: ${names.join(', ')}${more > 0 ? `, dan ${more} lainnya` : ''}.`
 }

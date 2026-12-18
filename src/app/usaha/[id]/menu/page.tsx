@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Drawer } from '@/components/overlay'
 import { Select } from '@/components/select'
+import { withIndirect, type BomOverview } from '@/lib/bom'
 import { todayIn } from '@/lib/dashboard'
 import { formatAmount, formatRupiah, revenueGroupLabel, selectionRule, type RevenueGroup } from '@/lib/menu'
 import { activeProducts } from '@/lib/products'
@@ -46,8 +47,8 @@ export default async function MenuPage({
     supabase.from('modifier_groups').select('id, name, min_select, max_select, active').eq('business_id', id).order('name'),
     supabase.from('item_modifier_groups').select('menu_item_id, group_id').eq('business_id', id),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_menu' }),
-    // HPP hanya terbaca pemegang izin ubah menu dan hanya bila Inventory aktif; selain itu daftar ini kosong.
-    supabase.from('menu_costs').select('menu_item_id, cost').eq('business_id', id),
+    // HPP dari BoM (tahap I2): hanya bila Inventory aktif; selain itu fungsi menolak dan daftar ini kosong.
+    supabase.rpc('bom_overview', { target_business: id }),
     supabase.from('subscriptions').select('product, active_until').eq('business_id', id),
     // Tahap K1: stall khusus menu per outlet. Hanya outlet yang bisa diakses yang terbaca.
     supabase.from('outlets').select('id, code, name').eq('business_id', id).eq('active', true).order('code'),
@@ -65,16 +66,21 @@ export default async function MenuPage({
   const base = `/usaha/${id}/menu`
   const allItems = items.data as Item[]
   const allGroups = groups.data as Group[]
-  const costOf = new Map((costs.data ?? []).map(c => [c.menu_item_id as string, c.cost as number]))
+  const overview = costs.error ? null : (costs.data as BomOverview)
+  const bps = overview?.indirect_cost_bps ?? 0
+  const hasBom = new Set((overview?.menus ?? []).filter(m => m.version !== null).map(m => m.id))
+  const costOf = new Map(
+    (overview?.menus ?? []).flatMap(m => (m.cost?.direct == null ? [] : [[m.id, withIndirect(Number(m.cost.direct), bps)] as const])),
+  )
   const groupName = new Map(allGroups.map(g => [g.id, g.name]))
   const groupsOf = (itemId: string) => links.data.filter(l => l.menu_item_id === itemId).map(l => l.group_id as string)
   const itemsIn = (categoryId: string) => allItems.filter(i => i.category_id === categoryId)
 
   const editingItem = editable ? allItems.find(i => i.id === search.menu) : undefined
   const activeItems = allItems.filter(i => i.active).length
-  // Menu aktif di kategori aktif yang belum punya HPP: laporan laba dan jurnal HPP-nya jadi tidak lengkap.
+  // Menu aktif di kategori aktif yang belum punya BoM: laporan laba dan jurnal HPP-nya jadi tidak lengkap.
   const activeCategory = new Set(categories.data.filter(c => c.active).map(c => c.id as string))
-  const missingCost = (item: Item) => item.active && activeCategory.has(item.category_id) && !costOf.has(item.id)
+  const missingCost = (item: Item) => item.active && activeCategory.has(item.category_id) && !hasBom.has(item.id)
   const costGaps = showCost ? allItems.filter(missingCost) : []
   // Menu aktif di kategori nonaktif tidak tampil di POS (aturan sama dengan kasir dan server).
   const offPos = (item: Item) => item.active && !activeCategory.has(item.category_id)
@@ -138,24 +144,6 @@ export default async function MenuPage({
           </div>
           <span className="hint">Berlaku di semua outlet. Harga khusus per outlet diatur di halaman outlet, tab Menu.</span>
         </label>
-        {inventory && (
-        <label className="block">
-            HPP (Opsional)
-            <div className="relative mt-1">
-              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-muted">Rp</span>
-              <input
-                className="field mt-0 pl-10 font-mono"
-                name="cost"
-                inputMode="numeric"
-                defaultValue={item && costOf.has(item.id) ? formatAmount(costOf.get(item.id)!) : ''}
-                placeholder="6.500"
-              />
-            </div>
-            <span className="hint">
-              Biaya bahan langsung per porsi; tidak terlihat kasir. Belum dipakai di transaksi sampai HPP dari BoM tersedia.
-            </span>
-          </label>
-        )}
         <fieldset className="space-y-2">
           <legend className="mb-1">Pilihan Tambahan</legend>
           {choices.length === 0 ? (
@@ -241,10 +229,14 @@ export default async function MenuPage({
       {costGaps.length > 0 && (
         <div role="status" className="small rounded-md border border-line bg-surface-200 px-4 py-3">
           <p className="font-semibold">
-            {costGaps.length} menu aktif belum punya HPP
+            {costGaps.length} menu aktif belum punya BoM
           </p>
           <p className="mt-1 text-ink-muted">
-            Penjualannya tetap jalan, tapi laba dan jurnal HPP untuk menu ini belum bisa dihitung. Isi HPP lewat Ubah Menu:{' '}
+            Penjualannya tetap jalan, tapi HPP menu ini belum bisa dihitung. Lengkapi di{' '}
+            <Link href={`/usaha/${id}/bom`} className="font-semibold text-brand-strong underline">
+              BoM
+            </Link>
+            :{' '}
             {costGaps.slice(0, 5).map(i => i.name).join(', ')}
             {costGaps.length > 5 ? `, dan ${costGaps.length - 5} lainnya.` : '.'}
           </p>
@@ -321,7 +313,7 @@ export default async function MenuPage({
                           {statusTag(item)}
                           {showCost &&
                             (missingCost(item) ? (
-                              <span className="tag tag-warn">Belum Ada HPP</span>
+                              <span className="tag tag-warn">Belum Ada BoM</span>
                             ) : (
                               <span>HPP {costOf.has(item.id) ? <span className="font-mono">{formatRupiah(costOf.get(item.id)!)}</span> : '—'}</span>
                             ))}
@@ -374,7 +366,7 @@ export default async function MenuPage({
                         {showCost && (
                           <td className="text-right font-mono text-ink-muted">
                             {missingCost(item) ? (
-                              <span className="tag tag-warn font-sans">Belum Ada HPP</span>
+                              <span className="tag tag-warn font-sans">Belum Ada BoM</span>
                             ) : costOf.has(item.id) ? (
                               formatRupiah(costOf.get(item.id)!)
                             ) : (

@@ -280,8 +280,8 @@ export default async function SettlementPage({
           {inventory && (
             <Check ok={!costGap} warn title="Semua Menu Punya HPP">
               {costGap
-                ? `${costGap} Tidak menghalangi Settlement, tapi laba dan jurnal HPP hari ini belum lengkap. Isi HPP-nya di Daftar Menu.`
-                : 'Semua menu yang terjual sudah punya HPP.'}
+                ? `${costGap} Tidak menghalangi Settlement, tapi laba dan jurnal HPP hari ini belum lengkap. Lengkapi BoM atau harga awal bahannya sebelum Settlement agar HPP hari ini ikut terhitung.`
+                : 'Semua menu yang terjual punya BoM dan harga bahan; HPP dihitung saat Settlement.'}
             </Check>
           )}
           <Check ok={chk.differences.length === 0} warn title="Kas Sesuai">

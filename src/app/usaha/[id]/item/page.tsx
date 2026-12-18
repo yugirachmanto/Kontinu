@@ -9,7 +9,8 @@ import { formatAmount } from '@/lib/menu'
 import { formatBusinessDate } from '@/lib/shifts'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { requireUser } from '@/lib/supabase/server'
-import { addPurchaseUom, deletePurchaseUom, saveItem, saveItemOutlets, setDefaultPurchase } from './actions'
+import { formatUnitPrice } from '@/lib/bom'
+import { addPurchaseUom, deletePurchaseUom, saveItem, saveItemOutlets, setDefaultPurchase, setItemPrice } from './actions'
 import { ExcelMenu } from './excel-menu'
 import { CategoryFields, UomSelect } from './item-fields'
 import { ItemTabs } from './item-tabs'
@@ -89,6 +90,8 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
   const adding = canEdit && search.panel === 'tambah'
   const editing = all.find(i => i.id === search.item)
   const outletRows = editing && outlets.data.length > 1 ? await itemOutletRows(supabase, editing.id) : []
+  // Harga awal hanya terbaca pemegang Kelola Item Master atau Lihat Omzet; selain itu daftar kosong.
+  const priceRows = editing ? await itemPriceRows(supabase, editing.id) : []
   const removing = canEdit && editing ? rows.find(r => r.id === search.hapus && r.item_id === editing.id) : undefined
   const hidden = <input type="hidden" name="business" value={id} />
   const listHref = (extra: Record<string, string | undefined>) => {
@@ -333,6 +336,21 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
               deleteHref={row => listHref({ item: editing.id, hapus: row })}
             />
 
+            <PriceSection
+              business={id}
+              item={editing}
+              canEdit={canEdit}
+              stock={uomName.get(editing.stock_uom_id) ?? ''}
+              uomName={uomName}
+              units={[
+                ...purchaseOf(editing.id).current.map(r => ({ id: r.uom_id, factor: Number(r.factor) })),
+                { id: editing.stock_uom_id, factor: 1 },
+              ]}
+              defaultUom={editing.default_purchase_uom_id ?? editing.stock_uom_id}
+              rows={priceRows}
+              today={today}
+            />
+
             {outlets.data.length > 1 && (
               <section className="space-y-3">
                 <h3 className="heading">Aktif di Outlet</h3>
@@ -367,6 +385,15 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
 }
 
 type Client = Awaited<ReturnType<typeof requireUser>>['supabase']
+
+async function itemPriceRows(supabase: Client, item: string) {
+  const { data } = await supabase
+    .from('item_prices')
+    .select('id, valid_from, uom_id, uom_price, factor, unit_price')
+    .eq('item_id', item)
+    .order('valid_from', { ascending: false })
+  return (data ?? []).map(r => ({ ...r, uom_price: Number(r.uom_price), factor: Number(r.factor), unit_price: Number(r.unit_price) })) as PriceRow[]
+}
 
 async function itemOutletRows(supabase: Client, item: string) {
   const { data } = await supabase.from('item_outlets').select('outlet_id, active').eq('item_id', item)
@@ -506,6 +533,110 @@ function PurchaseSection({
               <input type="checkbox" name="default" className="check" defaultChecked={!item.default_purchase_uom_id} />
               Jadikan satuan beli bawaan
             </label>
+          </ActionForm>
+        </div>
+      )}
+    </section>
+  )
+}
+
+interface PriceRow {
+  id: string
+  valid_from: string
+  uom_id: string
+  uom_price: number
+  factor: number
+  unit_price: number
+}
+
+/**
+ * Harga awal (tahap I2): satu harga per item untuk seluruh usaha, berlaku mulai tanggalnya. Dipakai
+ * menghitung HPP dari BoM sampai Procurement aktif (nanti diganti Moving Average per outlet).
+ */
+function PriceSection({
+  business,
+  item,
+  canEdit,
+  stock,
+  uomName,
+  units,
+  defaultUom,
+  rows,
+  today,
+}: {
+  business: string
+  item: Item
+  canEdit: boolean
+  stock: string
+  uomName: Map<string, string>
+  units: { id: string; factor: number }[]
+  defaultUom: string
+  rows: PriceRow[]
+  today: string
+}) {
+  const current = rows.find(r => r.valid_from <= today)
+  const shown = rows.filter(r => r.valid_from > today || r === current)
+  const older = rows.filter(r => r.valid_from < today && r !== current).slice(0, 3)
+  const line = (r: PriceRow) =>
+    r.uom_id === item.stock_uom_id
+      ? `${formatUnitPrice(r.uom_price)} per ${stock}`
+      : `${formatUnitPrice(r.uom_price)} per ${uomName.get(r.uom_id)} (${formatUnitPrice(r.unit_price)} per ${stock})`
+  return (
+    <section className="space-y-3">
+      <div>
+        <h3 className="heading">Harga Awal</h3>
+        <p className="small text-ink-muted">
+          Harga beli untuk menghitung HPP dari BoM, satu harga untuk semua outlet. Harga berubah: isi harga baru dengan tanggal mulai berlaku;
+          penjualan yang sudah di-Settlement tidak berubah.
+        </p>
+      </div>
+      {rows.length === 0 ? (
+        <p className="small rounded-md border border-dashed border-line px-3 py-3 text-ink-muted">
+          {canEdit
+            ? 'Belum ada harga. Menu yang memakai item ini belum bisa dihitung HPP-nya.'
+            : 'Belum ada harga, atau Anda tidak punya izin melihatnya.'}
+        </p>
+      ) : (
+        <ul className="divide-y divide-line rounded-md border border-line">
+          {[...shown, ...older].map(r => (
+            <li key={r.id} className={`px-3 py-2 ${r === current || r.valid_from > today ? '' : 'text-ink-muted'}`}>
+              <span className="font-mono">{line(r)}</span>
+              <span className="small block text-ink-muted">
+                {r.valid_from > today ? 'Mulai' : r === current ? 'Berlaku sejak' : 'Dulu, sejak'} {formatBusinessDate(r.valid_from)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <div className="rounded-md border border-line p-3">
+          <ActionForm action={setItemPrice} submit="Simpan Harga" primary={false}>
+            <input type="hidden" name="business" value={business} />
+            <input type="hidden" name="item" value={item.id} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                Harga
+                <span className="relative mt-1 block">
+                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-muted">Rp</span>
+                  <input className="field mt-0 pl-10 font-mono" name="price" inputMode="decimal" required placeholder="250.000" />
+                </span>
+              </label>
+              <Select
+                label="Per Satuan"
+                name="uom"
+                defaultValue={units.some(u => u.id === defaultUom) ? defaultUom : item.stock_uom_id}
+                options={units.map(u => ({
+                  value: u.id,
+                  label: uomName.get(u.id) ?? '',
+                  hint: u.id === item.stock_uom_id ? 'Satuan stok' : `${formatFactor(u.factor)} ${stock}`,
+                }))}
+              />
+            </div>
+            <label className="block w-48">
+              Mulai Berlaku
+              <input className="field" type="date" name="from" defaultValue={today} min={today} required />
+            </label>
+            <span className="hint">Tanggal yang sama diisi lagi menimpa harga tanggal itu. Tanggal mundur tidak bisa.</span>
           </ActionForm>
         </div>
       )}
