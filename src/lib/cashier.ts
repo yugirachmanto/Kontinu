@@ -15,3 +15,14 @@ export function differenceKind(difference: number): DifferenceKind {
 }
 
 export const differenceName: Record<DifferenceKind, string> = { exact: 'Pas', over: 'Lebih', short: 'Kurang' }
+
+/** Jeda minimum antara dua pengambilan ulang data kasir saat aplikasi kembali ke layar depan. */
+export const REFRESH_GAP_MS = 30_000
+
+/**
+ * Ambil ulang data kasir (hari bisnis, izin) saat aplikasi kembali ke layar depan? Tidak bila
+ * pengambilan sebelumnya masih berjalan atau baru saja selesai.
+ */
+export function shouldRefresh(lastAt: number, now: number, busy: boolean, gap = REFRESH_GAP_MS): boolean {
+  return !busy && now - lastAt >= gap
+}

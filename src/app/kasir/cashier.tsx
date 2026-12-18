@@ -2,8 +2,8 @@
 
 import { History, LayoutDashboard, LogOut } from 'lucide-react'
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { differenceKind, differenceName } from '@/lib/cashier'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { differenceKind, differenceName, shouldRefresh } from '@/lib/cashier'
 import type { IdentityMode } from '@/lib/customer'
 import { deviceNumber, formatTime, pairedDeviceKey, type PairedDevice } from '@/lib/devices'
 import { formatAmount, formatRupiah, parsePrice } from '@/lib/menu'
@@ -297,6 +297,29 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
     else setState({ kind: 'unpaired' })
   }, [load])
 
+  // Saat aplikasi kembali ke layar depan, ambil ulang data dari server diam-diam (tanpa layar
+  // memuat), misalnya agar peringatan hari bisnis hilang setelah Settlement di back office.
+  const refresh = useRef({ at: Date.now(), busy: false })
+  useEffect(() => {
+    if (!device) return
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      const r = refresh.current
+      if (!shouldRefresh(r.at, Date.now(), r.busy)) return
+      r.busy = true
+      void load(device).finally(() => {
+        r.busy = false
+        r.at = Date.now()
+      })
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+  }, [device, load])
+
   // Simpan halaman kasir di tablet agar bisa dibuka tanpa internet.
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return
@@ -318,9 +341,11 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
   const pending = pendingEntries(entries).length
   const failed = failedEntries(entries).length
 
+  // Hanya saat modal bawaan berubah, agar isian kasir tidak tertimpa pengambilan ulang data.
+  const defaultCash = state.kind === 'ready' ? state.info.defaultCash : null
   useEffect(() => {
-    if (state.kind === 'ready' && !shift) setCash(formatAmount(state.info.defaultCash))
-  }, [state, shift])
+    if (defaultCash !== null && !shift) setCash(formatAmount(defaultCash))
+  }, [defaultCash, shift])
 
   async function openShift(event: FormEvent) {
     event.preventDefault()
