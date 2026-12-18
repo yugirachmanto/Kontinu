@@ -77,8 +77,8 @@ export function UomSelect({
               value={draft}
               maxLength={20}
               autoFocus
-              placeholder="Misalnya sak"
-              onChange={event => setDraft(event.target.value)}
+              placeholder="Misalnya SAK"
+              onChange={event => setDraft(event.target.value.toUpperCase())}
               onKeyDown={event => {
                 // Enter menyimpan satuan, bukan mengirim form item.
                 if (event.key === 'Enter') {

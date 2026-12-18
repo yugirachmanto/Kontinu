@@ -1,7 +1,7 @@
 import { Tabs } from '@/components/tabs'
 
-/** Tab Item Master: daftar item, kategori dan akun persediaannya, impor dari Excel. */
-export function ItemTabs({ business, canEdit }: { business: string; canEdit: boolean }) {
+/** Tab Item Master: daftar item dan kategori beserta akun persediaannya. Impor Excel ada di tombol di samping pencarian. */
+export function ItemTabs({ business }: { business: string }) {
   const base = `/usaha/${business}/item`
   return (
     <Tabs
@@ -9,7 +9,6 @@ export function ItemTabs({ business, canEdit }: { business: string; canEdit: boo
       tabs={[
         { href: base, label: 'Daftar Item' },
         { href: `${base}/kategori`, label: 'Kategori' },
-        ...(canEdit ? [{ href: `${base}/impor`, label: 'Impor dari Excel' }] : []),
       ]}
     />
   )

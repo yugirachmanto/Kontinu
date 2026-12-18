@@ -97,7 +97,7 @@ export default async function ItemCategoriesPage({ params, searchParams }: { par
           </Link>
         )}
       </div>
-      <ItemTabs business={id} canEdit={canEdit} />
+      <ItemTabs business={id} />
 
       <div className="space-y-3">
         {tops.map(cat => (

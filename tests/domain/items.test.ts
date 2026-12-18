@@ -143,8 +143,8 @@ describe('pemetaan dan rencana impor', () => {
     const plan = planImport(items, mapping, { uoms, categories, existing: [] }, false)
     expect(plan).toMatchObject({ created: 3, updated: 0, skipped: 0, problems: [] })
     expect(plan.payload.uoms).toEqual([
-      { key: 'u1', name: 'Sak' },
-      { key: 'u2', name: 'Dus' },
+      { key: 'u1', name: 'SAK' },
+      { key: 'u2', name: 'DUS' },
     ])
     expect(plan.payload.categories).toEqual([
       { key: 's1', name: 'Mie & Pasta', parent: 'kering' },

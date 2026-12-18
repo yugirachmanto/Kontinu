@@ -1,8 +1,9 @@
+import { ArrowLeft } from 'lucide-react'
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { PageTitle } from '@/components/page-title'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { requireUser } from '@/lib/supabase/server'
-import { ItemTabs } from '../item-tabs'
 import { ImportItems } from './import-items'
 
 /** Impor Item Master dari Excel (tahap I1): unggah, petakan, periksa, lalu simpan sekaligus. */
@@ -22,11 +23,13 @@ export default async function ImportItemsPage({ params }: { params: Promise<{ id
 
   return (
     <div className="space-y-6">
-      <PageTitle title="Item Master">
-        Unggah berkas Excel dari templat Kontinu. Isinya diperiksa dulu dan baru disimpan setelah Anda menyetujui; semua tersimpan sekaligus atau
-        tidak sama sekali.
+      <Link href={`/usaha/${id}/item`} className="small inline-flex items-center gap-1 font-semibold text-brand">
+        <ArrowLeft className="size-4" />
+        Daftar Item
+      </Link>
+      <PageTitle title="Impor Item dari Excel">
+        Isinya diperiksa dulu dan baru disimpan setelah Anda menyetujui; semua tersimpan sekaligus atau tidak sama sekali.
       </PageTitle>
-      <ItemTabs business={id} canEdit={canEdit} />
       <ImportItems
         business={id}
         uoms={uoms.data}

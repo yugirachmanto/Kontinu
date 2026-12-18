@@ -102,7 +102,7 @@ export default async function UomsPage({ params, searchParams }: { params: Promi
             {hidden}
             <label className="block">
               Nama Satuan
-              <input className="field" name="name" maxLength={20} autoFocus required placeholder="Misalnya sak" />
+              <input className="field uppercase" name="name" maxLength={20} autoFocus required placeholder="Misalnya SAK" />
               <span className="hint">Tulis seperti di nota pembelian. Satuan juga bisa ditambah langsung dari form item.</span>
             </label>
           </ActionForm>
@@ -116,7 +116,7 @@ export default async function UomsPage({ params, searchParams }: { params: Promi
             <input type="hidden" name="uom" value={editing.id} />
             <label className="block">
               Nama Satuan
-              <input className="field" name="name" defaultValue={editing.name} maxLength={20} autoFocus required />
+              <input className="field uppercase" name="name" defaultValue={editing.name} maxLength={20} autoFocus required />
               <span className="hint">Nama baru langsung dipakai di semua item yang memakai satuan ini.</span>
             </label>
             <label className="flex cursor-pointer items-center gap-3">

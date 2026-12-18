@@ -303,7 +303,7 @@ export function planImport(
     const key = normalize(name)
     if (!newUoms.has(key)) {
       newUoms.set(key, `new:u${newUoms.size + 1}`)
-      payload.uoms.push({ key: `u${newUoms.size}`, name: name.trim().slice(0, 20) })
+      payload.uoms.push({ key: `u${newUoms.size}`, name: name.trim().toUpperCase().slice(0, 20) })
     }
     return newUoms.get(key)!
   }

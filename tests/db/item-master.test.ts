@@ -24,7 +24,7 @@ const fails = async (user: string | null, sql: string) => {
   return 'berhasil'
 }
 
-const uom = async (name: string, at = business) => (await one(users.owner, `select id from uoms where business_id = '${at}' and name = '${name}'`)).id as string
+const uom = async (name: string, at = business) => (await one(users.owner, `select id from uoms where business_id = '${at}' and name = upper('${name}')`)).id as string
 const category = async (name: string) => (await one(users.owner, `select id from item_categories where business_id = '${business}' and name = '${name}'`)).id as string
 
 async function addItem(code: string, name: string, cat: string, stock: string, extra = '') {
@@ -84,14 +84,14 @@ describe('dengan Inventory', () => {
 
   it('satuan dan kategori bawaan terisi; kategori terpetakan ke akun persediaan', async () => {
     expect((await rows(users.owner, `select name from uoms where business_id = '${business}' order by position`)).map(r => r.name)).toEqual([
-      'gram',
-      'kg',
-      'ml',
-      'liter',
-      'pcs',
-      'butir',
-      'ikat',
-      'bungkus',
+      'GRAM',
+      'KG',
+      'ML',
+      'LITER',
+      'PCS',
+      'BUTIR',
+      'IKAT',
+      'BUNGKUS',
     ])
     const cats = await rows(
       users.owner,
@@ -113,6 +113,11 @@ describe('dengan Inventory', () => {
     expect(await fails(users.cashier, `insert into uoms (business_id, name) values ('${business}', 'sak')`)).toMatch(/row-level security/)
     await as(users.manager, `insert into uoms (business_id, name) values ('${business}', 'sak')`)
     expect(await fails(users.owner, `insert into uoms (business_id, name) values ('${business}', ' SAK ')`)).toMatch(/duplicate|unique/)
+    // Nama satuan selalu disimpan huruf besar, juga saat diubah.
+    expect((await one(users.owner, `select name from uoms where business_id = '${business}' and name = 'SAK'`)).name).toBe('SAK')
+    await as(users.owner, `update uoms set name = ' Karung ' where business_id = '${business}' and name = 'SAK'`)
+    expect((await one(users.owner, `select name from uoms where business_id = '${business}' and name = 'KARUNG'`)).name).toBe('KARUNG')
+    await as(users.owner, `update uoms set name = 'sak' where business_id = '${business}' and name = 'KARUNG'`)
   })
 
   it('subkategori hanya dua tingkat dan tanpa akun sendiri', async () => {
@@ -238,7 +243,7 @@ describe('impor', () => {
       users.owner,
       `select i.id, d.name as def, s.name as sub from items i left join uoms d on d.id = i.default_purchase_uom_id left join item_categories s on s.id = i.subcategory_id where i.code = 'MIE-01'`,
     )
-    expect(mie).toMatchObject({ def: 'dus', sub: 'Mie & Pasta' })
+    expect(mie).toMatchObject({ def: 'DUS', sub: 'Mie & Pasta' })
     expect(Number((await db.query<{ f: string }>(`select app.purchase_factor('${mie.id}', '${await uom('dus')}', app.today()) as f`)).rows[0]!.f)).toBe(40)
     expect((await one(users.owner, `select name from items where code = 'BRS-01'`)).name).toBe('Beras')
   })
@@ -267,9 +272,9 @@ describe('impor', () => {
     expect((await one(users.owner, `select import_items('${business}', ${q(payload)}) as r`)).r).toEqual({ created: 0, updated: 1, skipped: 0 })
     const versions = await rows(users.owner, `select u.name, p.factor::float as factor from item_purchase_uoms p join uoms u on u.id = p.uom_id where p.item_id = '${mie}' order by u.name, p.valid_from`)
     expect(versions).toEqual([
-      { name: 'bungkus', factor: 5 },
-      { name: 'dus', factor: 40 },
-      { name: 'dus', factor: 36 },
+      { name: 'BUNGKUS', factor: 5 },
+      { name: 'DUS', factor: 40 },
+      { name: 'DUS', factor: 36 },
     ])
     expect((await one(users.owner, `select name, subcategory_id from items where id = '${mie}'`)).name).toBe('Mie Instan Goreng')
   })
@@ -285,14 +290,14 @@ describe('impor', () => {
     }
     expect(await fails(users.owner, `select import_items('${business}', ${q(payload)})`)).toMatch(/BAD-01/)
     expect(Number((await one(users.owner, `select count(*) as n from items where business_id = '${business}'`)).n)).toBe(before)
-    expect(await rows(users.owner, `select id from uoms where name = 'karung'`)).toEqual([])
+    expect(await rows(users.owner, `select id from uoms where name = 'KARUNG'`)).toEqual([])
   })
 
   it('kasir dan usaha lain ditolak; ref dari usaha lain ditolak', async () => {
     const payload = { items: [{ code: 'Z1', name: 'Z', category: await category('Bahan Kering'), stock_uom: await uom('gram'), purchase: [] }] }
     expect(await fails(users.cashier, `select import_items('${business}', ${q(payload)})`)).toMatch(/izin Kelola Item Master/)
     expect(await fails(users.otherOwner, `select import_items('${business}', ${q(payload)})`)).toMatch(/izin Kelola Item Master/)
-    const otherGram = (await db.query<{ id: string }>(`select id from uoms where business_id = '${other}' and name = 'gram'`)).rows[0]!.id
+    const otherGram = (await db.query<{ id: string }>(`select id from uoms where business_id = '${other}' and name = 'GRAM'`)).rows[0]!.id
     const foreign = { items: [{ code: 'Z1', name: 'Z', category: await category('Bahan Kering'), stock_uom: otherGram, purchase: [] }] }
     expect(await fails(users.owner, `select import_items('${business}', ${q(foreign)})`)).toMatch(/foreign key/)
   })

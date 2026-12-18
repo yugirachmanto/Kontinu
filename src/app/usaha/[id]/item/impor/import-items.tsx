@@ -1,8 +1,8 @@
 'use client'
 
-import { CheckCircle2, Download, FileSpreadsheet, TriangleAlert } from 'lucide-react'
+import { CheckCircle2, FileSpreadsheet, TriangleAlert, Upload } from 'lucide-react'
 import Link from 'next/link'
-import { useMemo, useState, useTransition, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useTransition, type ReactNode } from 'react'
 import { Select } from '@/components/select'
 import {
   defaultMapping,
@@ -17,7 +17,8 @@ import {
   type Mapping,
   type Named,
 } from '@/lib/items'
-import { readXlsx } from '@/lib/xlsx-read'
+import { readXlsx, type ReadCell } from '@/lib/xlsx-read'
+import { importKey, type PendingImport } from '../excel-menu'
 import { importItems, type ImportResult } from '../actions'
 
 const maxBytes = 5 * 1024 * 1024
@@ -50,31 +51,62 @@ export function ImportItems({
   const existingCodes = useMemo(() => new Set(existing.map(e => e.code.toUpperCase())), [existing])
   const repeated = items?.filter(i => existingCodes.has(i.code.toUpperCase())).length ?? 0
 
-  async function read(input: HTMLInputElement) {
-    const chosen = input.files?.[0]
+  /** Baris dari Excel → item; masalah per baris ditandai di layar, masalah berkas jadi pesan. */
+  function load(name: string, rows: ReadCell[][]) {
     setResult(null)
     setError('')
-    if (!chosen) return
-    if (chosen.size > maxBytes) {
-      setError('Berkas lebih dari 5 MB. Pecah menjadi beberapa berkas.')
-      return
-    }
     try {
-      const rows = await readXlsx(new Uint8Array(await chosen.arrayBuffer()))
       const parsed = readItemRows(rows)
       if (parsed.error) throw new Error(parsed.error)
       if (!parsed.items.length) throw new Error('Tidak ada baris item di bawah kepala tabel.')
       if (parsed.items.length > 2000) throw new Error('Paling banyak 2.000 item sekali impor. Pecah menjadi beberapa berkas.')
       setItems(parsed.items)
       setMapping(defaultMapping(findUnknowns(parsed.items, uoms, categories)))
-      setFile(chosen.name)
+      setFile(name)
     } catch (e) {
       setItems(null)
-      setFile(null)
+      setFile(name)
       setError(e instanceof Error ? e.message : 'Berkas tidak bisa dibaca.')
     }
-    input.value = ''
   }
+
+  async function read(input: HTMLInputElement) {
+    const chosen = input.files?.[0]
+    input.value = ''
+    if (!chosen) return
+    if (chosen.size > maxBytes) {
+      setItems(null)
+      setFile(chosen.name)
+      setError('Berkas lebih dari 5 MB. Pecah menjadi beberapa berkas.')
+      return
+    }
+    try {
+      load(chosen.name, await readXlsx(new Uint8Array(await chosen.arrayBuffer())))
+    } catch (e) {
+      setItems(null)
+      setFile(chosen.name)
+      setError(e instanceof Error ? e.message : 'Berkas tidak bisa dibaca.')
+    }
+  }
+
+  // Berkas yang diunggah dari tombol Excel di Daftar Item: dibaca sekali, lalu dibuang.
+  useEffect(() => {
+    const key = importKey(business)
+    const stored = sessionStorage.getItem(key)
+    if (!stored) return
+    sessionStorage.removeItem(key)
+    try {
+      const pending = JSON.parse(stored) as PendingImport
+      if (pending.rows) load(pending.name, pending.rows)
+      else {
+        setFile(pending.name)
+        setError(pending.error ?? 'Berkas tidak bisa dibaca.')
+      }
+    } catch {
+      setError('Berkas tidak bisa dibaca. Unggah lagi.')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [business])
 
   function save() {
     if (!plan) return
@@ -111,29 +143,27 @@ export function ImportItems({
   return (
     <div className="space-y-6">
       <section className="space-y-3 rounded-md border border-line bg-surface-200 p-4">
-        <div className="flex flex-wrap items-start gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <FileSpreadsheet className="size-6 shrink-0 text-brand" />
-          <div className="min-w-0 flex-1">
-            <h2 className="font-semibold">{file ?? 'Pilih Berkas Excel'}</h2>
+          <div className="min-w-0 flex-1 basis-48">
+            <h2 className="truncate font-semibold">{file ?? 'Belum Ada Berkas'}</h2>
             <p className="small text-ink-muted">
-              Pakai templat Kontinu. Satu baris satu item; item dengan beberapa satuan beli ditulis di beberapa baris dengan Kode Item yang sama.
-              Templat berisi item yang sudah ada, jadi bisa juga dipakai untuk mengubah sekaligus.
+              {file
+                ? 'Periksa pemetaan dan pratinjau di bawah. Belum ada yang tersimpan.'
+                : 'Pilih berkas Excel dari templat Kontinu. Item dengan beberapa satuan beli ditulis di beberapa baris dengan Kode Item yang sama.'}
             </p>
           </div>
-          <a href={`${base}/templat`} className="btn">
-            <Download className="size-4" />
-            Unduh Templat
-          </a>
+          <label className="btn cursor-pointer">
+            <Upload className="size-4" />
+            {file ? 'Ganti Berkas' : 'Pilih Berkas'}
+            <input
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              className="sr-only"
+              onChange={event => void read(event.currentTarget)}
+            />
+          </label>
         </div>
-        <label className="block">
-          <span className="sr-only">Berkas Excel</span>
-          <input
-            type="file"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            className="field file:mr-3 file:rounded file:border-0 file:bg-surface-100 file:px-3 file:py-1"
-            onChange={event => void read(event.currentTarget)}
-          />
-        </label>
         {error && (
           <p role="alert" className="small text-error">
             {error}
@@ -155,14 +185,14 @@ export function ImportItems({
               {unknowns.uoms.length > 0 && (
                 <MapGroup title="Satuan">
                   {unknowns.uoms.map(u => (
-                    <MapRow key={u} from={u}>
+                    <MapRow key={u} from={u.toUpperCase()}>
                       <Select
                         label={`Padanan satuan ${u}`}
                         hideLabel
                         name={`uom-${normalize(u)}`}
                         defaultValue={mapping.uoms[normalize(u)] ?? 'new'}
                         onChange={v => choose('uoms', normalize(u), v)}
-                        options={[{ value: 'new', label: `Buat Satuan "${u}"` }, ...uoms.map(x => ({ value: x.id, label: x.name }))]}
+                        options={[{ value: 'new', label: `Buat Satuan "${u.toUpperCase()}"` }, ...uoms.map(x => ({ value: x.id, label: x.name }))]}
                       />
                     </MapRow>
                   ))}
@@ -276,11 +306,11 @@ export function ImportItems({
                           {item.category}
                           {item.subcategory && <span className="small block text-ink-muted">{item.subcategory}</span>}
                         </td>
-                        <td>{item.stockUom}</td>
+                        <td>{item.stockUom.toUpperCase()}</td>
                         <td className="small">
                           {item.purchase.map(p => (
                             <span key={p.line} className="block whitespace-nowrap">
-                              1 {p.uom} = {p.factor ?? '?'} {item.stockUom}
+                              1 {p.uom.toUpperCase()} = {p.factor ?? '?'} {item.stockUom.toUpperCase()}
                               {item.defaultPurchase === p.uom && <span className="tag ml-1">Bawaan</span>}
                             </span>
                           ))}
@@ -305,9 +335,9 @@ export function ImportItems({
             <p className="small mr-auto text-ink-muted">
               {plan.created} baru, {plan.updated} ditimpa, {plan.skipped} dilewati, {plan.problems.length} bermasalah.
             </p>
-            <button type="button" className="btn" onClick={() => setItems(null)} disabled={pending}>
+            <Link href={base} className="btn" aria-disabled={pending}>
               Batal
-            </button>
+            </Link>
             <button type="button" className="btn btn-primary" onClick={save} disabled={pending || plan.payload.items.length === 0}>
               {pending ? 'Menyimpan…' : `Simpan ${plan.payload.items.length} Item`}
             </button>

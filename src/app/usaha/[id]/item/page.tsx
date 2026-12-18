@@ -1,4 +1,4 @@
-import { Download, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Confirm, Drawer } from '@/components/overlay'
@@ -10,6 +10,7 @@ import { formatBusinessDate } from '@/lib/shifts'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { requireUser } from '@/lib/supabase/server'
 import { addPurchaseUom, deletePurchaseUom, saveItem, saveItemOutlets, setDefaultPurchase } from './actions'
+import { ExcelMenu } from './excel-menu'
 import { CategoryFields, UomSelect } from './item-fields'
 import { ItemTabs } from './item-tabs'
 
@@ -156,10 +157,6 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
             Bahan dan barang yang distok. Satu item punya satu satuan stok dan boleh punya beberapa satuan beli, misalnya dus, pack, dan pcs.
           </PageTitle>
         </div>
-        <Link href={`${base}/templat`} prefetch={false} className="btn">
-          <Download className="size-4" />
-          Unduh Excel
-        </Link>
         {canEdit && (
           <Link href={listHref({ panel: 'tambah' })} scroll={false} className="btn btn-primary">
             <Plus className="size-4" />
@@ -167,7 +164,7 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
           </Link>
         )}
       </div>
-      <ItemTabs business={id} canEdit={canEdit} />
+      <ItemTabs business={id} />
 
       {!canEdit && (
         <p className="small rounded-md border border-line bg-surface-200 px-4 py-3 text-ink-muted">
@@ -176,13 +173,16 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
       )}
 
       <form className="flex flex-wrap items-end gap-3" action={base}>
-        <label className="block min-w-48 flex-1">
-          <span className="sr-only">Cari Item</span>
-          <span className="relative block">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted" />
-            <input className="field pl-9" name="q" defaultValue={search.q} placeholder="Cari kode atau nama" />
-          </span>
-        </label>
+        <div className="flex min-w-48 flex-1 items-center gap-2">
+          <label className="block flex-1">
+            <span className="sr-only">Cari Item</span>
+            <span className="relative block">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted" />
+              <input className="field pl-9" name="q" defaultValue={search.q} placeholder="Cari kode atau nama" />
+            </span>
+          </label>
+          <ExcelMenu business={id} canEdit={canEdit} />
+        </div>
         <div className="w-48">
           <Select
             label="Kategori"
@@ -216,14 +216,11 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
           <p className="font-semibold">{all.length === 0 ? 'Belum ada item' : 'Tidak ada item yang cocok'}</p>
           <p className="small mx-auto mt-1 max-w-md text-ink-muted">
             {all.length === 0
-              ? 'Tambah item satu per satu, atau impor sekaligus dari Excel dengan templat Kontinu.'
+              ? 'Tambah item satu per satu, atau impor sekaligus lewat tombol Excel di samping pencarian.'
               : 'Ganti kata pencarian, kategori, atau status.'}
           </p>
           {all.length === 0 && canEdit && (
             <div className="mt-4 flex justify-center gap-2">
-              <Link href={`${base}/impor`} className="btn">
-                Impor dari Excel
-              </Link>
               <Link href={listHref({ panel: 'tambah' })} scroll={false} className="btn btn-primary">
                 <Plus className="size-4" />
                 Tambah Item
