@@ -115,10 +115,10 @@ insert into public.outlet_category_stations (business_id, outlet_id, category_id
 insert into public.items (id, business_id, code, name, category_id, stock_uom_id)
   select '7e570000-0000-4000-8000-0000000000b0', '7e570000-0000-4000-8000-0000000000a1', 'UJI-01', 'Gula Uji',
     (select id from public.item_categories where business_id = '7e570000-0000-4000-8000-0000000000a1' and name = 'Bahan Kering'),
-    (select id from public.uoms where business_id = '7e570000-0000-4000-8000-0000000000a1' and name = 'gram');
+    (select id from public.uoms where business_id = '7e570000-0000-4000-8000-0000000000a1' and name = 'GRAM');
 insert into public.item_purchase_uoms (business_id, item_id, uom_id, factor)
   select '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000b0', id, 1000
-  from public.uoms where business_id = '7e570000-0000-4000-8000-0000000000a1' and name = 'kg';
+  from public.uoms where business_id = '7e570000-0000-4000-8000-0000000000a1' and name = 'KG';
 insert into public.table_areas (id, business_id, outlet_id, name) values
   ('7e570000-0000-4000-8000-0000000000a8', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'Teras Uji');
 insert into public.dining_tables (id, business_id, outlet_id, area_id, name) values
