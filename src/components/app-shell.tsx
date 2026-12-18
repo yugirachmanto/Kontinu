@@ -20,6 +20,8 @@ import {
   LogOut,
   Building2,
   Boxes,
+  Package,
+  Ruler,
   ChevronDown,
   Clock,
   Plus,
@@ -65,6 +67,8 @@ const icons = {
   plus: Plus,
   stock: Boxes,
   stall: ChefHat,
+  item: Package,
+  uom: Ruler,
   settings: Settings,
   money: Wallet,
 } satisfies Record<string, LucideIcon>

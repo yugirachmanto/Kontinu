@@ -28,7 +28,7 @@ export default async function BusinessLayout({ children, params }: { children: R
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
     // Produk aktif menentukan grup sidebar; database tetap menolak fungsi produk yang tidak aktif.
     supabase.from('subscriptions').select('product, active_until').eq('business_id', id),
-    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'take_order', 'view_sales', 'view_revenue', ...outletPermissions]),
+    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'take_order', 'view_sales', 'view_revenue', 'manage_items', ...outletPermissions]),
     ...approvalPermissions.map(p => supabase.rpc('can_i', { target_business: id, target_permission: p })),
   ])
   const canApprove = approve.some(r => r.data === true)
@@ -111,6 +111,13 @@ export default async function BusinessLayout({ children, params }: { children: R
                 : []),
               // Stall diatur per outlet (tab Stall); halaman ini memilih outletnya (tahap S1 dan K1).
               { href: `${base}/stall`, label: 'Stall', icon: 'stall' as const },
+            ]
+          : []),
+        // Item Master dan Satuan (tahap I1): bila Inventory aktif; anggota lain tetap bisa membaca datanya.
+        ...(inventory && (can.has('manage_items') || isManager)
+          ? [
+              { href: `${base}/item`, label: 'Item Master', icon: 'item' as const, match: { prefix: `${base}/item` } },
+              { href: `${base}/satuan`, label: 'Satuan', icon: 'uom' as const },
             ]
           : []),
         // Bagan Akun milik Core (pindah dari Pengaturan, alamat tetap): pemilik dan manager melihat, hanya pemilik yang mengubah.

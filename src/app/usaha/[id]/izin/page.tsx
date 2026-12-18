@@ -11,6 +11,8 @@ import {
   type Override,
   type Permission,
 } from '@/lib/permissions'
+import { todayIn } from '@/lib/dashboard'
+import { activeProducts } from '@/lib/products'
 import { roleName, type Role } from '@/lib/roles'
 import { requireUser } from '@/lib/supabase/server'
 import { saveMemberPermissions, saveRolePermissions } from './actions'
@@ -45,6 +47,8 @@ const permissionHelp: Record<Permission, string> = {
     'Membatalkan struk sebelum Settlement tanpa PIN, dan menyetujui void kasir lain dengan PIN.',
   close_day:
     'Settlement: menutup hari bisnis outlet yang boleh diakses setelah semua shift ditutup dan antrean kasir terkirim, lalu menyimpan ringkasannya. Shift berikutnya membuka hari bisnis baru.',
+  manage_items:
+    'Menambah dan mengubah Item Master, satuan, kategori item beserta akun persediaannya, satuan beli, dan item aktif per outlet, termasuk impor dari Excel. Hanya bila Inventory aktif.',
   reopen_day:
     'Membuka lagi hari terakhir yang sudah di-Settlement (paling lama 7 hari) untuk koreksi, dengan alasan. Settlement berikutnya menyimpan ringkasan versi baru.',
 }
@@ -52,15 +56,20 @@ const permissionHelp: Record<Permission, string> = {
 export default async function PermissionsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const { supabase, user } = await requireUser()
-  const [members, rolePermissions, memberPermissions] = await Promise.all([
+  const [members, rolePermissions, memberPermissions, subs] = await Promise.all([
     supabase.from('memberships').select('user_id, role, active').eq('business_id', id),
     supabase.from('role_permissions').select('role, permission, allowed').eq('business_id', id),
     supabase.from('member_permissions').select('user_id, permission, allowed').eq('business_id', id),
+    supabase.from('subscriptions').select('product, active_until').eq('business_id', id),
   ])
   if (members.error || rolePermissions.error || memberPermissions.error) throw new Error('Data tidak bisa dimuat')
   // Hanya untuk tampilan; fungsi database yang menolak bila bukan pemilik.
   const isOwner = members.data.some(m => m.user_id === user.id && m.role === 'owner' && m.active)
   if (!isOwner) notFound()
+
+  // Izin produk lain hanya tampil bila produknya aktif.
+  const inventory = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta')).has('purchasing_inventory')
+  const shown = permissions.filter(p => p !== 'manage_items' || inventory)
 
   const others = members.data.filter(m => m.role !== 'owner' && m.active)
   const profiles = await supabase
@@ -83,7 +92,7 @@ export default async function PermissionsPage({ params }: { params: Promise<{ id
         <PageTitle title="Izin">Pemilik selalu boleh semuanya. Atur per peran, lalu buat pengecualian untuk orang tertentu bila perlu.</PageTitle>
       </div>
 
-      {permissions.map(permission => (
+      {shown.map(permission => (
         <section key={permission} aria-labelledby={`izin-${permission}`} className="rounded-lg border border-line bg-surface-200">
           <div className="border-b border-line px-6 py-4">
             <h2 id={`izin-${permission}`} className="heading">

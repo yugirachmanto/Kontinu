@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { PageTitle } from '@/components/page-title'
 import { todayIn } from '@/lib/dashboard'
@@ -17,8 +18,17 @@ export default async function InventoryOnboardingPage({ params }: { params: Prom
       <div className="rounded-lg border border-line bg-surface-200 px-4 py-8 text-center">
         <p className="font-semibold">Inventory sudah aktif untuk usaha ini</p>
         <p className="small mx-auto mt-1 max-w-md text-ink-muted">
-          Halaman Item Master, Satuan, BoM, dan stok sedang disiapkan. Tim Kontinu akan menghubungi Anda untuk memulai onboarding.
+          Mulai dari Item Master: tambah item satu per satu atau impor dari Excel. BoM dan stok menyusul; tim Kontinu akan menghubungi Anda untuk
+          langkah berikutnya.
         </p>
+        <div className="mt-4 flex justify-center gap-2">
+          <Link href={`/usaha/${id}/satuan`} className="btn">
+            Satuan
+          </Link>
+          <Link href={`/usaha/${id}/item`} className="btn btn-primary">
+            Buka Item Master
+          </Link>
+        </div>
       </div>
     </div>
   )
