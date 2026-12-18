@@ -171,6 +171,25 @@ Semua yang ada sekarang, ditambah cetak otomatis tahap K2.
 
 ---
 
+## Tahap I1: Item Master dan UoM
+
+Hanya untuk usaha dengan Inventory aktif. Tabel di Core supaya produk lain (Accounting, Purchasing) memakai data yang sama.
+
+- `uoms`: satuan dasar per usaha (gram, ml, pcs, ...), bawaan terisi.
+- `items`: kode item (unik per usaha), nama, kategori, subkategori, satuan stok (Inventory UoM), akun persediaan CoA, aktif.
+- `item_purchase_uoms`: satuan beli (Purchase UoM), isi dalam satuan stok, berlaku mulai. Contoh: Beras, satuan stok gram, satuan beli sak = 5.000 gram. Kemasan berbeda dari vendor merujuk ke item yang sama.
+- Konversi berubah: buat baris baru dengan tanggal berlaku. Dokumen menyimpan konversi yang dipakai.
+- Item nonaktif keluar dari pilihan transaksi baru, tetap ada di histori.
+- `item_outlets`: item diaktifkan per outlet. Hanya item yang aktif di sebuah outlet yang bisa dipakai di stok, opname, dan BoM yang dijual di outlet itu. Bawaan saat item dibuat: aktif di semua outlet; pemilik bisa mematikan per outlet.
+- Layar: Item Master (daftar, cari, tambah, impor dari Excel dengan templat), Satuan.
+
+### Keputusan pemilik saat I1 dikerjakan (18 Desember)
+- Kategori item dua tingkat (kategori dan subkategori), terpisah dari kategori menu. Akun persediaan dipasang di kategori; item mewarisinya, boleh diganti per item. Subkategori ikut akun induknya. Kategori bawaan dipetakan ke akun persediaan template CoA (1.3.01.xxx).
+- Akun persediaan boleh kosong dulu; dipetakan saat tahap A2.
+- Satuan bawaan: gram, kg, ml, liter, pcs, butir, ikat, bungkus. Pilihan "Tambah Satuan" ada di baris paling bawah daftar satuan.
+- Satu item boleh punya banyak satuan beli (contoh Mie: dus = 40 pcs, pack = 5 pcs). Satuan stok selalu bisa dipakai membeli dengan isi 1. Satu satuan beli ditandai bawaan. Kemasan baru di lapangan ditambah saat verifikasi penerimaan (tahap Purchasing).
+- Impor Excel dengan templat Kontinu; setelah diunggah, nama satuan dan kategori yang belum ada dipetakan di layar (ke yang ada atau dibuat baru), kode yang sudah ada ditimpa atau dilewati, lalu disimpan sekaligus.
+
 ---
 
 Tahap berikutnya (K2, I1–I4, H1, A2, O1) dan daftar "Dicatat dari dokumen, belum dikerjakan" ada di instruksi asli dari pemilik (16 Desember 2026). Bagian tahap itu ditambahkan ke file ini saat tahapnya mulai dikerjakan.

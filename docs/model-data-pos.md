@@ -165,6 +165,17 @@ Milik Core, bukan produk POS atau Accounting, supaya setiap produk berjalan send
 - **Rekening dan kanal.** Tiap rekening dari profil menjadi akun di 1.1.02 (bank) atau 1.1.03 (e-wallet); bank pertama memegang peran `bank_default`. Tiap kanal online punya akun piutang sendiri di 1.2.01, aktif bila dicentang di profil atau aktif di outlet (`app.sales_channel_account`).
 - **Mengikuti profil.** Nama akun modal mengikuti bentuk usaha selama belum diganti pemilik; Modal Dasar hanya aktif untuk PT. PPN masukan aktif bila PKP; PPN keluaran aktif bila PKP atau ada outlet yang memungut PPN.
 
+## 5c. Item Master (Core, tahap I1)
+
+Milik Core supaya Inventory, Purchasing, dan Accounting memakai data yang sama; hanya terbaca bila produk Inventory aktif. Diubah dengan izin Kelola Item Master (`manage_items`, bawaan pemilik dan manager).
+
+- **Satuan.** `uoms(usaha, nama, posisi, aktif)`, nama unik per usaha tanpa beda huruf. Bawaan: gram, kg, ml, liter, pcs, butir, ikat, bungkus. Satuan yang masih jadi satuan stok item aktif tidak bisa dinonaktifkan.
+- **Kategori item.** `item_categories(usaha, induk, nama, akun persediaan)`, dua tingkat. Akun persediaan (akun aset bukan judul) hanya di kategori; subkategori ikut induknya. Sembilan kategori bawaan dipetakan ke akun persediaan template 1.3.01.001–009.
+- **Item.** `items(usaha, kode, nama, kategori, subkategori, satuan stok, satuan beli bawaan, akun persediaan, aktif)`. Kode unik per usaha tanpa beda huruf. Akun persediaan item kosong = ikut kategori. Satuan stok terkunci setelah item punya satuan beli.
+- **Satuan beli.** `item_purchase_uoms(item, satuan, isi, berlaku mulai)`: isi satu satuan beli dalam satuan stok. Konversi berubah = baris baru; baris tidak diubah, hanya boleh dihapus bila salah input. Satuan stok selalu berisi 1 tanpa didaftarkan. Untuk database: `app.purchase_factor(item, satuan, tanggal)`.
+- **Item per outlet.** `item_outlets(item, outlet, aktif)`, dibuat otomatis untuk setiap item dan outlet (bawaan aktif).
+- **Impor.** `import_items(usaha, payload)` membuat satuan, kategori, dan item sekaligus dalam satu transaksi; kode yang sudah ada ditimpa atau dilewati. Berkas Excel dibaca di browser (`src/lib/xlsx-read.ts`), dipetakan di layar (`src/lib/items.ts`), lalu dikirim.
+
 ## 6. Belum dibuat di versi pertama
 
 Stok dan resep, pelanggan, promo, komisi platform. `menu_items` punya identitas tetap sehingga resep bisa ditempelkan belakangan.

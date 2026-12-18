@@ -32,6 +32,7 @@ const tables = [
   'voids', 'void_lines', 'refunds', 'settlements', 'device_queue_status', 'outbox_events',
   'table_orders', 'kitchen_tickets', 'receipt_settings', 'seatings',
   'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions', 'stations', 'outlet_category_stations',
+  'uoms', 'item_categories', 'items', 'item_purchase_uoms', 'item_outlets',
 ]
 
 // Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.
@@ -92,6 +93,7 @@ const functions = {
   admin_businesses: {},
   admin_set_product: { target_business: dummy, target_product: 'crm', active: true, until: null },
   admin_set_pos_mode: { target_outlet: dummy, mode: 'simple' },
+  import_items: { target_business: dummy, payload: { items: [] } },
 }
 
 const results = []

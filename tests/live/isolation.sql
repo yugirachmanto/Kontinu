@@ -111,6 +111,14 @@ insert into public.channel_item_prices (business_id, channel_id, menu_item_id, p
 insert into public.outlet_category_stations (business_id, outlet_id, category_id, station_id)
   select business_id, outlet_id, '7e570000-0000-4000-8000-0000000000a4', id from public.stations
   where outlet_id = '7e570000-0000-4000-8000-0000000000a2' and name = 'Dapur';
+-- Tahap I1: satuan dan kategori item bawaan dibuat otomatis bersama usaha; satu item dengan satuan beli.
+insert into public.items (id, business_id, code, name, category_id, stock_uom_id)
+  select '7e570000-0000-4000-8000-0000000000b0', '7e570000-0000-4000-8000-0000000000a1', 'UJI-01', 'Gula Uji',
+    (select id from public.item_categories where business_id = '7e570000-0000-4000-8000-0000000000a1' and name = 'Bahan Kering'),
+    (select id from public.uoms where business_id = '7e570000-0000-4000-8000-0000000000a1' and name = 'GRAM');
+insert into public.item_purchase_uoms (business_id, item_id, uom_id, factor)
+  select '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000b0', id, 1000
+  from public.uoms where business_id = '7e570000-0000-4000-8000-0000000000a1' and name = 'KG';
 insert into public.table_areas (id, business_id, outlet_id, name) values
   ('7e570000-0000-4000-8000-0000000000a8', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'Teras Uji');
 insert into public.dining_tables (id, business_id, outlet_id, area_id, name) values
@@ -218,7 +226,8 @@ declare
     'orders', 'order_items', 'order_item_modifiers', 'bills', 'payments', 'approver_pins',
     'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds',
     'settlements', 'device_queue_status', 'outbox_events', 'table_orders', 'kitchen_tickets', 'receipt_settings', 'seatings',
-    'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions', 'stations', 'outlet_category_stations'];
+    'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions', 'stations', 'outlet_category_stations',
+    'uoms', 'item_categories', 'items', 'item_purchase_uoms', 'item_outlets'];
   t text;
   col text;
   n bigint;
@@ -310,6 +319,19 @@ begin
     format('select count(*) from (select public.admin_set_pos_mode(%L, %L)) s', a1, 'simple'), 'deny:super admin');
   perform pg_temp.check('pemilik A mengubah kolom mode POS langsung: ditolak', owner_a,
     format('with x as (update public.outlets set pos_mode = %L where id = %L returning 1) select count(*) from x', 'simple', a1), 'deny:permission denied');
+  -- Tahap I1: Item Master hanya untuk usaha dengan Inventory aktif (usaha A belum).
+  perform pg_temp.check('pemilik A tanpa Inventory tidak melihat Item Master', owner_a,
+    format('select count(*) from public.items where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik A tanpa Inventory menambah satuan: ditolak', owner_a,
+    format('with x as (insert into public.uoms (business_id, name) values (%L, %L) returning 1) select count(*) from x', a, 'sak'), 'deny:row-level security');
+  perform pg_temp.check('pemilik A tanpa Inventory mengimpor item: ditolak', owner_a,
+    format('select count(*) from (select public.import_items(%L, %L::jsonb)) s', a, '{"items":[]}'), 'deny:Inventory tidak aktif');
+  perform pg_temp.check('pemilik B mengimpor item ke usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.import_items(%L, %L::jsonb)) s', a, '{"items":[]}'), 'deny:Inventory tidak aktif');
+  perform pg_temp.check('pemilik B mengubah item usaha A: 0 baris', owner_b,
+    format('with x as (update public.items set name = %L where business_id = %L returning 1) select count(*) from x', 'X', a), 'count=0');
+  perform pg_temp.check('pemilik B menghapus satuan beli usaha A: 0 baris', owner_b,
+    format('with x as (delete from public.item_purchase_uoms where business_id = %L returning 1) select count(*) from x', a), 'count=0');
   perform pg_temp.check('HPP menu tanpa Inventory: ditolak', owner_a,
     format('with x as (insert into public.menu_costs (business_id, menu_item_id, cost) values (%L, %L, 1000) returning 1) select count(*) from x', a, item_a), 'deny:row-level security');
   perform pg_temp.check('orang luar membuat usaha: ditolak', stranger,
