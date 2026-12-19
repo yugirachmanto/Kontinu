@@ -44,7 +44,7 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
   const search = await searchParams
   const { supabase } = await requireUser()
   const { canEdit } = await requireInventory(supabase, id)
-  const [items, categories, uoms, purchase, outlets] = await Promise.all([
+  const [items, categories, uoms, purchase, outlets, earliestResult] = await Promise.all([
     supabase
       .from('items')
       .select('id, code, name, category_id, subcategory_id, stock_uom_id, default_purchase_uom_id, active')
@@ -58,12 +58,15 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
       .eq('business_id', id)
       .order('valid_from', { ascending: false }),
     supabase.from('outlets').select('id, code, name, active, timezone, day_cutoff_minutes').eq('business_id', id).order('code'),
+    supabase.rpc('cost_earliest', { target_business: id }),
   ])
   if (items.error || categories.error || uoms.error || purchase.error || outlets.error) throw new Error('Data tidak bisa dimuat')
 
   const base = `/usaha/${id}/item`
   // Hari bisnis, bukan tanggal kalender: lewat tengah malam sebelum jam ganti hari masih hari kemarin.
   const today = businessToday(outlets.data.filter(o => o.active))
+  // Harga awal boleh bertanggal mundur sampai hari pertama data penjualan, di dalam periode yang belum dikunci.
+  const earliest = (earliestResult.data as string | null) ?? today
   const all = items.data as Item[]
   const uomName = new Map(uoms.data.map(u => [u.id, u.name]))
   const catName = new Map(categories.data.map(c => [c.id, c.name]))
@@ -351,6 +354,7 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
               defaultUom={editing.default_purchase_uom_id ?? editing.stock_uom_id}
               rows={priceRows}
               today={today}
+              earliest={earliest}
               expensed={expensed.has(editing.category_id) ? (catName.get(editing.category_id) ?? '') : null}
             />
 
@@ -566,6 +570,7 @@ function PriceSection({
   defaultUom,
   rows,
   today,
+  earliest,
   expensed,
 }: {
   business: string
@@ -577,6 +582,8 @@ function PriceSection({
   defaultUom: string
   rows: PriceRow[]
   today: string
+  /** Tanggal paling awal untuk harga awal. */
+  earliest: string
   /** Nama kategori bila item ini langsung dibebankan. */
   expensed: string | null
 }) {
@@ -648,9 +655,12 @@ function PriceSection({
             </div>
             <label className="block w-48">
               Mulai Berlaku
-              <input className="field" type="date" name="from" defaultValue={today} min={today} required />
+              <input className="field" type="date" name="from" defaultValue={today} min={earliest} required />
             </label>
-            <span className="hint">Tanggal yang sama diisi lagi menimpa harga tanggal itu. Tanggal mundur tidak bisa.</span>
+            <span className="hint">
+              Tanggal yang sama diisi lagi menimpa harga tanggal itu. Tanggal mundur paling awal {formatBusinessDate(earliest)}; HPP penjualan lama
+              diisi lewat Hitung Ulang HPP.
+            </span>
           </ActionForm>
         </div>
       )}

@@ -142,7 +142,7 @@ describe('dengan Inventory', () => {
     })
 
     it('tanggal mundur, satuan asing, dan harga nol ditolak', async () => {
-      expect(await fails(async () => as(users.owner, `select set_item_price('${item.gula}', '${await uom('GRAM')}', 16, '${await shift(-1)}')`))).toMatch(/tidak bisa mundur/)
+      expect(await fails(async () => as(users.owner, `select set_item_price('${item.gula}', '${await uom('GRAM')}', 16, '${await shift(-1)}')`))).toMatch(/paling awal/)
       expect(await fails(async () => as(users.owner, `select set_item_price('${item.gula}', '${await uom('ML')}', 16, '${await today()}')`))).toMatch(/bukan satuan stok/)
       expect(await fails(async () => as(users.owner, `select set_item_price('${item.gula}', '${await uom('GRAM')}', 0, '${await today()}')`))).toMatch(/lebih dari nol/)
     })
@@ -214,7 +214,7 @@ describe('dengan Inventory', () => {
       expect(await fails(async () => approve(users.owner, air))).toMatch(/tepat satu item/)
       expect(await fails(async () => approve(users.cashier, air))).toMatch(/pemilik atau manager/)
       await draft(users.owner, { menu_item_id: menu.air, kind: 'ready', lines: [{ item_id: item.air, qty: 1 }] })
-      expect(await fails(async () => approve(users.owner, air, await shift(-1)))).toMatch(/hari ini atau nanti/)
+      expect(await fails(async () => approve(users.owner, air, await shift(-1)))).toMatch(/paling awal/)
       await approve(users.owner, air)
 
       expect(await fails(async () => draft(users.owner, { menu_item_id: menu.teh, kind: 'produced', lines: [{ component_menu_id: menu.air, qty: 1 }] }))).toMatch(
