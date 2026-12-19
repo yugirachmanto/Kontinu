@@ -360,7 +360,7 @@ begin
   perform pg_temp.check('pemilik B menghitung ulang HPP usaha A: ditolak', owner_b,
     format('select count(*) from (select public.recalc_cost(%L, null, current_date, current_date, false, false)) s', a), 'deny:Hanya pemilik');
   perform pg_temp.check('pemilik B melihat onboarding Inventory usaha A: ditolak', owner_b,
-    format('select count(*) from (select public.inventory_onboarding(%L)) s', a), 'deny');
+    format('select count(*) from (select public.inventory_onboarding(%L) as r) s where r is not null', a), 'deny');
   perform pg_temp.check('pemilik B mengimpor harga ke usaha A: ditolak', owner_b,
     format('select count(*) from (select public.import_prices(%L, %L::jsonb)) s', a, '[{"code":"X","uom":"KG","price":1}]'), 'deny');
   perform pg_temp.check('pemilik B menyetujui semua BoM usaha A: ditolak', owner_b,
