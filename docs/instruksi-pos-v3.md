@@ -216,6 +216,23 @@ Hanya untuk usaha dengan Inventory aktif.
 - Penggunaan `item_outlets` belum ditegakkan di BoM (item nonaktif di sebuah outlet tetap terhitung bila ada di BoM).
 - Moving Average, harga rata-rata pembelian bulanan, dan harga beli terakhir menunggu tahap Purchasing.
 
+## Tahap I2b: Item yang langsung dibebankan
+
+Hanya untuk usaha dengan Inventory aktif. Disusun di atas I2.
+
+- Kategori item punya **Perlakuan Biaya**: Persediaan (bawaan; akun persediaan) atau **Langsung Dibebankan** (akun HPP atau beban, bukan akun judul). Subkategori ikut kategorinya. Contoh: Buah & Sayur ke Cost of Food - Fruit & Vegetable, air ke Production Supplies, kemasan ke Packaging & Disposables Cost, guest supplies ke Guest Supplies.
+- Item yang langsung dibebankan tetap boleh masuk BoM. Barisnya tampil beda (Langsung Dibebankan), biayanya Rp0 dan tidak bisa diubah; takarannya untuk dokumentasi resep. Item ini tidak perlu harga awal; harga awal yang diisi hanya acuan.
+- Menu tetap wajib punya BoM. Menu yang semua bahannya langsung dibebankan punya HPP 0 dan dianggap lengkap (tidak masuk cek HPP di Settlement).
+- Perlakuan dibaca saat Settlement; hari yang sudah Settlement tidak berubah. Pembebanan saat beli (jurnal ke akun beban) berjalan bersama Procurement.
+- Biaya Tidak Langsung tetap; layar BoM mengingatkan untuk menurunkan persennya bila kemasan sudah dibebankan langsung.
+- Perbaikan I1 dan I2: "hari ini" untuk harga awal, persetujuan BoM, ringkasan BoM, dan satuan beli hasil impor kini mengikuti **hari bisnis** outlet (jam ganti hari, bawaan 04.00), bukan tanggal kalender WIB. Dengan beberapa outlet dipakai hari bisnis paling awal. Sebelumnya BoM atau harga yang disetujui lewat tengah malam tidak dipakai untuk penjualan malam itu.
+
+### Keputusan pemilik saat I2b dikerjakan (19 Desember)
+- Tanda di kategori, bukan per item.
+- Item langsung dibebankan tetap di BoM dengan nilai 0, takaran untuk dokumentasi.
+- Menu tetap perlu BoM; HPP 0 bila semua bahannya langsung dibebankan.
+- Biaya Tidak Langsung tetap, dengan catatan di layar.
+
 ---
 
 Tahap berikutnya (K2, I1–I4, H1, A2, O1) dan daftar "Dicatat dari dokumen, belum dikerjakan" ada di instruksi asli dari pemilik (16 Desember 2026). Bagian tahap itu ditambahkan ke file ini saat tahapnya mulai dikerjakan.

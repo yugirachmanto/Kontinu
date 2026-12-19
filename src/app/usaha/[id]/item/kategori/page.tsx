@@ -3,11 +3,12 @@ import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Drawer } from '@/components/overlay'
 import { PageTitle } from '@/components/page-title'
-import { Select } from '@/components/select'
+import { costTreatmentLabel, type CostTreatment } from '@/lib/bom'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { requireUser } from '@/lib/supabase/server'
 import { ItemTabs } from '../item-tabs'
 import { addCategory, updateCategory } from './actions'
+import { CostTreatmentFields } from './cost-treatment-fields'
 
 type Search = { panel?: string; induk?: string; kategori?: string }
 
@@ -16,10 +17,15 @@ interface Category {
   parent_id: string | null
   name: string
   inventory_account_id: string | null
+  cost_treatment: CostTreatment
+  expense_account_id: string | null
   active: boolean
 }
 
-/** Kategori item (tahap I1). Akun persediaan dipasang di kategori; item dan subkategori mewarisinya. */
+/**
+ * Kategori item (tahap I1). Perlakuan biaya (tahap I2b) dan akunnya dipasang di kategori; item dan
+ * subkategori mewarisinya.
+ */
 export default async function ItemCategoriesPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Search> }) {
   const { id } = await params
   const search = await searchParams
@@ -28,16 +34,16 @@ export default async function ItemCategoriesPage({ params, searchParams }: { par
   const [categories, accounts, items] = await Promise.all([
     supabase
       .from('item_categories')
-      .select('id, parent_id, name, inventory_account_id, active')
+      .select('id, parent_id, name, inventory_account_id, cost_treatment, expense_account_id, active')
       .eq('business_id', id)
       .order('active', { ascending: false })
       .order('position')
       .order('name'),
     supabase
       .from('coa_accounts')
-      .select('id, code, name')
+      .select('id, code, name, account_type')
       .eq('business_id', id)
-      .eq('account_type', 'asset')
+      .in('account_type', ['asset', 'cogs', 'expense'])
       .eq('is_header', false)
       .eq('active', true)
       .order('code'),
@@ -56,12 +62,25 @@ export default async function ItemCategoriesPage({ params, searchParams }: { par
     if (i.subcategory_id) count.set(i.subcategory_id, (count.get(i.subcategory_id) ?? 0) + 1)
   }
   // Akun persediaan (1.3) di atas, akun aset lain di bawahnya.
+  const unset = { value: '', label: 'Belum Dipilih', hint: 'Diisi saat Bagan Akun disusun (tahap Accounting)' }
   const accountOptions = [
-    { value: '', label: 'Belum Dipilih', hint: 'Diisi saat Bagan Akun disusun (tahap Accounting)' },
-    ...[...accounts.data]
+    unset,
+    ...accounts.data
+      .filter(a => a.account_type === 'asset')
       .sort((a, b) => Number(!a.code.startsWith('1.3.')) - Number(!b.code.startsWith('1.3.')) || a.code.localeCompare(b.code))
       .map(a => ({ value: a.id, label: a.name, hint: a.code })),
   ]
+  // Akun HPP (5) di atas, akun beban (6, 7) di bawahnya.
+  const expenseOptions = [unset, ...accounts.data.filter(a => a.account_type !== 'asset').map(a => ({ value: a.id, label: a.name, hint: a.code }))]
+  const treatmentFields = (c?: Category) => (
+    <CostTreatmentFields
+      treatment={c?.cost_treatment ?? 'inventory'}
+      inventoryAccount={c?.inventory_account_id ?? ''}
+      expenseAccount={c?.expense_account_id ?? ''}
+      inventoryOptions={accountOptions}
+      expenseOptions={expenseOptions}
+    />
+  )
   const parentForNew = canEdit && search.panel === 'tambah' ? tops.find(c => c.id === search.induk) : undefined
   const adding = canEdit && search.panel === 'tambah'
   const editing = canEdit ? all.find(c => c.id === search.kategori) : undefined
@@ -86,8 +105,8 @@ export default async function ItemCategoriesPage({ params, searchParams }: { par
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1">
           <PageTitle title="Item Master">
-            Kategori mengelompokkan item dan menentukan akun persediaannya di Bagan Akun. Subkategori hanya untuk pengelompokan; akunnya ikut
-            kategori.
+            Kategori mengelompokkan item dan menentukan perlakuan biayanya: persediaan, atau langsung dibebankan saat dibeli. Subkategori hanya untuk
+            pengelompokan; perlakuan dan akunnya ikut kategori.
           </PageTitle>
         </div>
         {canEdit && (
@@ -106,10 +125,19 @@ export default async function ItemCategoriesPage({ params, searchParams }: { par
               <div className="min-w-0 flex-1">
                 <h2 className="font-semibold">
                   {cat.name}
+                  {cat.cost_treatment === 'expense' && <span className="tag tag-warn ml-2">{costTreatmentLabel('expense')}</span>}
                   {!cat.active && <span className="tag ml-2">Nonaktif</span>}
                 </h2>
                 <p className="small text-ink-muted">
-                  {cat.inventory_account_id ? (
+                  {cat.cost_treatment === 'expense' ? (
+                    cat.expense_account_id ? (
+                      <>
+                        Akun Beban: <span className="font-mono">{accountName.get(cat.expense_account_id) ?? 'Akun nonaktif'}</span>
+                      </>
+                    ) : (
+                      'Akun beban belum dipilih'
+                    )
+                  ) : cat.inventory_account_id ? (
                     <>
                       Akun Persediaan: <span className="font-mono">{accountName.get(cat.inventory_account_id) ?? 'Akun nonaktif'}</span>
                     </>
@@ -167,15 +195,7 @@ export default async function ItemCategoriesPage({ params, searchParams }: { par
                 placeholder={parentForNew ? 'Misalnya Beras & Tepung' : 'Misalnya Bahan Kering'}
               />
             </label>
-            {!parentForNew && (
-              <Select
-                label="Akun Persediaan"
-                name="account"
-                defaultValue=""
-                options={accountOptions}
-                help="Item di kategori ini dicatat ke akun ini saat stok bertambah atau dipakai."
-              />
-            )}
+            {!parentForNew && treatmentFields()}
           </ActionForm>
         </Drawer>
       )}
@@ -191,13 +211,12 @@ export default async function ItemCategoriesPage({ params, searchParams }: { par
               <input className="field" name="name" defaultValue={editing.name} maxLength={40} autoFocus required />
             </label>
             {!editing.parent_id && (
-              <Select
-                label="Akun Persediaan"
-                name="account"
-                defaultValue={editing.inventory_account_id ?? ''}
-                options={accountOptions}
-                help="Berlaku untuk semua item di kategori ini yang tidak punya akun sendiri."
-              />
+              <>
+                {treatmentFields(editing)}
+                <p className="small text-ink-muted">
+                  Perubahan perlakuan berlaku untuk Settlement berikutnya; hari yang sudah Settlement tidak berubah.
+                </p>
+              </>
             )}
             <label className="flex cursor-pointer items-center gap-3">
               <input type="checkbox" name="active" defaultChecked={editing.active} className="check" />

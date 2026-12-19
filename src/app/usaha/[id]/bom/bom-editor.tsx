@@ -13,8 +13,10 @@ export interface EditorItem {
   code: string
   name: string
   unit: string
-  /** Harga per satuan stok hari ini; null bila belum ada harga awal. */
+  /** Harga per satuan stok hari ini; null bila belum ada harga awal. 0 untuk item yang langsung dibebankan. */
   price: number | null
+  /** Kategorinya langsung dibebankan saat dibeli: di BoM bernilai 0, takarannya untuk dokumentasi. */
+  expensed: boolean
 }
 
 export interface EditorMenu {
@@ -103,15 +105,17 @@ export function BomEditor(props: Props) {
   const itemOptions = items.map(i => ({
     value: `item:${i.id}`,
     label: `${i.code} ${i.name}`,
-    hint: i.price === null ? `${i.unit}, belum ada harga` : i.unit,
+    hint: i.expensed ? `${i.unit}, langsung dibebankan` : i.price === null ? `${i.unit}, belum ada harga` : i.unit,
   }))
   const menuOptions = menus.map(m => ({ value: `menu:${m.id}`, label: m.name, hint: m.cost === null ? 'Menu, biaya belum lengkap' : 'Menu' }))
   const addOptions = kind === 'bundle' ? [...menuOptions, ...itemOptions] : itemOptions
   const plainItems = items.map(i => ({ value: i.id, label: `${i.code} ${i.name}`, hint: i.unit }))
+  const expensedRef = (ref: string) => ref.startsWith('item:') && itemOf.get(ref.slice(5))?.expensed === true
+  const hasExpensed = rows.some(r => r.action === 'add' && expensedRef(r.ref))
   const unitOf = (ref: string) => (ref.startsWith('item:') ? itemOf.get(ref.slice(5))?.unit : ref.startsWith('menu:') ? 'porsi' : '')
 
   return (
-    <form action={action} className="space-y-5">
+    <form action={action} className="space-y-8">
       <input type="hidden" name="business" value={props.business} />
       <input type="hidden" name="path" value={props.path} />
       <input type="hidden" name="target_param" value={props.targetParam} />
@@ -119,9 +123,9 @@ export function BomEditor(props: Props) {
       <input type="hidden" name="payload" value={payload} />
 
       {!modifier && (
-        <fieldset className="space-y-2">
-          <legend className="mb-1">Jenis Menu</legend>
-          <div className="grid gap-2 sm:grid-cols-3">
+        <fieldset className="space-y-3">
+          <legend className="heading">Jenis Menu</legend>
+          <div className="grid gap-2">
             {menuKinds.map(k => (
               <label
                 key={k.value}
@@ -146,8 +150,8 @@ export function BomEditor(props: Props) {
         </fieldset>
       )}
 
-      <fieldset className="space-y-2">
-        <legend className="mb-1">{modifier ? 'Perubahan Bahan' : 'Bahan per Porsi'}</legend>
+      <fieldset className="space-y-3">
+        <legend className="heading">{modifier ? 'Perubahan Bahan' : 'Bahan per Porsi'}</legend>
         {rows.length === 0 && (
           <p className="small rounded-md border border-dashed border-line px-3 py-3 text-ink-muted">
             {modifier
@@ -160,7 +164,7 @@ export function BomEditor(props: Props) {
         <ul className="space-y-2">
           {rows.map(r =>
             r.action === 'swap' ? (
-              <li key={r.key} className="grid gap-2 rounded-md border border-line p-3 sm:grid-cols-[1fr_1fr_6rem_auto] sm:items-end">
+              <li key={r.key} className="grid gap-2 rounded-md border border-line p-3 sm:grid-cols-2 sm:items-end">
                 <Select
                   label="Ganti Bahan"
                   name={`from-${r.key}`}
@@ -188,14 +192,17 @@ export function BomEditor(props: Props) {
                   />
                 </label>
                 <RemoveButton onClick={() => remove(r.key)} disabled={!canEdit} />
-                <span id={`ratio-${r.key}`} className="hint sm:col-span-4">
+                <span id={`ratio-${r.key}`} className="hint sm:col-span-2">
                   {r.ref
                     ? 'Takaran pengganti = takaran bahan asli di menu x rasio. Rasio 1: jumlahnya sama.'
                     : 'Bahan ini dihapus dari menu, misalnya Tanpa Gula.'}
                 </span>
               </li>
             ) : (
-              <li key={r.key} className="grid gap-2 rounded-md border border-line p-3 sm:grid-cols-[1fr_8rem_auto] sm:items-end">
+              <li
+                key={r.key}
+                className={`grid gap-2 rounded-md border p-3 sm:grid-cols-[1fr_8rem_auto] sm:items-end ${expensedRef(r.ref) ? 'border-dashed border-amber bg-surface-100' : 'border-line'}`}
+              >
                 <Select
                   label={kind === 'bundle' ? 'Menu atau Item' : 'Item'}
                   name={`ref-${r.key}`}
@@ -216,6 +223,12 @@ export function BomEditor(props: Props) {
                   />
                 </label>
                 <RemoveButton onClick={() => remove(r.key)} disabled={!canEdit} />
+                {expensedRef(r.ref) && (
+                  <p className="small flex flex-wrap items-center gap-2 text-ink-muted sm:col-span-3">
+                    <span className="tag tag-warn">Langsung Dibebankan</span>
+                    Biaya Rp0. Takaran untuk dokumentasi resep.
+                  </p>
+                )}
               </li>
             ),
           )}
@@ -237,21 +250,27 @@ export function BomEditor(props: Props) {
       </fieldset>
 
       {!modifier && (
-        <div className="rounded-md border border-line bg-surface-200 px-4 py-3">
-          <p className="small text-ink-muted">Perkiraan biaya hari ini, belum termasuk pilihan tambahan</p>
-          {cost === null ? (
-            <p className="font-semibold">Belum lengkap: ada bahan tanpa harga awal atau menu komponen tanpa BoM.</p>
-          ) : (
-            <p className="flex flex-wrap gap-x-6">
-              <span>
-                Bahan Langsung <span className="font-mono font-semibold">{formatRupiah(Math.round(cost))}</span>
-              </span>
-              <span>
-                HPP <span className="font-mono font-semibold">{formatRupiah(withIndirect(cost, props.bps))}</span>
-              </span>
+        <section className="space-y-3">
+          <div>
+            <h3 className="heading">Perkiraan Biaya</h3>
+            <p className="small text-ink-muted">
+              Memakai harga awal bahan hari ini, belum termasuk pilihan tambahan.
+              {hasExpensed && ' Bahan yang langsung dibebankan dihitung Rp0.'}
             </p>
+          </div>
+          {cost === null ? (
+            <p className="small rounded-md border border-dashed border-line px-3 py-3 text-ink-muted">
+              Belum bisa dihitung: ada bahan tanpa harga awal atau menu komponen tanpa BoM.
+            </p>
+          ) : (
+            <dl className="grid grid-cols-[1fr_auto] gap-y-2 rounded-md border border-line px-3 py-2">
+              <dt className="text-ink-muted">Bahan Langsung</dt>
+              <dd className="text-right font-mono">{formatRupiah(Math.round(cost))}</dd>
+              <dt className="text-ink-muted">HPP dengan Biaya Tidak Langsung</dt>
+              <dd className="text-right font-mono font-semibold">{formatRupiah(withIndirect(cost, props.bps))}</dd>
+            </dl>
           )}
-        </div>
+        </section>
       )}
 
       {state.message && (
@@ -274,7 +293,7 @@ function RemoveButton({ onClick, disabled }: { onClick: () => void; disabled: bo
   return (
     <button
       type="button"
-      className="btn btn-ghost btn-icon tip tip-left text-error"
+      className="btn btn-ghost btn-icon tip tip-left justify-self-end text-error"
       aria-label="Hapus Baris"
       data-tip="Hapus Baris"
       onClick={onClick}

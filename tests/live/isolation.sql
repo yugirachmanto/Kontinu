@@ -342,6 +342,8 @@ begin
   perform pg_temp.check('pemilik B menghapus satuan beli usaha A: 0 baris', owner_b,
     format('with x as (delete from public.item_purchase_uoms where business_id = %L returning 1) select count(*) from x', a), 'count=0');
   -- Tahap I2: harga awal dan BoM juga hanya dengan Inventory; usaha lain tidak bisa mengubah.
+  perform pg_temp.check('pemilik B mengubah perlakuan biaya kategori usaha A: 0 baris', owner_b,
+    format('with x as (update public.item_categories set cost_treatment = %L, inventory_account_id = null where business_id = %L and parent_id is null returning 1) select count(*) from x', 'expense', a), 'count=0');
   perform pg_temp.check('pemilik A tanpa Inventory tidak melihat BoM', owner_a,
     format('select count(*) from public.boms where business_id = %L', a), 'hidden');
   perform pg_temp.check('pemilik A tanpa Inventory menyimpan draf BoM: ditolak', owner_a,

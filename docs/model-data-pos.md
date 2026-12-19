@@ -186,6 +186,8 @@ Hanya terbaca bila Inventory aktif, oleh pemegang Kelola Item Master atau Lihat 
 - **Hitungan.** `app.menu_usage` (pemakaian item satu porsi, Paket diurai satu tingkat), `app.apply_modifier_usage` (tambah dan ganti dari pilihan tambahan), `app.line_direct_cost` (biaya bahan langsung, atau alasan kosong). `app.cost_day` mengisi `order_items.unit_direct_cost` dan `unit_cost` serta biaya compliment saat `settle_day`.
 - **Biaya tidak langsung.** `businesses.indirect_cost_bps` (basis poin, bawaan 1000 = 10 persen), diubah pemilik lewat `set_indirect_cost`.
 - **Ringkasan layar.** `bom_overview(usaha)`; angka biaya hanya untuk yang boleh melihat harga.
+- **Langsung dibebankan (I2b).** `item_categories.cost_treatment` (`inventory` bawaan, atau `expense`) dan `expense_account_id` (akun `cogs` atau `expense`, bukan judul; `app.check_expense_account`). Hanya di kategori; akun persediaan hanya untuk `inventory`, akun beban hanya untuk `expense`. `app.item_expensed(item)`; `app.line_direct_cost` melewati item ini (biaya 0, tanpa harga awal).
+- **Hari bisnis usaha.** `app.business_today(usaha)` = hari bisnis paling awal dari outlet aktif (cadangan tanggal WIB). Dipakai `set_item_price`, `approve_bom`, `bom_overview`, dan `import_items`; di layar `businessToday` (`src/lib/bom.ts`).
 
 ## 6. Belum dibuat di versi pertama
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { directCost, formatPercent, formatQty, menuKindLabel, parsePercent, parseQty, withIndirect, type BomLine } from '../../src/lib/bom'
+import { businessToday, costTreatmentLabel, directCost, formatPercent, formatQty, menuKindLabel, parsePercent, parseQty, withIndirect, type BomLine } from '../../src/lib/bom'
 
 describe('biaya bahan langsung', () => {
   const prices: Record<string, number> = { kopi: 250, susu: 18, gula: 15 }
@@ -71,5 +71,45 @@ describe('biaya tidak langsung dan angka', () => {
   it('label jenis menu', () => {
     expect(menuKindLabel('ready')).toBe('Siap Jual (RTD)')
     expect(menuKindLabel(null)).toBe('Belum Dipilih')
+  })
+})
+
+describe('hari ini untuk BoM dan harga awal', () => {
+  // 19 Desember 00.33 WIB = 18 Desember 17.33 UTC.
+  const now = new Date('2026-12-18T17:33:00Z')
+
+  it('sebelum jam ganti hari masih hari bisnis kemarin', () => {
+    expect(businessToday([{ timezone: 'Asia/Jakarta', day_cutoff_minutes: 240 }], now)).toBe('2026-12-18')
+    expect(businessToday([{ timezone: 'Asia/Jakarta', day_cutoff_minutes: 0 }], now)).toBe('2026-12-19')
+  })
+
+  it('beberapa outlet: hari bisnis paling awal; tanpa outlet: tanggal WIB', () => {
+    expect(
+      businessToday(
+        [
+          { timezone: 'Asia/Jayapura', day_cutoff_minutes: 0 },
+          { timezone: 'Asia/Jakarta', day_cutoff_minutes: 240 },
+        ],
+        now,
+      ),
+    ).toBe('2026-12-18')
+    expect(businessToday([], now)).toBe('2026-12-19')
+  })
+})
+
+describe('perlakuan biaya', () => {
+  it('label', () => {
+    expect(costTreatmentLabel('inventory')).toBe('Persediaan')
+    expect(costTreatmentLabel('expense')).toBe('Langsung Dibebankan')
+  })
+
+  it('bahan langsung dibebankan dihitung 0 lewat harganya', () => {
+    const price = (id: string) => ({ tomat: 0, mayo: 40 })[id] ?? null
+    const lines: BomLine[] = [
+      { action: 'add', item_id: 'tomat', qty: 100 },
+      { action: 'add', item_id: 'mayo', qty: 30 },
+    ]
+    expect(directCost(lines, price, () => null)).toBe(1200)
+    expect(directCost([lines[0]!], price, () => null)).toBe(0)
   })
 })

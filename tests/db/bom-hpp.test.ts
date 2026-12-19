@@ -22,8 +22,8 @@ const mod: Record<string, string> = {}
 const rows = async (user: string | null, sql: string) => (await as(user, sql)).rows
 const one = async (user: string | null, sql: string) => (await rows(user, sql))[0]!
 const q = (value: unknown) => `'${JSON.stringify(value).replace(/'/g, "''")}'::jsonb`
-const today = async () => (await db.query<{ d: string }>(`select app.today()::text as d`)).rows[0]!.d
-const shift = async (days: number) => (await db.query<{ d: string }>(`select (app.today() + ${days})::text as d`)).rows[0]!.d
+const today = async () => (await db.query<{ d: string }>(`select app.business_today('${business}')::text as d`)).rows[0]!.d
+const shift = async (days: number) => (await db.query<{ d: string }>(`select (app.business_today('${business}') + ${days})::text as d`)).rows[0]!.d
 
 const uom = async (name: string) => (await one(users.owner, `select id from uoms where business_id = '${business}' and name = '${name}'`)).id as string
 const draft = async (user: string, payload: Record<string, unknown>) =>
@@ -123,7 +123,7 @@ describe('dengan Inventory', () => {
         )
       ).id as string
     }
-    await as(users.owner, `insert into item_purchase_uoms (business_id, item_id, uom_id, factor) values ('${business}', '${item.kopi}', '${await uom('KG')}', 1000)`)
+    await as(users.owner, `insert into item_purchase_uoms (business_id, item_id, uom_id, factor, valid_from) values ('${business}', '${item.kopi}', '${await uom('KG')}', 1000, '${await today()}')`)
   })
 
   describe('harga awal', () => {
@@ -151,7 +151,7 @@ describe('dengan Inventory', () => {
       await as(users.owner, `select set_item_price('${item.gula}', '${await uom('GRAM')}', 20, '${await shift(7)}')`)
       await as(users.owner, `select set_item_price('${item.gula}', '${await uom('GRAM')}', 21, '${await shift(7)}')`)
       const p = await db.query<{ a: number; b: number; n: number }>(
-        `select app.item_unit_price('${item.gula}', app.today())::float as a, app.item_unit_price('${item.gula}', app.today() + 7)::float as b,
+        `select app.item_unit_price('${item.gula}', app.business_today('${business}'))::float as a, app.item_unit_price('${item.gula}', app.business_today('${business}') + 7)::float as b,
           (select count(*)::int from item_prices where item_id = '${item.gula}') as n`,
       )
       expect(p.rows[0]).toEqual({ a: 15, b: 21, n: 2 })
