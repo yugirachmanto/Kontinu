@@ -28,7 +28,7 @@ export default async function BusinessLayout({ children, params }: { children: R
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
     // Produk aktif menentukan grup sidebar; database tetap menolak fungsi produk yang tidak aktif.
     supabase.from('subscriptions').select('product, active_until').eq('business_id', id),
-    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'take_order', 'view_sales', 'view_revenue', 'manage_items', ...outletPermissions]),
+    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'take_order', 'view_sales', 'view_revenue', 'manage_items', 'manage_stock', 'approve_count', ...outletPermissions]),
     ...approvalPermissions.map(p => supabase.rpc('can_i', { target_business: id, target_permission: p })),
   ])
   const canApprove = approve.some(r => r.data === true)
@@ -89,11 +89,15 @@ export default async function BusinessLayout({ children, params }: { children: R
       label: productGroup.purchasing_inventory,
       collapsible: true,
       icon: 'stock',
-      // Stok, Opname, Store Request, dan Penerimaan menyusul (tahap I1–I3).
-      items:
-        inventory && isOwner
-          ? [{ href: `${base}/inventory/onboarding`, label: 'Onboarding Inventory', icon: 'stock' as const, short: 'Inventory' }]
-          : [],
+      // Store Request dan Penerimaan menyusul; Stok dan Opname ada sejak tahap I3b.
+      items: inventory
+        ? [
+            ...(can.has('manage_stock') || can.has('approve_count') || can.has('manage_items') || can.has('view_revenue')
+              ? [{ href: `${base}/stok`, label: 'Stok dan Opname', icon: 'stock' as const, short: 'Stok', match: { prefix: `${base}/stok` } }]
+              : []),
+            ...(isOwner ? [{ href: `${base}/inventory/onboarding`, label: 'Onboarding Inventory', icon: 'stock' as const, short: 'Inventory' }] : []),
+          ]
+        : [],
     },
     // Finance & Accounting, People & Execution, dan Marketing & CRM belum punya halaman: grupnya belum tampil.
     {

@@ -1,0 +1,144 @@
+'use client'
+
+import { CheckCircle2, TriangleAlert } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { useState, useTransition } from 'react'
+import { decideCount, saveCount } from '../../actions'
+
+interface Props {
+  business: string
+  outlet: string
+  count: string | null
+  opening: boolean
+  items: { id: string; label: string; uom: string }[]
+  initial: Record<string, string>
+  note: string
+  /** Draf milik orang lain: tidak bisa diubah di sini. */
+  resumable: boolean
+}
+
+/** Isi hasil hitung per item (stok sistem sengaja tidak ditampilkan), simpan sebagai draf, lalu ajukan. */
+export function CountForm({ business, outlet, count, opening, items, initial, note: initialNote, resumable }: Props) {
+  const router = useRouter()
+  const [values, setValues] = useState<Record<string, string>>(initial)
+  const [note, setNote] = useState(initialNote)
+  const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
+  const [busy, run] = useTransition()
+  const label = opening ? 'Stock Awal' : 'Opname'
+
+  function lines() {
+    const out: { item_id: string; qty: number }[] = []
+    for (const item of items) {
+      const raw = (values[item.id] ?? '').trim()
+      if (raw === '') continue
+      const qty = Number(raw.replace(',', '.'))
+      if (!Number.isFinite(qty) || qty < 0) {
+        setError(`${item.label}: isi jumlah hitung, nol atau lebih.`)
+        return null
+      }
+      out.push({ item_id: item.id, qty })
+    }
+    return out
+  }
+
+  function go(step: 'save' | 'submit' | 'cancel') {
+    setError(null)
+    setInfo(null)
+    run(async () => {
+      if (step === 'cancel') {
+        if (!count) return
+        const r = await decideCount(business, outlet, count, 'cancel')
+        if (!r.ok) return setError(r.message)
+        setValues({})
+        setNote('')
+        return router.refresh()
+      }
+      const body = lines()
+      if (!body) return
+      if (step === 'submit' && body.length === 0) return setError('Isi hasil hitung minimal satu item.')
+      const saved = await saveCount(business, outlet, count, body, note)
+      if (!saved.ok) return setError(saved.message)
+      if (step === 'submit') {
+        const r = await decideCount(business, outlet, saved.id!, 'submit')
+        if (!r.ok) return setError(r.message)
+      } else setInfo('Draf tersimpan.')
+      router.refresh()
+    })
+  }
+
+  if (items.length === 0) {
+    return <p className="small text-ink-muted">Belum ada item yang bisa dihitung di outlet ini. Item yang langsung dibebankan tidak distok.</p>
+  }
+  if (resumable) {
+    return (
+      <p className="small text-ink-muted">
+        Ada draf {label} dari anggota lain di outlet ini. Draf itu hanya bisa diubah dan diajukan oleh penghitungnya.
+      </p>
+    )
+  }
+
+  return (
+    <section className="space-y-4 rounded-md border border-line bg-surface-200 p-4">
+      <h2 className="heading">{count ? `Draf ${label}` : `${label} Baru`}</h2>
+      <p className="small text-ink-muted">Isi jumlah yang Anda hitung. Item yang dikosongkan tidak ikut dihitung dan stoknya tidak berubah.</p>
+      <div className="overflow-x-auto rounded-md border border-line">
+        <table className="data-table w-full">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th className="w-40">Hitung</th>
+              <th>Satuan</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map(item => (
+              <tr key={item.id}>
+                <td>{item.label}</td>
+                <td>
+                  <input
+                    className="field mt-0"
+                    inputMode="decimal"
+                    aria-label={`Hitung ${item.label}`}
+                    value={values[item.id] ?? ''}
+                    onChange={e => setValues(v => ({ ...v, [item.id]: e.target.value }))}
+                  />
+                </td>
+                <td>{item.uom}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <label className="block">
+        Catatan
+        <input className="field" value={note} maxLength={280} onChange={e => setNote(e.target.value)} />
+      </label>
+      {error && (
+        <p role="alert" className="small flex items-start gap-2 text-error">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+          {error}
+        </p>
+      )}
+      {info && (
+        <p role="status" className="small flex items-start gap-2 text-brand">
+          <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+          {info}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn" disabled={busy} onClick={() => go('save')}>
+          Simpan Draf
+        </button>
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => go('submit')}>
+          {busy ? 'Memproses…' : `Ajukan ${label}`}
+        </button>
+        {count && (
+          <button type="button" className="btn btn-danger" disabled={busy} onClick={() => go('cancel')}>
+            Batalkan Draf
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}

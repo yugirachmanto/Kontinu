@@ -49,6 +49,10 @@ const permissionHelp: Record<Permission, string> = {
     'Settlement: menutup hari bisnis outlet yang boleh diakses setelah semua shift ditutup dan antrean kasir terkirim, lalu menyimpan ringkasannya. Shift berikutnya membuka hari bisnis baru.',
   manage_items:
     'Menambah dan mengubah Item Master, satuan, kategori item beserta akun persediaannya, satuan beli, dan item aktif per outlet, termasuk impor dari Excel. Hanya bila Inventory aktif.',
+  manage_stock:
+    'Mencatat stok masuk dan menghitung stok (opname) di outlet yang boleh diakses, lalu mengajukan hasil hitungnya. Hanya bila Inventory aktif.',
+  approve_count:
+    'Menyetujui atau menolak opname yang diajukan orang lain. Penghitung tidak bisa menyetujui opname miliknya sendiri, termasuk pemilik. Opname pertama di sebuah outlet menjadi Stock Awal. Hanya bila Inventory aktif.',
   reopen_day:
     'Membuka lagi hari terakhir yang sudah di-Settlement (paling lama 7 hari) untuk koreksi, dengan alasan. Settlement berikutnya menyimpan ringkasan versi baru.',
 }
@@ -69,7 +73,7 @@ export default async function PermissionsPage({ params }: { params: Promise<{ id
 
   // Izin produk lain hanya tampil bila produknya aktif.
   const inventory = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta')).has('purchasing_inventory')
-  const shown = permissions.filter(p => p !== 'manage_items' || inventory)
+  const shown = permissions.filter(p => !['manage_items', 'manage_stock', 'approve_count'].includes(p) || inventory)
 
   const others = members.data.filter(m => m.role !== 'owner' && m.active)
   const profiles = await supabase
