@@ -189,6 +189,12 @@ Hanya terbaca bila Inventory aktif, oleh pemegang Kelola Item Master atau Lihat 
 - **Langsung dibebankan (I2b).** `item_categories.cost_treatment` (`inventory` bawaan, atau `expense`) dan `expense_account_id` (akun `cogs` atau `expense`, bukan judul; `app.check_expense_account`). Hanya di kategori; akun persediaan hanya untuk `inventory`, akun beban hanya untuk `expense`. `app.item_expensed(item)`; `app.line_direct_cost` melewati item ini (biaya 0, tanpa harga awal).
 - **Hari bisnis usaha.** `app.business_today(usaha)` = hari bisnis paling awal dari outlet aktif (cadangan tanggal WIB). Dipakai `set_item_price`, `approve_bom`, `bom_overview`, dan `import_items`; di layar `businessToday` (`src/lib/bom.ts`).
 
+## 5e. Hitung Ulang HPP dan tanggal mundur (Core, tahap I3a)
+
+- `cost_recalcs`: satu baris per penerapan Hitung Ulang HPP (outlet atau semua, rentang, mode, jumlah baris, HPP sebelum dan sesudah, rincian per hari). Hanya pemilik yang melihat; ditulis lewat `recalc_cost`; diaudit.
+- `app.cost_lock_from(usaha)` dan `app.cost_floor(usaha)`: batas tanggal terendah untuk harga awal, BoM, dan hitung ulang. Sementara sampai Bulan Final (A2).
+- Fungsi baru: `import_prices`, `import_boms`, `approve_all_boms`, `recalc_cost`, `inventory_onboarding`, `cost_earliest`. `set_item_price` dan `approve_bom` memakai batas itu.
+
 ## 6. Belum dibuat di versi pertama
 
 Stok dan resep, pelanggan, promo, komisi platform. `menu_items` punya identitas tetap sehingga resep bisa ditempelkan belakangan.

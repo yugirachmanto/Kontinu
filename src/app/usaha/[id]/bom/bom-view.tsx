@@ -31,11 +31,12 @@ type Client = Awaited<ReturnType<typeof requireUser>>['supabase']
 export async function BomView({ business, mode, open }: { business: string; mode: 'menu' | 'pilihan'; open?: string }) {
   const { supabase, user } = await requireUser()
   const { canEdit } = await requireInventory(supabase, business)
-  const [overview, me, categories, outlets] = await Promise.all([
+  const [overview, me, categories, outlets, earliestResult] = await Promise.all([
     supabase.rpc('bom_overview', { target_business: business }),
     supabase.from('memberships').select('role, active').eq('business_id', business).eq('user_id', user.id).maybeSingle(),
     supabase.from('menu_categories').select('id, name, active').eq('business_id', business).order('position').order('name'),
     supabase.from('outlets').select('timezone, day_cutoff_minutes').eq('business_id', business).eq('active', true),
+    supabase.rpc('cost_earliest', { target_business: business }),
   ])
   if (overview.error) {
     return (
@@ -56,6 +57,8 @@ export async function BomView({ business, mode, open }: { business: string; mode
   const path = mode === 'menu' ? base : `${base}/pilihan`
   // Hari bisnis, bukan tanggal kalender: lewat tengah malam sebelum jam ganti hari masih hari kemarin.
   const today = businessToday(outlets.data ?? [])
+  // Tanggal mundur boleh sampai hari pertama data penjualan, di dalam periode yang belum dikunci.
+  const earliest = (earliestResult.data as string | null) ?? today
   const catName = new Map((categories.data ?? []).map(c => [c.id as string, c.name as string]))
   const activeCategory = new Set((categories.data ?? []).filter(c => c.active).map(c => c.id as string))
   const missing = data.menus.filter(m => m.active && m.category_id && activeCategory.has(m.category_id) && m.version === null)
@@ -291,10 +294,11 @@ export async function BomView({ business, mode, open }: { business: string; mode
                     <input type="hidden" name="bom" value={detail.draft.id} />
                     <label className="block w-48">
                       Mulai Berlaku
-                      <input className="field" type="date" name="from" defaultValue={today} min={today} required />
+                      <input className="field" type="date" name="from" defaultValue={today} min={earliest} required />
                     </label>
                     <span className="hint">
-                      Simpan draf dulu bila ada perubahan. Setelah disetujui, versi ini tidak bisa diubah; buat versi baru.
+                      Simpan draf dulu bila ada perubahan. Setelah disetujui, versi ini tidak bisa diubah; buat versi baru. Tanggal mundur paling awal
+                      {` ${formatBusinessDate(earliest)}`}; penjualan yang sudah di-Settlement tanpa HPP diisi lewat Hitung Ulang HPP.
                     </span>
                   </ActionForm>
                 ) : (

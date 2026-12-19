@@ -98,9 +98,9 @@ export interface ImportItem {
   problems: string[]
 }
 
-const cellText = (value: ReadCell | undefined) => (value === null || value === undefined ? '' : String(value).trim())
+export const cellText = (value: ReadCell | undefined) => (value === null || value === undefined ? '' : String(value).trim())
 
-function cellNumber(value: ReadCell | undefined): number | null | 'invalid' {
+export function cellNumber(value: ReadCell | undefined): number | null | 'invalid' {
   if (value === null || value === undefined || cellText(value) === '') return null
   if (typeof value === 'number') return value
   // Penulisan Indonesia: 5.000 atau 2,5.

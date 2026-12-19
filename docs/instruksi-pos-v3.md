@@ -233,6 +233,24 @@ Hanya untuk usaha dengan Inventory aktif. Disusun di atas I2.
 - Menu tetap perlu BoM; HPP 0 bila semua bahannya langsung dibebankan.
 - Biaya Tidak Langsung tetap, dengan catatan di layar.
 
+## Tahap I3a: Onboarding Inventory, tanggal mundur, impor Excel, Hitung Ulang HPP
+
+Hanya untuk usaha dengan Inventory aktif. I3 dipecah dua: I3a (ini) dan I3b (stok masuk manual, pemakaian dari BoM saat Settlement, opname; opname pertama menjadi **Stock Awal**, izin baru Kelola Stok dan Setujui Opname).
+
+- **Onboarding Inventory** (`/inventory/onboarding`): daftar langkah dengan kemajuan (Satuan dan Kategori, Item Master, Harga Awal, BoM Menu, Biaya Tidak Langsung, Hitung Ulang HPP). Datanya dari `inventory_onboarding`. Langkah boleh dikerjakan tidak berurutan.
+- **Tanggal mundur** untuk Harga Awal dan BoM: paling awal hari pertama data penjualan usaha, dan tidak masuk periode terkunci. Kunci sementara (sampai Bulan Final di tahap A2): bulan sebelumnya terkunci tanggal 4 bulan berikutnya (`app.cost_lock_from`, `app.cost_floor`). Versi mundur mengisi masa lalu lewat pemilihan versi biasa (`bom_at`, `item_unit_price`); tidak mengubah HPP yang sudah tercatat. Harga dalam satuan beli yang baru tercatat memakai isi pertama yang ada.
+- **Impor Excel** Harga Awal (`import_prices`) dan BoM (`import_boms`, satu baris satu bahan per menu, hasilnya draf). Semua atau tidak sama sekali; pesan kesalahan menyebut baris atau menunya. `approve_all_boms` menyetujui semua draf (pemilik atau manager); yang gagal dilaporkan dengan alasannya.
+- **Hitung Ulang HPP** (`recalc_cost`, hanya pemilik, `/inventory/hitung-ulang`): hari yang sudah di-Settlement dan belum dibuka kembali, rentang paling lama 93 hari, tidak sebelum batas terendah. Bawaan hanya mengisi baris yang HPP-nya kosong. **Timpa Semua** menghitung ulang semua baris (biaya tidak langsung sekarang), dengan konfirmasi; baris yang tetap tidak bisa dihitung tidak diubah. Ringkasan Settlement hari itu dan HPP komplimen disegarkan. Tiap penerapan dicatat di `cost_recalcs` (dengan audit) dan tampil sebagai riwayat. Pratinjau tidak mengubah apa pun.
+
+### Keputusan pemilik saat I3 dibahas (19 Desember)
+- Mundur boleh sampai awal data usaha, hanya untuk penjualan tanpa HPP; kunci sementara tanggal 4 bulan berikutnya.
+- Hitung Ulang HPP: isi yang kosong sebagai bawaan; timpa semua hanya pemilik, dengan konfirmasi dan catatan.
+- Impor Excel untuk Harga Awal dan BoM.
+
+### Belum di I3a
+- Stok masuk manual, pemakaian BoM saat Settlement, dan opname ada di I3b. Kartu stok menunggu Purchasing.
+- Kunci resmi per bulan (Bulan Final) di tahap A2; sampai itu aturan tanggal 4 di atas.
+
 ---
 
 Tahap berikutnya (K2, I1–I4, H1, A2, O1) dan daftar "Dicatat dari dokumen, belum dikerjakan" ada di instruksi asli dari pemilik (16 Desember 2026). Bagian tahap itu ditambahkan ke file ini saat tahapnya mulai dikerjakan.

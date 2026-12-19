@@ -230,9 +230,9 @@ describe('hari ini mengikuti hari bisnis outlet', () => {
     ).rows[0]!
     expect(r.day).toBe(r.outlet_day)
     await as(users.owner, `select set_item_price('${item.tepung}', '${await uom('GRAM')}', 12, '${r.day}')`)
-    expect(await fails(async () => as(users.owner, `select set_item_price('${item.tepung}', '${await uom('GRAM')}', 12, '${r.before}')`))).toMatch(/tidak bisa mundur/)
+    expect(await fails(async () => as(users.owner, `select set_item_price('${item.tepung}', '${await uom('GRAM')}', 12, '${r.before}')`))).toMatch(/paling awal/)
     const bom = (await one(users.owner, `select save_bom_draft('${business}', ${q({ menu_item_id: menu.roti, kind: 'produced', lines: [{ action: 'add', item_id: item.tepung, qty: 100 }] })}) as id`)).id
-    expect(await fails(async () => as(users.owner, `select approve_bom('${bom}', '${r.before}')`))).toMatch(/mulai hari ini/)
+    expect(await fails(async () => as(users.owner, `select approve_bom('${bom}', '${r.before}')`))).toMatch(/paling awal/)
     await as(users.owner, `select approve_bom('${bom}', '${r.day}')`)
     expect(await costOf(menu.roti)).toEqual({ direct: 1200, reason: null })
   })

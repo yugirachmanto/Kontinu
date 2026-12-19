@@ -127,6 +127,9 @@ insert into public.boms (id, business_id, menu_item_id, kind, version) values
   ('7e570000-0000-4000-8000-0000000000b9', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a5', 'produced', 1);
 insert into public.bom_lines (business_id, bom_id, item_id, qty) values
   ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000b9', '7e570000-0000-4000-8000-0000000000b0', 10);
+-- Tahap I3a: satu catatan Hitung Ulang HPP.
+insert into public.cost_recalcs (business_id, from_date, to_date, overwrite, lines_changed, cost_before, cost_after, days) values
+  ('7e570000-0000-4000-8000-0000000000a1', current_date, current_date, false, 0, 0, 0, '[]');
 insert into public.table_areas (id, business_id, outlet_id, name) values
   ('7e570000-0000-4000-8000-0000000000a8', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'Teras Uji');
 insert into public.dining_tables (id, business_id, outlet_id, area_id, name) values
@@ -236,7 +239,7 @@ declare
     'settlements', 'device_queue_status', 'outbox_events', 'table_orders', 'kitchen_tickets', 'receipt_settings', 'seatings',
     'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions', 'stations', 'outlet_category_stations',
     'uoms', 'item_categories', 'items', 'item_purchase_uoms', 'item_outlets',
-    'item_prices', 'boms', 'bom_lines'];
+    'item_prices', 'boms', 'bom_lines', 'cost_recalcs'];
   t text;
   col text;
   n bigint;
@@ -354,6 +357,16 @@ begin
     format('select count(*) from (select public.set_item_price(%L, %L, 1000, current_date)) s', '7e570000-0000-4000-8000-0000000000b0', gen_random_uuid()), 'deny');
   perform pg_temp.check('pemilik B mengubah biaya tidak langsung usaha A: ditolak', owner_b,
     format('select count(*) from (select public.set_indirect_cost(%L, 0)) s', a), 'deny:Hanya pemilik');
+  perform pg_temp.check('pemilik B menghitung ulang HPP usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.recalc_cost(%L, null, current_date, current_date, false, false)) s', a), 'deny:Hanya pemilik');
+  perform pg_temp.check('pemilik B melihat onboarding Inventory usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.inventory_onboarding(%L)) s', a), 'deny');
+  perform pg_temp.check('pemilik B mengimpor harga ke usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.import_prices(%L, %L::jsonb)) s', a, '[{"code":"X","uom":"KG","price":1}]'), 'deny');
+  perform pg_temp.check('pemilik B menyetujui semua BoM usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.approve_all_boms(%L, current_date)) s', a), 'deny');
+  perform pg_temp.check('pemilik A mengubah catatan hitung ulang langsung: ditolak', owner_a,
+    format('with x as (delete from public.cost_recalcs where business_id = %L returning 1) select count(*) from x', a), 'deny:permission denied');
   perform pg_temp.check('pemilik A mengubah baris BoM langsung: ditolak', owner_a,
     format('with x as (delete from public.bom_lines where business_id = %L returning 1) select count(*) from x', a), 'deny:permission denied');
   perform pg_temp.check('HPP menu tanpa Inventory: ditolak', owner_a,
