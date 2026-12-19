@@ -195,6 +195,19 @@ describe('opname dan Stock Awal', () => {
     await as(users.manager, `select cancel_stock_count('${e}')`)
   })
 
+  it('opname yang ditinggalkan bisa dibatalkan penyetuju; yang tak berizin tetap ditolak', async () => {
+    const c = await saveCount(users.manager, [{ item_id: item.susu, qty: 300 }])
+    expect(await fails(() => as(users.cashier, `select cancel_stock_count('${c}')`))).toMatch(/izin untuk stok/)
+    expect(await fails(() => as(users.otherOwner, `select cancel_stock_count('${c}')`))).toMatch(/izin untuk stok/)
+    await as(users.owner, `select cancel_stock_count('${c}')`)
+    expect(await one(users.owner, `select status, decided_by from stock_counts where id = '${c}'`)).toEqual({ status: 'cancelled', decided_by: users.owner })
+    await as(users.owner, `select set_role_permission('${business}', 'manager', 'approve_count', false)`)
+    const d = await saveCount(users.owner, [{ item_id: item.susu, qty: 300 }])
+    expect(await fails(() => as(users.manager, `select cancel_stock_count('${d}')`))).toMatch(/izin untuk stok/)
+    await as(users.owner, `select cancel_stock_count('${d}')`)
+    await as(users.owner, `select set_role_permission('${business}', 'manager', 'approve_count', true)`)
+  })
+
   it('izin Setujui Opname bisa dicabut dari manager', async () => {
     await as(users.owner, `select set_role_permission('${business}', 'manager', 'approve_count', false)`)
     const c = await saveCount(users.owner, [{ item_id: item.susu, qty: 400 }])
