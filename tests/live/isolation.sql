@@ -130,6 +130,13 @@ insert into public.bom_lines (business_id, bom_id, item_id, qty) values
 -- Tahap I3a: satu catatan Hitung Ulang HPP.
 insert into public.cost_recalcs (business_id, from_date, to_date, overwrite, lines_changed, cost_before, cost_after, days) values
   ('7e570000-0000-4000-8000-0000000000a1', current_date, current_date, false, 0, 0, 0, '[]');
+-- Tahap I3b: satu pergerakan stok, satu opname dengan satu barisnya.
+insert into public.stock_movements (business_id, outlet_id, item_id, kind, qty, occurred_on) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000b0', 'in', 100, current_date);
+insert into public.stock_counts (id, business_id, outlet_id, count_date, created_by) values
+  ('7e570000-0000-4000-8000-0000000000ba', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', current_date, '7e570000-0000-4000-8000-000000000c01');
+insert into public.stock_count_lines (count_id, business_id, item_id, counted_qty) values
+  ('7e570000-0000-4000-8000-0000000000ba', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000b0', 90);
 insert into public.table_areas (id, business_id, outlet_id, name) values
   ('7e570000-0000-4000-8000-0000000000a8', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'Teras Uji');
 insert into public.dining_tables (id, business_id, outlet_id, area_id, name) values
@@ -239,7 +246,8 @@ declare
     'settlements', 'device_queue_status', 'outbox_events', 'table_orders', 'kitchen_tickets', 'receipt_settings', 'seatings',
     'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions', 'stations', 'outlet_category_stations',
     'uoms', 'item_categories', 'items', 'item_purchase_uoms', 'item_outlets',
-    'item_prices', 'boms', 'bom_lines', 'cost_recalcs'];
+    'item_prices', 'boms', 'bom_lines', 'cost_recalcs',
+    'stock_movements', 'stock_counts', 'stock_count_lines'];
   t text;
   col text;
   n bigint;
@@ -369,6 +377,31 @@ begin
     format('with x as (delete from public.cost_recalcs where business_id = %L returning 1) select count(*) from x', a), 'deny:permission denied');
   perform pg_temp.check('pemilik A mengubah baris BoM langsung: ditolak', owner_a,
     format('with x as (delete from public.bom_lines where business_id = %L returning 1) select count(*) from x', a), 'deny:permission denied');
+  -- Tahap I3b: stok dan opname hanya dengan Inventory aktif, izin, dan akses outlet; tulis hanya lewat fungsi.
+  perform pg_temp.check('pemilik B melihat pergerakan stok usaha A', owner_b,
+    format('select count(*) from public.stock_movements where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik A tanpa Inventory melihat opname', owner_a,
+    format('select count(*) from public.stock_counts where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik A tanpa Inventory melihat baris opname', owner_a,
+    format('select count(*) from public.stock_count_lines where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik B melihat ringkasan stok outlet usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.stock_overview(%L) as r) s where r is not null', a1), 'deny');
+  perform pg_temp.check('pemilik B mencatat stok masuk di outlet usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.record_stock_in(%L, %L::jsonb, null)) s', a1, '[]'), 'deny');
+  perform pg_temp.check('pemilik A tanpa Inventory mencatat stok masuk: ditolak', owner_a,
+    format('select count(*) from (select public.record_stock_in(%L, %L::jsonb, null)) s', a1, '[]'), 'deny');
+  perform pg_temp.check('pemilik B membuat opname di outlet usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.save_stock_count(%L, null, %L::jsonb, null)) s', a1, '[]'), 'deny');
+  perform pg_temp.check('pemilik B menyetujui opname usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.approve_stock_count(%L)) s', '7e570000-0000-4000-8000-0000000000ba'), 'deny');
+  perform pg_temp.check('pemilik B menolak opname usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.reject_stock_count(%L, %L)) s', '7e570000-0000-4000-8000-0000000000ba', 'x'), 'deny');
+  perform pg_temp.check('pemilik B membatalkan opname usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.cancel_stock_count(%L)) s', '7e570000-0000-4000-8000-0000000000ba'), 'deny');
+  perform pg_temp.check('pemilik A menulis pergerakan stok langsung: ditolak', owner_a,
+    format('with x as (insert into public.stock_movements (business_id, outlet_id, item_id, kind, qty, occurred_on) values (%L, %L, %L, %L, 1, current_date) returning 1) select count(*) from x', a, a1, '7e570000-0000-4000-8000-0000000000b0', 'in'), 'deny:permission denied');
+  perform pg_temp.check('pemilik A menghapus opname langsung: ditolak', owner_a,
+    format('with x as (delete from public.stock_counts where business_id = %L returning 1) select count(*) from x', a), 'deny:permission denied');
   perform pg_temp.check('HPP menu tanpa Inventory: ditolak', owner_a,
     format('with x as (insert into public.menu_costs (business_id, menu_item_id, cost) values (%L, %L, 1000) returning 1) select count(*) from x', a, item_a), 'deny:row-level security');
   perform pg_temp.check('orang luar membuat usaha: ditolak', stranger,

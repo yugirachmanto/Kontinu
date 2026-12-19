@@ -251,6 +251,24 @@ Hanya untuk usaha dengan Inventory aktif. I3 dipecah dua: I3a (ini) dan I3b (sto
 - Stok masuk manual, pemakaian BoM saat Settlement, dan opname ada di I3b. Kartu stok menunggu Purchasing.
 - Kunci resmi per bulan (Bulan Final) di tahap A2; sampai itu aturan tanggal 4 di atas.
 
+## Tahap I3b: Stok Masuk, pemakaian dari BoM, Opname dan Stock Awal
+
+Hanya untuk usaha dengan Inventory aktif. Stok per outlet = jumlah pergerakan stok (`stock_movements`, satuan stok item): `opening` (selisih Stock Awal), `in` (stok masuk manual), `usage` (pemakaian BoM, negatif), `count` (selisih opname). Pergerakan hanya ditulis lewat fungsi; tidak ada ubah atau hapus langsung.
+
+- **Izin baru** (bawaan pemilik dan manager, bisa diatur di halaman Izin): **Kelola Stok** (`manage_stock`: stok masuk, menghitung, mengajukan) dan **Setujui Opname** (`approve_count`).
+- **Stok Masuk** (`record_stock_in`): beberapa baris sekaligus (semua atau tidak sama sekali); jumlah boleh dalam satuan beli, disimpan dalam satuan stok. Dipakai sampai Purchasing ada.
+- **Pemakaian dari BoM** (`app.post_usage`, dipanggil `settle_day` bersama HPP): jumlah porsi terjual (tanpa yang di-void) dikalikan BoM yang berlaku hari itu, termasuk pilihan tambahan dan sub-menu. Menu tanpa BoM tidak mengurangi stok. Buka ulang hari membuang pemakaian hari itu; Settlement lagi mencatatnya sekali saja.
+- **Opname** (`save_stock_count`, `submit_stock_count`, `approve_stock_count`, `reject_stock_count`, `cancel_stock_count`): satu opname terbuka per outlet. Penghitung mengisi tanpa melihat stok sistem, mengajukan, lalu **orang lain** dengan izin Setujui Opname menyetujui atau menolak (alasan wajib); pemilik pun tidak bisa menyetujui hitungannya sendiri (aturan di database, juga `check` di tabel). Saat disetujui, stok sistem dicatat di barisnya dan selisih menjadi pergerakan. **Opname pertama yang disetujui di sebuah outlet menjadi Stock Awal** (label di layar dan riwayat); tidak ada form Stock Awal terpisah. Item yang tidak diisi tidak berubah.
+- **Stok boleh negatif** dan ditandai di layar. Nilai stok memakai harga awal yang berlaku; hanya yang boleh melihat biaya melihat nilainya. Item langsung dibebankan tidak distok dan tidak bisa dihitung.
+- Layar: `Stok dan Opname` di grup Inventory (`/stok`, `/stok/[outlet]`, `/masuk`, `/opname`).
+
+### Keputusan pemilik saat I3b dikerjakan (19 Desember)
+- Penyetuju opname harus orang yang berbeda dari penghitung.
+- Keputusan kecil (dicatat): hanya penghitung yang bisa mengubah, mengajukan, atau membatalkan drafnya; draf yang ditinggalkan anggota yang sudah keluar belum bisa dibatalkan orang lain (menyusul bila terjadi).
+
+### Belum di I3b
+- Kartu stok (Bin Card) dan stok masuk dari Penerimaan menunggu Purchasing. Pemakaian untuk menu yang di-Settlement sebelum tahap ini tidak dihitung mundur.
+
 ---
 
 Tahap berikutnya (K2, I1–I4, H1, A2, O1) dan daftar "Dicatat dari dokumen, belum dikerjakan" ada di instruksi asli dari pemilik (16 Desember 2026). Bagian tahap itu ditambahkan ke file ini saat tahapnya mulai dikerjakan.

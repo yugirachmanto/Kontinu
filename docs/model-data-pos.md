@@ -195,6 +195,13 @@ Hanya terbaca bila Inventory aktif, oleh pemegang Kelola Item Master atau Lihat 
 - `app.cost_lock_from(usaha)` dan `app.cost_floor(usaha)`: batas tanggal terendah untuk harga awal, BoM, dan hitung ulang. Sementara sampai Bulan Final (A2).
 - Fungsi baru: `import_prices`, `import_boms`, `approve_all_boms`, `recalc_cost`, `inventory_onboarding`, `cost_earliest`. `set_item_price` dan `approve_bom` memakai batas itu.
 
+## 5f. Stok dan opname (Core, tahap I3b)
+
+- `stock_movements`: satu baris per pergerakan stok per outlet dan item (`opening`, `in`, `usage`, `count`), jumlah bertanda dalam satuan stok. Stok = jumlahnya (`app.stock_balance`). Pemakaian (`usage`) diacu ke hari bisnis (`ref_id`) dan unik per hari dan item.
+- `stock_counts` (status `draft`, `submitted`, `approved`, `rejected`, `cancelled`; `is_opening` untuk Stock Awal; satu yang terbuka per outlet; yang disetujui harus diputuskan orang selain pembuatnya) dan `stock_count_lines` (hasil hitung, dan stok sistem saat disetujui).
+- Hanya yang berizin (Kelola Stok, Setujui Opname, Kelola Item Master, atau melihat pendapatan) dan punya akses outlet yang bisa membaca (`app.can_view_stock`); semua tulis lewat fungsi. Opname dan pergerakan diaudit lewat tabelnya.
+- Fungsi: `record_stock_in`, `save_stock_count`, `submit_stock_count`, `cancel_stock_count`, `reject_stock_count`, `approve_stock_count`, `stock_overview`. `settle_day` dan `reopen_day` membungkus fungsi sebelumnya untuk mencatat dan membuang pemakaian.
+
 ## 6. Belum dibuat di versi pertama
 
 Stok dan resep, pelanggan, promo, komisi platform. `menu_items` punya identitas tetap sehingga resep bisa ditempelkan belakangan.

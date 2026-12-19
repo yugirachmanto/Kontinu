@@ -33,7 +33,7 @@ const tables = [
   'table_orders', 'kitchen_tickets', 'receipt_settings', 'seatings',
   'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions', 'stations', 'outlet_category_stations',
   'uoms', 'item_categories', 'items', 'item_purchase_uoms', 'item_outlets',
-  'item_prices', 'boms', 'bom_lines', 'cost_recalcs',
+  'item_prices', 'boms', 'bom_lines', 'cost_recalcs', 'stock_movements', 'stock_counts', 'stock_count_lines',
 ]
 
 // Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.
@@ -107,6 +107,13 @@ const functions = {
   recalc_cost: { target_business: dummy, target_outlet: null, from_date: '2026-12-01', to_date: '2026-12-01', overwrite: false, apply: false },
   inventory_onboarding: { target_business: dummy },
   cost_earliest: { target_business: dummy },
+  record_stock_in: { target_outlet: dummy, lines: [], note: null },
+  save_stock_count: { target_outlet: dummy, target_count: null, lines: [], note: null },
+  submit_stock_count: { target_count: dummy },
+  cancel_stock_count: { target_count: dummy },
+  reject_stock_count: { target_count: dummy, reason: 'x' },
+  approve_stock_count: { target_count: dummy },
+  stock_overview: { target_outlet: dummy },
 }
 
 const results = []
