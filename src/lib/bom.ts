@@ -1,5 +1,7 @@
 /** BoM dan HPP (tahap I2): jenis menu, baris BoM, dan hitungan biaya bahan untuk tampilan. */
 
+import { businessDateAt } from './outbox'
+
 export type MenuKind = 'produced' | 'ready' | 'bundle'
 
 export const menuKinds: { value: MenuKind; label: string; hint: string }[] = [
@@ -42,6 +44,33 @@ export function directCost(
     total += unit * line.qty
   }
   return total
+}
+
+/** Perlakuan biaya kategori item (tahap I2b). */
+export type CostTreatment = 'inventory' | 'expense'
+
+export const costTreatments: { value: CostTreatment; label: string; hint: string }[] = [
+  {
+    value: 'inventory',
+    label: 'Persediaan',
+    hint: 'Dicatat sebagai stok. Biayanya masuk HPP lewat BoM: takaran x harga awal.',
+  },
+  {
+    value: 'expense',
+    label: 'Langsung Dibebankan',
+    hint: 'Jadi biaya saat dibeli, misalnya sayur dan buah, air, kemasan, atau guest supplies. Di BoM biayanya 0; takarannya untuk dokumentasi resep.',
+  },
+]
+
+export const costTreatmentLabel = (value: CostTreatment) => costTreatments.find(t => t.value === value)!.label
+
+/**
+ * "Hari ini" untuk BoM dan harga awal: hari bisnis outlet aktif yang paling awal (jam ganti hari
+ * bawaan 04.00), bukan tanggal kalender. Cermin app.business_today.
+ */
+export function businessToday(outlets: readonly { timezone: string; day_cutoff_minutes: number }[], now = new Date()): string {
+  const days = outlets.map(o => businessDateAt(now, o.timezone, o.day_cutoff_minutes)).sort()
+  return days[0] ?? businessDateAt(now, 'Asia/Jakarta', 0)
 }
 
 /** HPP = biaya bahan langsung + biaya tidak langsung (basis poin), dibulatkan ke rupiah. */

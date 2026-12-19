@@ -4,12 +4,11 @@ import { ActionForm } from '@/components/action-form'
 import { CancelLink, Confirm, Drawer } from '@/components/overlay'
 import { PageTitle } from '@/components/page-title'
 import { Select } from '@/components/select'
-import { todayIn } from '@/lib/dashboard'
 import { formatAmount } from '@/lib/menu'
 import { formatBusinessDate } from '@/lib/shifts'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { requireUser } from '@/lib/supabase/server'
-import { formatUnitPrice } from '@/lib/bom'
+import { businessToday, costTreatmentLabel, formatUnitPrice } from '@/lib/bom'
 import { addPurchaseUom, deletePurchaseUom, saveItem, saveItemOutlets, setDefaultPurchase, setItemPrice } from './actions'
 import { ExcelMenu } from './excel-menu'
 import { CategoryFields, UomSelect } from './item-fields'
@@ -51,22 +50,24 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
       .select('id, code, name, category_id, subcategory_id, stock_uom_id, default_purchase_uom_id, active')
       .eq('business_id', id)
       .order('code'),
-    supabase.from('item_categories').select('id, parent_id, name, active').eq('business_id', id).order('position').order('name'),
+    supabase.from('item_categories').select('id, parent_id, name, cost_treatment, active').eq('business_id', id).order('position').order('name'),
     supabase.from('uoms').select('id, name, active').eq('business_id', id).order('position').order('name'),
     supabase
       .from('item_purchase_uoms')
       .select('id, item_id, uom_id, factor, valid_from')
       .eq('business_id', id)
       .order('valid_from', { ascending: false }),
-    supabase.from('outlets').select('id, code, name, active').eq('business_id', id).order('code'),
+    supabase.from('outlets').select('id, code, name, active, timezone, day_cutoff_minutes').eq('business_id', id).order('code'),
   ])
   if (items.error || categories.error || uoms.error || purchase.error || outlets.error) throw new Error('Data tidak bisa dimuat')
 
   const base = `/usaha/${id}/item`
-  const today = todayIn('Asia/Jakarta')
+  // Hari bisnis, bukan tanggal kalender: lewat tengah malam sebelum jam ganti hari masih hari kemarin.
+  const today = businessToday(outlets.data.filter(o => o.active))
   const all = items.data as Item[]
   const uomName = new Map(uoms.data.map(u => [u.id, u.name]))
   const catName = new Map(categories.data.map(c => [c.id, c.name]))
+  const expensed = new Set(categories.data.filter(c => c.cost_treatment === 'expense').map(c => c.id))
   const rows = (purchase.data as PurchaseRow[]).map(r => ({ ...r, factor: Number(r.factor) }))
   /** Isi yang berlaku hari ini per satuan beli item, ditambah baris yang mulai berlaku nanti. */
   const purchaseOf = (item: string) => {
@@ -259,6 +260,7 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
                     </td>
                     <td>
                       {catName.get(item.category_id)}
+                      {expensed.has(item.category_id) && <span className="tag tag-warn ml-2">{costTreatmentLabel('expense')}</span>}
                       {item.subcategory_id && <span className="small block text-ink-muted">{catName.get(item.subcategory_id)}</span>}
                     </td>
                     <td>{stock}</td>
@@ -349,6 +351,7 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
               defaultUom={editing.default_purchase_uom_id ?? editing.stock_uom_id}
               rows={priceRows}
               today={today}
+              expensed={expensed.has(editing.category_id) ? (catName.get(editing.category_id) ?? '') : null}
             />
 
             {outlets.data.length > 1 && (
@@ -563,6 +566,7 @@ function PriceSection({
   defaultUom,
   rows,
   today,
+  expensed,
 }: {
   business: string
   item: Item
@@ -573,6 +577,8 @@ function PriceSection({
   defaultUom: string
   rows: PriceRow[]
   today: string
+  /** Nama kategori bila item ini langsung dibebankan. */
+  expensed: string | null
 }) {
   const current = rows.find(r => r.valid_from <= today)
   const shown = rows.filter(r => r.valid_from > today || r === current)
@@ -590,10 +596,18 @@ function PriceSection({
           penjualan yang sudah di-Settlement tidak berubah.
         </p>
       </div>
+      {expensed !== null && (
+        <p role="note" className="small rounded-md border border-line bg-surface-200 px-3 py-2">
+          Kategori {expensed} langsung dibebankan saat dibeli. Di BoM biaya item ini dihitung 0, jadi harga awal di sini hanya acuan harga beli dan
+          tidak dipakai untuk HPP.
+        </p>
+      )}
       {rows.length === 0 ? (
         <p className="small rounded-md border border-dashed border-line px-3 py-3 text-ink-muted">
           {canEdit
-            ? 'Belum ada harga. Menu yang memakai item ini belum bisa dihitung HPP-nya.'
+            ? expensed !== null
+              ? 'Belum ada harga. Tidak wajib untuk item yang langsung dibebankan.'
+              : 'Belum ada harga. Menu yang memakai item ini belum bisa dihitung HPP-nya.'
             : 'Belum ada harga, atau Anda tidak punya izin melihatnya.'}
         </p>
       ) : (
