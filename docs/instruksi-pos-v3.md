@@ -192,4 +192,30 @@ Hanya untuk usaha dengan Inventory aktif. Tabel di Core supaya produk lain (Acco
 
 ---
 
+## Tahap I2: BoM berversi dan HPP
+
+Hanya untuk usaha dengan Inventory aktif.
+
+- `boms`: versi per menu atau per pilihan tambahan, status Draf atau Disetujui, tanggal mulai berlaku. Hanya versi Disetujui yang dipakai; versi yang berlaku di sebuah tanggal adalah versi Disetujui dengan tanggal mulai paling akhir sampai tanggal itu.
+- `bom_lines`: tambah item (takaran dalam satuan stok), tambah menu komponen (Paket), atau ganti item (pilihan tambahan).
+- Jenis menu: **Produksi** (beberapa bahan), **Siap Jual (RTD)** (tepat satu item stok, misalnya air mineral botol), **Paket** (menu komponen dan item; bahan diambil dari BoM tiap menu komponen, Paket tidak boleh berisi Paket).
+- Pilihan tambahan boleh punya BoM sendiri: menambah item (Extra Shot = 18 g kopi) atau mengganti bahan menu dengan rasio (Oat Milk menggantikan Susu Segar, rasio 1; Tanpa Gula = gula dihilangkan).
+- `item_prices`: harga awal per item per usaha dengan tanggal mulai berlaku, diketik per satuan beli atau satuan stok, disimpan juga per satuan stok.
+- HPP dihitung saat Settlement untuk setiap baris penjualan hari itu: takaran BoM yang berlaku di tanggal bisnis x harga awal bahan di tanggal itu = biaya bahan langsung (`order_items.unit_direct_cost`), ditambah biaya tidak langsung per usaha (`businesses.indirect_cost_bps`, bawaan 10 persen, boleh 0) = `order_items.unit_cost`. Compliment ikut dihitung. Settlement ulang setelah dibuka ulang menghitung ulang.
+- Baris tanpa BoM atau dengan bahan tanpa harga tetap tanpa HPP. Cek HPP di Settlement menyebut alasannya (belum ada BoM, ada bahan tanpa harga awal). Settlement tidak dihalangi.
+- Layar: BoM (tab Menu dan Pilihan Tambahan; editor dengan pratinjau biaya; simpan draf, setujui, hapus draf; riwayat versi; biaya tidak langsung untuk pemilik), Harga Awal di panel item Item Master. Daftar Menu menampilkan status BoM dan HPP hari ini; isian HPP manual dihapus dari layar (tabel `menu_costs` tetap ada, tidak dipakai).
+
+### Keputusan pemilik saat I2 dikerjakan (18 Desember)
+- Harga awal satu per item per usaha, diisi manual (nanti juga lewat onboarding I3). Bila Procurement aktif, HPP memakai Moving Average per outlet dari penerimaan terverifikasi; harga awal tidak dipakai lagi.
+- WIP berarti bahan setengah jadi (sambal, kaldu) yang dibuat per batch; dibangun belakangan. Baris BoM nanti bisa memakai item WIP karena WIP adalah item.
+- Versi BoM disetujui pemilik atau manager, mulai berlaku hari ini atau nanti. Tanggal mundur menyusul di I3, hanya untuk penjualan yang belum punya HPP.
+- "Hitung Ulang HPP" menyusul di I3: hanya periode terbuka, oleh pemilik, dengan konfirmasi dan audit, memakai Moving Average hari itu.
+- Periode yang sudah dikunci tidak pernah diubah: tanpa tombol darurat dan tanpa jurnal koreksi. Selisihnya sudah tercermin di selisih opname; koreksi akan menghitung dua kali.
+
+### Belum di I2
+- Penggunaan `item_outlets` belum ditegakkan di BoM (item nonaktif di sebuah outlet tetap terhitung bila ada di BoM).
+- Moving Average, harga rata-rata pembelian bulanan, dan harga beli terakhir menunggu tahap Purchasing.
+
+---
+
 Tahap berikutnya (K2, I1–I4, H1, A2, O1) dan daftar "Dicatat dari dokumen, belum dikerjakan" ada di instruksi asli dari pemilik (16 Desember 2026). Bagian tahap itu ditambahkan ke file ini saat tahapnya mulai dikerjakan.

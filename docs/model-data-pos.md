@@ -176,6 +176,17 @@ Milik Core supaya Inventory, Purchasing, dan Accounting memakai data yang sama; 
 - **Item per outlet.** `item_outlets(item, outlet, aktif)`, dibuat otomatis untuk setiap item dan outlet (bawaan aktif).
 - **Impor.** `import_items(usaha, payload)` membuat satuan, kategori, dan item sekaligus dalam satu transaksi; kode yang sudah ada ditimpa atau dilewati. Berkas Excel dibaca di browser (`src/lib/xlsx-read.ts`), dipetakan di layar (`src/lib/items.ts`), lalu dikirim.
 
+## 5d. BoM dan HPP (Core, tahap I2)
+
+Hanya terbaca bila Inventory aktif, oleh pemegang Kelola Item Master atau Lihat Omzet (`app.can_view_costs`). Diubah lewat fungsi saja; tabel hanya bisa dibaca.
+
+- **Harga awal.** `item_prices(item, berlaku mulai, satuan, harga per satuan itu, isi, harga per satuan stok)`, satu per item per tanggal. `set_item_price` menolak tanggal mundur; tanggal yang sama menimpa. `app.item_unit_price(item, tanggal)`.
+- **Versi BoM.** `boms(menu atau pilihan tambahan, jenis, versi, status, berlaku mulai, disetujui oleh)`. Satu draf per menu. `save_bom_draft`, `discard_bom_draft`, `approve_bom` (pemilik atau manager). `app.bom_at(menu, pilihan, tanggal)`.
+- **Baris BoM.** `bom_lines(bom, aksi tambah atau ganti, item, menu komponen, takaran, item asal, rasio)`.
+- **Hitungan.** `app.menu_usage` (pemakaian item satu porsi, Paket diurai satu tingkat), `app.apply_modifier_usage` (tambah dan ganti dari pilihan tambahan), `app.line_direct_cost` (biaya bahan langsung, atau alasan kosong). `app.cost_day` mengisi `order_items.unit_direct_cost` dan `unit_cost` serta biaya compliment saat `settle_day`.
+- **Biaya tidak langsung.** `businesses.indirect_cost_bps` (basis poin, bawaan 1000 = 10 persen), diubah pemilik lewat `set_indirect_cost`.
+- **Ringkasan layar.** `bom_overview(usaha)`; angka biaya hanya untuk yang boleh melihat harga.
+
 ## 6. Belum dibuat di versi pertama
 
 Stok dan resep, pelanggan, promo, komisi platform. `menu_items` punya identitas tetap sehingga resep bisa ditempelkan belakangan.

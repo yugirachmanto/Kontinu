@@ -37,6 +37,7 @@ import {
   Store,
   X,
   type LucideIcon,
+  ScrollText,
 } from 'lucide-react'
 import Link, { useLinkStatus } from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -69,6 +70,7 @@ const icons = {
   stall: ChefHat,
   item: Package,
   uom: Ruler,
+  bom: ScrollText,
   settings: Settings,
   money: Wallet,
 } satisfies Record<string, LucideIcon>

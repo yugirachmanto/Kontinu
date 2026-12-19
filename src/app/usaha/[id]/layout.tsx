@@ -113,11 +113,12 @@ export default async function BusinessLayout({ children, params }: { children: R
               { href: `${base}/stall`, label: 'Stall', icon: 'stall' as const },
             ]
           : []),
-        // Item Master dan Satuan (tahap I1): bila Inventory aktif; anggota lain tetap bisa membaca datanya.
+        // Item Master, Satuan (tahap I1), dan BoM (tahap I2): bila Inventory aktif; anggota lain tetap bisa membaca datanya.
         ...(inventory && (can.has('manage_items') || isManager)
           ? [
               { href: `${base}/item`, label: 'Item Master', icon: 'item' as const, match: { prefix: `${base}/item` } },
               { href: `${base}/satuan`, label: 'Satuan', icon: 'uom' as const },
+              { href: `${base}/bom`, label: 'BoM', icon: 'bom' as const, match: { prefix: `${base}/bom` } },
             ]
           : []),
         // Bagan Akun milik Core (pindah dari Pengaturan, alamat tetap): pemilik dan manager melihat, hanya pemilik yang mengubah.

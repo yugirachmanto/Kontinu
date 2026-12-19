@@ -145,3 +145,19 @@ export async function importItems(business: string, payload: ImportPayload): Pro
   const r = data as { created: number; updated: number; skipped: number }
   return { ok: true, ...r }
 }
+
+/** Harga awal (tahap I2): diketik per satuan beli atau satuan stok; database menyimpan juga harga per satuan stok. */
+export async function setItemPrice(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const business = text(data, 'business')
+  const item = text(data, 'item')
+  const uom = text(data, 'uom')
+  const price = parseFactor(text(data, 'price').replace(/^\s*rp\.?\s*/i, ''))
+  const from = text(data, 'from')
+  if (!uom) return { ok: false, message: 'Pilih satuan harga.' }
+  if (price === null) return { ok: false, message: 'Isi harga lebih dari nol, misalnya 250.000.' }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return { ok: false, message: 'Pilih tanggal mulai berlaku.' }
+  const { error } = await supabase.rpc('set_item_price', { target_item: item, target_uom: uom, price, starts: from })
+  if (error) return explainItemError(error)
+  back(business, item)
+}

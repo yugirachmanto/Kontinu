@@ -119,6 +119,14 @@ insert into public.items (id, business_id, code, name, category_id, stock_uom_id
 insert into public.item_purchase_uoms (business_id, item_id, uom_id, factor)
   select '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000b0', id, 1000
   from public.uoms where business_id = '7e570000-0000-4000-8000-0000000000a1' and name = 'KG';
+-- Tahap I2: harga awal, satu draf BoM menu, dan satu barisnya.
+insert into public.item_prices (business_id, item_id, valid_from, uom_id, uom_price, factor)
+  select '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000b0', current_date, id, 15000, 1000
+  from public.uoms where business_id = '7e570000-0000-4000-8000-0000000000a1' and name = 'KG';
+insert into public.boms (id, business_id, menu_item_id, kind, version) values
+  ('7e570000-0000-4000-8000-0000000000b9', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a5', 'produced', 1);
+insert into public.bom_lines (business_id, bom_id, item_id, qty) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000b9', '7e570000-0000-4000-8000-0000000000b0', 10);
 insert into public.table_areas (id, business_id, outlet_id, name) values
   ('7e570000-0000-4000-8000-0000000000a8', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'Teras Uji');
 insert into public.dining_tables (id, business_id, outlet_id, area_id, name) values
@@ -227,7 +235,8 @@ declare
     'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds',
     'settlements', 'device_queue_status', 'outbox_events', 'table_orders', 'kitchen_tickets', 'receipt_settings', 'seatings',
     'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions', 'stations', 'outlet_category_stations',
-    'uoms', 'item_categories', 'items', 'item_purchase_uoms', 'item_outlets'];
+    'uoms', 'item_categories', 'items', 'item_purchase_uoms', 'item_outlets',
+    'item_prices', 'boms', 'bom_lines'];
   t text;
   col text;
   n bigint;
@@ -332,6 +341,19 @@ begin
     format('with x as (update public.items set name = %L where business_id = %L returning 1) select count(*) from x', 'X', a), 'count=0');
   perform pg_temp.check('pemilik B menghapus satuan beli usaha A: 0 baris', owner_b,
     format('with x as (delete from public.item_purchase_uoms where business_id = %L returning 1) select count(*) from x', a), 'count=0');
+  -- Tahap I2: harga awal dan BoM juga hanya dengan Inventory; usaha lain tidak bisa mengubah.
+  perform pg_temp.check('pemilik A tanpa Inventory tidak melihat BoM', owner_a,
+    format('select count(*) from public.boms where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik A tanpa Inventory menyimpan draf BoM: ditolak', owner_a,
+    format('select count(*) from (select public.save_bom_draft(%L, %L::jsonb)) s', a, '{"lines":[]}'), 'deny:Inventory tidak aktif');
+  perform pg_temp.check('pemilik B menyetujui BoM usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.approve_bom(%L, current_date)) s', '7e570000-0000-4000-8000-0000000000b9'), 'deny');
+  perform pg_temp.check('pemilik B mengisi harga item usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.set_item_price(%L, %L, 1000, current_date)) s', '7e570000-0000-4000-8000-0000000000b0', gen_random_uuid()), 'deny');
+  perform pg_temp.check('pemilik B mengubah biaya tidak langsung usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.set_indirect_cost(%L, 0)) s', a), 'deny:Hanya pemilik');
+  perform pg_temp.check('pemilik A mengubah baris BoM langsung: ditolak', owner_a,
+    format('with x as (delete from public.bom_lines where business_id = %L returning 1) select count(*) from x', a), 'deny:permission denied');
   perform pg_temp.check('HPP menu tanpa Inventory: ditolak', owner_a,
     format('with x as (insert into public.menu_costs (business_id, menu_item_id, cost) values (%L, %L, 1000) returning 1) select count(*) from x', a, item_a), 'deny:row-level security');
   perform pg_temp.check('orang luar membuat usaha: ditolak', stranger,
