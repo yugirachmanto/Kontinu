@@ -127,6 +127,12 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
       ) : (
         <p className="small text-ink-muted">Anda tidak punya izin Kelola Stok, jadi tidak bisa menghitung stok. Riwayat opname tetap bisa dilihat.</p>
       )}
+      {open?.status === 'draft' && !mine && canApprove.data === true && (
+        <section className="space-y-3 rounded-md border border-line bg-surface-200 p-4">
+          <h2 className="heading">Draf Anggota Lain</h2>
+          <DecidePanel business={id} outlet={outlet} count={open.id} mine={false} canApprove opening={!data.opening_done} draft />
+        </section>
+      )}
 
       {list.filter(c => c.id !== open?.id).length > 0 && (
         <section className="space-y-2">

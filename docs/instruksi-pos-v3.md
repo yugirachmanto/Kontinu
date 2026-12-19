@@ -264,7 +264,7 @@ Hanya untuk usaha dengan Inventory aktif. Stok per outlet = jumlah pergerakan st
 
 ### Keputusan pemilik saat I3b dikerjakan (19 Desember)
 - Penyetuju opname harus orang yang berbeda dari penghitung.
-- Keputusan kecil (dicatat): hanya penghitung yang bisa mengubah, mengajukan, atau membatalkan drafnya; draf yang ditinggalkan anggota yang sudah keluar belum bisa dibatalkan orang lain (menyusul bila terjadi).
+- Keputusan kecil (dicatat): hanya penghitung yang bisa mengubah dan mengajukan drafnya. Membatalkan boleh penghitung, atau orang berizin Setujui Opname bila opname ditinggalkan (stok tidak berubah, tercatat siapa yang membatalkan); menyetujui dan menolak tetap harus orang lain.
 
 ### Belum di I3b
 - Kartu stok (Bin Card) dan stok masuk dari Penerimaan menunggu Purchasing. Pemakaian untuk menu yang di-Settlement sebelum tahap ini tidak dihitung mundur.

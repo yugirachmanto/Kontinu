@@ -13,10 +13,12 @@ interface Props {
   mine: boolean
   canApprove: boolean
   opening: boolean
+  /** Draf belum diajukan: hanya bisa dibatalkan. */
+  draft?: boolean
 }
 
 /** Keputusan atas opname yang diajukan: penghitung hanya bisa membatalkan; orang lain yang berizin menyetujui atau menolak. */
-export function DecidePanel({ business, outlet, count, mine, canApprove, opening }: Props) {
+export function DecidePanel({ business, outlet, count, mine, canApprove, opening, draft = false }: Props) {
   const router = useRouter()
   const [reason, setReason] = useState('')
   const [rejecting, setRejecting] = useState(false)
@@ -34,7 +36,11 @@ export function DecidePanel({ business, outlet, count, mine, canApprove, opening
 
   return (
     <div className="space-y-3">
-      {mine ? (
+      {draft ? (
+        <p className="small text-ink-muted">
+          Draf ini milik anggota lain dan belum diajukan. Bila ditinggalkan, Anda bisa membatalkannya supaya outlet bisa membuat opname baru.
+        </p>
+      ) : mine ? (
         <p className="small text-ink-muted">Opname ini harus disetujui orang lain, bukan Anda sebagai penghitung. Anda masih bisa membatalkannya.</p>
       ) : !canApprove ? (
         <p className="small text-ink-muted">Anda tidak punya izin Setujui Opname.</p>
@@ -56,7 +62,7 @@ export function DecidePanel({ business, outlet, count, mine, canApprove, opening
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {!mine && canApprove && !rejecting && (
+        {!draft && !mine && canApprove && !rejecting && (
           <>
             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => go('approve')}>
               {busy ? 'Memproses…' : opening ? 'Setujui Stock Awal' : 'Setujui Opname'}
@@ -76,7 +82,7 @@ export function DecidePanel({ business, outlet, count, mine, canApprove, opening
             </button>
           </>
         )}
-        {mine && (
+        {(mine || (canApprove && !rejecting)) && (
           <button type="button" className="btn btn-danger" disabled={busy} onClick={() => go('cancel')}>
             Batalkan Opname
           </button>
