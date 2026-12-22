@@ -137,6 +137,18 @@ insert into public.stock_counts (id, business_id, outlet_id, count_date, created
   ('7e570000-0000-4000-8000-0000000000ba', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', current_date, '7e570000-0000-4000-8000-000000000c01');
 insert into public.stock_count_lines (count_id, business_id, item_id, counted_qty) values
   ('7e570000-0000-4000-8000-0000000000ba', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000b0', 90);
+-- Tahap A2b: unit buku dibuat otomatis; satu jurnal dua baris dan satu akun dibatasi ke satu unit.
+insert into public.journals (id, business_id, journal_date, memo) values
+  ('7e570000-0000-4000-8000-0000000000bb', '7e570000-0000-4000-8000-0000000000a1', current_date, 'Uji');
+insert into public.journal_lines (journal_id, business_id, unit_id, account_id, debit, credit)
+  select '7e570000-0000-4000-8000-0000000000bb', '7e570000-0000-4000-8000-0000000000a1',
+    (select id from public.ledger_units where business_id = '7e570000-0000-4000-8000-0000000000a1' and kind = 'hq'), x.id,
+    case when x.rn = 1 then 100 else 0 end, case when x.rn = 2 then 100 else 0 end
+  from (select id, row_number() over (order by code) as rn from public.coa_accounts
+        where business_id = '7e570000-0000-4000-8000-0000000000a1' and not is_header and active limit 2) x;
+insert into public.coa_account_outlets (business_id, account_id, unit_id)
+  select '7e570000-0000-4000-8000-0000000000a1', (select id from public.coa_accounts where business_id = '7e570000-0000-4000-8000-0000000000a1' and not is_header and active order by code limit 1),
+    (select id from public.ledger_units where business_id = '7e570000-0000-4000-8000-0000000000a1' and kind = 'hq');
 insert into public.table_areas (id, business_id, outlet_id, name) values
   ('7e570000-0000-4000-8000-0000000000a8', '7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'Teras Uji');
 insert into public.dining_tables (id, business_id, outlet_id, area_id, name) values
@@ -247,7 +259,8 @@ declare
     'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions', 'stations', 'outlet_category_stations',
     'uoms', 'item_categories', 'items', 'item_purchase_uoms', 'item_outlets',
     'item_prices', 'boms', 'bom_lines', 'cost_recalcs',
-    'stock_movements', 'stock_counts', 'stock_count_lines'];
+    'stock_movements', 'stock_counts', 'stock_count_lines',
+    'ledger_units', 'journals', 'journal_lines', 'coa_account_outlets'];
   t text;
   col text;
   n bigint;
@@ -391,6 +404,25 @@ begin
     format('select count(*) from (select public.menu_engineering(%L, %L, current_date, current_date) as r) s where r is not null', a, a1), 'deny');
   perform pg_temp.check('pemilik A tanpa Inventory menjalankan Menu Engineering: ditolak', owner_a,
     format('select count(*) from (select public.menu_engineering(%L, %L, current_date, current_date) as r) s where r is not null', a, a1), 'deny');
+  -- Tahap A2b: jurnal hanya untuk pemilik dengan Accounting aktif; tulis hanya lewat fungsi.
+  perform pg_temp.check('pemilik A tanpa Accounting melihat jurnal', owner_a,
+    format('select count(*) from public.journals where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik A tanpa Accounting melihat baris jurnal', owner_a,
+    format('select count(*) from public.journal_lines where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik A tanpa Accounting melihat unit buku', owner_a,
+    format('select count(*) from public.ledger_units where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik B membuat jurnal di usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.post_journal(%L, current_date, %L, %L::jsonb)) s', a, 'x', '[]'), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik A tanpa Accounting membuat jurnal: ditolak', owner_a,
+    format('select count(*) from (select public.post_journal(%L, current_date, %L, %L::jsonb)) s', a, 'x', '[]'), 'deny:Accounting aktif');
+  perform pg_temp.check('pemilik B membaca Neraca Saldo usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.trial_balance(%L) as r) s where r is not null', a), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik B membatasi akun usaha A ke outlet: ditolak', owner_b,
+    format('select count(*) from (select public.set_account_units((select id from public.coa_accounts where business_id = %L limit 1), %L::uuid[])) s', a, '{}'), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik A menulis jurnal langsung: ditolak', owner_a,
+    format('with x as (insert into public.journals (business_id, journal_date, memo) values (%L, current_date, %L) returning 1) select count(*) from x', a, 'x'), 'deny:permission denied');
+  perform pg_temp.check('pemilik A menghapus baris jurnal langsung: ditolak', owner_a,
+    format('with x as (delete from public.journal_lines where business_id = %L returning 1) select count(*) from x', a), 'deny:permission denied');
   perform pg_temp.check('pemilik B mencatat stok masuk di outlet usaha A: ditolak', owner_b,
     format('select count(*) from (select public.record_stock_in(%L, %L::jsonb, null)) s', a1, '[]'), 'deny');
   perform pg_temp.check('pemilik A tanpa Inventory mencatat stok masuk: ditolak', owner_a,

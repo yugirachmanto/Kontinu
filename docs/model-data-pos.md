@@ -165,6 +165,8 @@ Milik Core, bukan produk POS atau Accounting, supaya setiap produk berjalan send
 - **Rekening dan kanal.** Tiap rekening dari profil menjadi akun di 1.1.02 (bank) atau 1.1.03 (e-wallet); bank pertama memegang peran `bank_default`. Tiap kanal online punya akun piutang sendiri di 1.2.01, aktif bila dicentang di profil atau aktif di outlet (`app.sales_channel_account`).
 - **Mengikuti profil.** Nama akun modal mengikuti bentuk usaha selama belum diganti pemilik; Modal Dasar hanya aktif untuk PT. PPN masukan aktif bila PKP; PPN keluaran aktif bila PKP atau ada outlet yang memungut PPN.
 
+- **Jurnal dan unit buku (tahap A2b).** `ledger_units` (satu per outlet dan satu Pusat per usaha, Pusat tidak ada di `outlets`), `journals` dan `journal_lines` (wajib `unit_id`, tak pernah diubah atau dihapus), `coa_account_outlets` (akun dibatasi ke unit). Hanya terbaca pemilik dengan Accounting aktif; tulis lewat `post_journal`, `set_account_units`; baca lewat `trial_balance`.
+
 ## 5c. Item Master (Core, tahap I1)
 
 Milik Core supaya Inventory, Purchasing, dan Accounting memakai data yang sama; hanya terbaca bila produk Inventory aktif. Diubah dengan izin Kelola Item Master (`manage_items`, bawaan pemilik dan manager).

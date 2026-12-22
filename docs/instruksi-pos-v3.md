@@ -305,4 +305,29 @@ Yang dibangun:
 
 Keputusan kecil yang dicatat: kode akun sistem tetap kode template (G.S.CC.NNN) dengan induk level 2; hierarki dibaca dari `parent_id` dan `level`, bukan dari kode. Anak akun sistem memakai awalan G.S.CC dan nomor berikutnya. Akun sistem hanya dibuat untuk produk yang aktif.
 
-Belum di A2a: jurnal reklasifikasi saldo ke anak "- Umum" (A2b, tabel jurnal belum ada).
+Jurnal reklasifikasi saldo ke anak "- Umum" dibangun di A2b (di bawah).
+
+---
+
+## Tahap A2b: jurnal dengan unit buku, Pusat, dan Neraca Saldo per outlet
+
+Keputusan pemilik (22 Desember): A2b hanya tabel jurnal dan outlet Pusat. Pembuat jurnal otomatis penjualan dan HPP dari `day_settled` adalah tahap terpisah sesudah A2b (blueprint: sistem Accounting membuatnya sendiri, satu per hari per outlet; Finance hanya memverifikasi draf jurnal AI).
+
+Yang dibangun:
+- **Unit buku** (`ledger_units`): satu per outlet dan satu **Pusat** per usaha, dibuat otomatis (usaha dan outlet lama diisi migrasi). Setiap baris jurnal wajib punya `unit_id` (outlet atau Pusat).
+- **Jurnal** (`journals`, `journal_lines`): tidak pernah diubah atau dihapus (pemicu menolak, termasuk dari sistem); koreksi dengan jurnal baru. Penulisan hanya lewat `post_journal(usaha, tanggal, keterangan, baris)`. Syarat: pemilik usaha dengan Accounting aktif; akun aktif dan bukan judul; unit milik usaha; debit atau kredit saja; jurnal seimbang; tanggal tidak lewat hari ini.
+- **Hutang dan Piutang antar outlet otomatis**: unit yang tidak seimbang sendiri (rekening Pusat membayar sewa outlet A) ditutup sistem. Unit dengan debit lebih mendapat kredit Hutang antar outlet, unit dengan kredit lebih mendapat debit Piutang antar outlet, dengan `counterpart_unit_id`. Beberapa unit dipasangkan berurutan. Memakai peran `ic_payable` dan `ic_receivable`.
+- **Akun dibatasi ke unit** (`coa_account_outlets`, kosong = semua unit), diatur lewat `set_account_units`. Ditolak bila akun sudah punya jurnal di unit di luar pilihan.
+- **Reklasifikasi**: saat akun berjurnal mendapat anak pertama, saldo per unit pindah ke anak "- Umum" lewat jurnal bersumber `reclass`, bertanggal hari itu; batasan unit akun induk dilepas. Jurnal lama tidak diubah.
+- **Neraca Saldo** (tab di Bagan Akun, hanya pemilik): `trial_balance(usaha, unit, dari, sampai)`. Satu outlet: kolom Debit dan Kredit. Semua outlet: satu kolom per outlet termasuk Pusat, kolom Total di kanan (tetap terlihat saat digulir), baris Total Debit dan Total Kredit. Pilihan Ringkas (sampai level 2) atau Rinci, rentang tanggal, dan unduh Excel. Kredit ditulis dalam kurung.
+
+Keputusan kecil yang dicatat:
+- Pusat tidak disimpan sebagai baris `outlets`. Sekitar 40 fungsi dan 7 pemicu POS menganggap setiap baris `outlets` adalah outlet kasir (stall, struk, metode bayar, stok, Settlement, laporan), jadi Pusat di sana ikut terhitung dan perlu disembunyikan di puluhan tempat. Unit buku memisahkannya. Kolom di jurnal bernama `unit_id`, bukan `outlet_id`.
+- Hanya pemilik yang membaca dan menjurnal. Izin khusus Accounting (mis. manager) menyusul bersama Adjusting Journal (A2c).
+- Satu kolom Total Debit dan Total Kredit per unit dipakai sebagai penanda jurnal seimbang.
+
+Belum di A2b:
+- Kunci bulan Final pada jurnal dan reklasifikasi (A2c, `period_closings`). Sekarang jurnal bertanggal bebas sampai hari ini.
+- Layar untuk membuat jurnal manual dan layar untuk membatasi akun ke outlet: fungsinya ada dan diuji, layarnya belum.
+- Pembuat jurnal otomatis penjualan dan HPP dari Settlement (tahap sesudah A2b), pembagian biaya Pusat (A2d), tampilan Sebelum/Sesudah pembagian.
+- Laba Rugi dan Neraca per outlet; hanya Neraca Saldo.
