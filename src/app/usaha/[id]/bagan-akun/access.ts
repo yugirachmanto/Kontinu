@@ -24,6 +24,7 @@ export interface Account {
   active: boolean
   cash_kind: string | null
   sales_channel_id: string | null
+  level: number
 }
 
-export const accountColumns = 'id, code, name, parent_id, account_type, is_header, is_contra, active, cash_kind, sales_channel_id'
+export const accountColumns = 'id, code, name, parent_id, account_type, is_header, is_contra, active, cash_kind, sales_channel_id, level'
