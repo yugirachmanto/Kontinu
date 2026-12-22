@@ -25,6 +25,9 @@ const profile = (user: string, value: unknown, target = business) =>
 
 beforeAll(async () => {
   ;({ db, as } = await createDatabase())
+  // Usaha baru memakai CoA ringkas (coa-compact.test.ts). Berkas ini menguji CoA lama yang masih
+  // dipakai usaha yang sudah ada.
+  await db.exec(`alter table public.businesses alter column coa_layout set default 'legacy'`)
   await db.exec(`
     insert into auth.users (id, email, email_confirmed_at) values
       ('${users.admin}', 'admin@uji.test', now()),

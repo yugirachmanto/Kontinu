@@ -288,3 +288,21 @@ Yang dibangun:
 - `src/lib/menu-engineering.ts` (rumus murni) dan `src/components/menu-engineering-card.tsx`.
 
 Belum di I4: harga rata-rata pembelian bulanan per item (menunggu Purchasing), kuadran lintas kategori, dan ekspor.
+
+---
+
+## Tahap A2a: CoA bawaan baru (level 1 dan 2) dan akun sistem level 3
+
+A2 dipecah empat PR: A2a CoA baru, A2b jurnal dan outlet Pusat, A2d alokasi biaya Pusat, A2c tutup periode. Keputusan pemilik (22 Desember):
+- Kontinu, Elearn3, dan Y Coffee tetap memakai CoA lama (257 akun, 4 level). CoA baru hanya untuk usaha yang didaftarkan sesudah A2a. Kolom `businesses.coa_layout` ('legacy' atau 'compact') menentukannya; pemilik tidak bisa mengubahnya.
+- Usaha baru mendapat 34 akun template: 9 level 1 (judul) dan 25 level 2 (akun rinci selama belum punya anak).
+- Akun yang dipakai jurnal otomatis dibuat sebagai level 3 untuk produk yang aktif (`app.coa_template.system_product`), memakai nama dan kode template dengan induk level 2 dari template. Rekening bank, e-wallet, dan piutang kanal juga level 3 di bawah level 2 yang sama. Akun sistem bisa diganti namanya, tetapi tidak bisa dinonaktifkan selama perannya dipakai.
+- Akun rinci yang mendapat anak pertama menjadi judul. Sistem membuat anak "<nama> - Umum" dan memindahkan peran akun, pemetaan metode bayar, dan akun persediaan (kategori item dan item) ke anak itu. Level bertambah sampai 4.
+
+Yang dibangun:
+- `coa_accounts.level` (1 sampai 4) dan `app.coa_make_header`, `app.ensure_system_accounts` (dipicu saat langganan produk bertambah), `app.next_coa_code` (kode level 1 dan 2 dan 3 mengikuti induk; nomor template dicadangkan supaya akun sistem tidak bentrok), serta `seed_coa`, `guard_coa_account`, `ensure_channel_account`, dan `set_business_profile` yang paham kedua tata letak.
+- Halaman Bagan Akun: tombol Tambah Akun di setiap akun aktif sampai level 3 (kecuali rekening dan piutang kanal), penanda "Dipakai Otomatis".
+
+Keputusan kecil yang dicatat: kode akun sistem tetap kode template (G.S.CC.NNN) dengan induk level 2; hierarki dibaca dari `parent_id` dan `level`, bukan dari kode. Anak akun sistem memakai awalan G.S.CC dan nomor berikutnya. Akun sistem hanya dibuat untuk produk yang aktif.
+
+Belum di A2a: jurnal reklasifikasi saldo ke anak "- Umum" (A2b, tabel jurnal belum ada).

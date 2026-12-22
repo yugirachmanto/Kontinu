@@ -2,7 +2,7 @@ import { Pencil, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Drawer } from '@/components/overlay'
-import { accountLevel, accountTypeName, isDetailGroup, roleLabel, type AccountType } from '@/lib/coa'
+import { accountTypeName, isDetailGroup, roleLabel, type AccountType } from '@/lib/coa'
 import { accountColumns, coaAccess, type Account } from './access'
 import { addAccount, updateAccount } from './actions'
 
@@ -17,7 +17,7 @@ export default async function CoaPage({ params, searchParams }: { params: Promis
   const [accounts, roles, business] = await Promise.all([
     supabase.from('coa_accounts').select(accountColumns).eq('business_id', id).order('code'),
     supabase.from('coa_roles').select('role, account_id').eq('business_id', id),
-    supabase.from('businesses').select('finance_profile_at').eq('id', id).maybeSingle(),
+    supabase.from('businesses').select('finance_profile_at, coa_layout').eq('id', id).maybeSingle(),
   ])
   if (accounts.error || roles.error) throw new Error('Data tidak bisa dimuat')
 
@@ -30,7 +30,12 @@ export default async function CoaPage({ params, searchParams }: { params: Promis
   const shown = all.filter(a => showInactive || a.active)
   const inactiveCount = all.length - all.filter(a => a.active).length
   const editing = editable ? all.find(a => a.id === search.akun) : undefined
-  const parent = editable ? all.find(a => a.id === search.tambah && a.is_header && isDetailGroup(a.code) && a.active) : undefined
+  const compact = business.data?.coa_layout === 'compact'
+  // Usaha lama: akun baru hanya di kelompok rinci. Usaha baru: di akun mana saja sampai level 3; akun rinci
+  // yang mendapat anak pertama menjadi judul.
+  const canAddUnder = (a: Account) =>
+    a.active && (compact ? a.level < 4 && !a.cash_kind && !a.sales_channel_id : a.is_header && isDetailGroup(a.code))
+  const parent = editable ? all.find(a => a.id === search.tambah && canAddUnder(a)) : undefined
   const hidden = <input type="hidden" name="business" value={id} />
   const nameField = (value?: string) => (
     <label className="block">
@@ -78,7 +83,7 @@ export default async function CoaPage({ params, searchParams }: { params: Promis
           </thead>
           <tbody>
             {shown.map(account => {
-              const level = accountLevel(account.code)
+              const level = account.level - 1
               const tags = rolesOf.get(account.id) ?? []
               return (
                 <tr key={account.id} className={account.is_header && level < 2 ? 'bg-surface-100' : undefined}>
@@ -91,6 +96,7 @@ export default async function CoaPage({ params, searchParams }: { params: Promis
                   </td>
                   <td>
                     <span className="flex flex-wrap gap-1">
+                      {compact && tags.length > 0 && <span className="tag">Dipakai Otomatis</span>}
                       {tags.map(role => (
                         <span key={role} className="tag tag-ok">
                           {roleLabel(role)}
@@ -103,7 +109,7 @@ export default async function CoaPage({ params, searchParams }: { params: Promis
                   <td className="text-right whitespace-nowrap">
                     {editable && (
                       <>
-                        {account.is_header && isDetailGroup(account.code) && account.active && (
+                        {canAddUnder(account) && (
                           <Link
                             href={`${here}${showInactive ? '&' : '?'}tambah=${account.id}`}
                             scroll={false}
@@ -134,8 +140,8 @@ export default async function CoaPage({ params, searchParams }: { params: Promis
       </div>
 
       <p className="small text-ink-muted">
-        Akun tidak bisa dihapus, hanya dinonaktifkan, supaya riwayat jurnal tetap utuh. Akun yang punya peran atau dipakai metode bayar
-        bisa dinonaktifkan setelah perannya dipindah.
+        Akun tidak bisa dihapus, hanya dinonaktifkan, supaya riwayat jurnal tetap utuh. Akun yang punya peran atau dipakai metode bayar bisa
+        dinonaktifkan setelah perannya dipindah.
       </p>
 
       {parent && (
@@ -144,9 +150,18 @@ export default async function CoaPage({ params, searchParams }: { params: Promis
             {hidden}
             <input type="hidden" name="parent" value={parent.id} />
             {nameField()}
-            <p className="small text-ink-muted">
-              Kode berikutnya di kelompok {parent.code.slice(0, 7)}, berjenis {accountTypeName[parent.account_type as AccountType]}.
-            </p>
+            {compact ? (
+              <p className="small text-ink-muted">
+                Akun baru berada satu tingkat di bawah {parent.name}, berjenis {accountTypeName[parent.account_type as AccountType]}; kodenya dibuat
+                otomatis.
+                {!parent.is_header &&
+                  ` Karena ${parent.name} belum punya akun di bawahnya, sistem juga membuat akun "${parent.name} - Umum" dan memindahkan peran dan pemetaan yang menunjuk ke sana.`}
+              </p>
+            ) : (
+              <p className="small text-ink-muted">
+                Kode berikutnya di kelompok {parent.code.slice(0, 7)}, berjenis {accountTypeName[parent.account_type as AccountType]}.
+              </p>
+            )}
           </ActionForm>
         </Drawer>
       )}
