@@ -15,7 +15,7 @@ let shiftId: string
 let cash: string
 let seq = 0
 const item = {} as Record<'kopi' | 'susu' | 'sayur', string>
-const menu = {} as Record<'kopi' | 'teh', string>
+const menu = {} as Record<'kopi' | 'teh' | 'rotiA' | 'rotiB', string>
 
 const rows = async (user: string | null, sql: string) => (await as(user, sql)).rows
 const one = async (user: string | null, sql: string) => (await rows(user, sql))[0]!
@@ -65,6 +65,10 @@ beforeAll(async () => {
   const cat = (await one(users.owner, `insert into menu_categories (business_id, name) values ('${business}', 'Menu') returning id`)).id
   menu.teh = (await one(users.owner, `insert into menu_items (business_id, category_id, name, price) values ('${business}', '${cat}', 'Teh', 12000) returning id`)).id as string
   menu.kopi = (await one(users.owner, `insert into menu_items (business_id, category_id, name, price) values ('${business}', '${cat}', 'Kopi', 18000) returning id`)).id as string
+  const roti = (await one(users.owner, `insert into menu_categories (business_id, name) values ('${business}', 'Roti') returning id`)).id
+  for (const [key, name, price] of [['rotiA', 'Roti A', 18000], ['rotiB', 'Roti B', 12000]] as const) {
+    menu[key] = (await one(users.owner, `insert into menu_items (business_id, category_id, name, price) values ('${business}', '${roti}', '${name}', ${price}) returning id`)).id as string
+  }
   cash = (await one(users.owner, `select id from payment_methods where business_id = '${business}' and kind = 'cash'`)).id as string
   const kering = (await one(users.owner, `select id from item_categories where business_id = '${business}' and name = 'Bahan Kering'`)).id as string
   for (const [key, code, name] of [
@@ -120,8 +124,26 @@ describe('menu_engineering', () => {
       expected_total: 48000,
     }
     await one(users.cashier, `select record_sale('${token}', ${q(body)}) as r`)
+    // Penjualan berdiskon: diskon baris 5% pada Roti A dan diskon pesanan Rp2.000 (dalam batas diskon bebas outlet).
+    await as(users.owner, `update charge_settings set discount_free_bps = 1000 where outlet_id = '${outlet}'`)
+    const limit = { by: 'limit' }
+    const discounted = {
+      id: randomUUID(),
+      order_type: 'dine_in',
+      ordered_at: new Date().toISOString(),
+      receipt_seq: ++seq,
+      cashier_id: users.cashier,
+      items: [
+        { menu_item_id: menu.rotiA, qty: 2, discount: { mode: 'percent', value: 500, reason: 'Uji', approval: limit } },
+        { menu_item_id: menu.rotiB, qty: 1 },
+      ],
+      order_discount: { mode: 'amount', value: 2000, reason: 'Uji', approval: limit },
+      payments: [{ method_id: cash, tendered: 44200 }],
+      expected_total: 44200,
+    }
+    await one(users.cashier, `select record_sale('${token}', ${q(discounted)}) as r`)
     const dayId = (await db.query<{ id: string }>(`select id from business_days where outlet_id = '${outlet}' and closed_at is null`)).rows[0]!.id
-    await one(users.cashier, `select close_shift('${token}', jsonb_build_object('id', '${shiftId}', 'counted_cash', 48000)) as r`)
+    await one(users.cashier, `select close_shift('${token}', jsonb_build_object('id', '${shiftId}', 'counted_cash', 92200)) as r`)
     await as(users.owner, `select settle_day('${dayId}', null, true)`)
   })
 
@@ -131,6 +153,15 @@ describe('menu_engineering', () => {
     const teh = r.menus.find(m => m.name === 'Teh')!
     expect(kopi).toMatchObject({ category: 'Menu', qty: 2, net_value: 36000, cost_total: 9900, complete: true })
     expect(teh).toMatchObject({ qty: 1, net_value: 12000, cost_total: 0, complete: false })
+  })
+
+  it('nilai bersih sesudah diskon baris dan diskon pesanan, sama dengan pembukuan', async () => {
+    const r = (await run(users.owner)).r as { menus: { name: string; qty: number; net_value: number }[] }
+    // Roti A 36.000 - 1.800 (baris) = 34.200; Roti B 12.000. Diskon pesanan 2.000 dibagi 34.200 : 12.000 → 1.481 dan 519.
+    expect(r.menus.find(m => m.name === 'Roti A')).toMatchObject({ qty: 2, net_value: 34200 - 1481 })
+    expect(r.menus.find(m => m.name === 'Roti B')).toMatchObject({ qty: 1, net_value: 12000 - 519 })
+    const shares = (await db.query<{ name: string; s: string }>(`select name, order_discount_share::text as s from order_items where name in ('Roti A', 'Roti B') order by name`)).rows
+    expect(shares.map(x => Number(x.s))).toEqual([1481, 519])
   })
 
   it('pemilik dan manager boleh; kasir ditolak', async () => {
