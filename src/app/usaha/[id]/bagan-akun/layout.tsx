@@ -21,6 +21,7 @@ export default async function CoaLayout({ children, params }: { children: ReactN
           { href: `${base}/peran`, label: 'Peran Akun' },
           { href: `${base}/metode-bayar`, label: 'Metode Bayar' },
           ...(editable ? [{ href: `${base}/neraca-saldo`, label: 'Neraca Saldo' }] : []),
+          ...(editable ? [{ href: `${base}/draf-jurnal`, label: 'Draf Jurnal' }] : []),
         ]}
       />
       {children}

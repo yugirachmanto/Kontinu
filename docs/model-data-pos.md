@@ -166,6 +166,7 @@ Milik Core, bukan produk POS atau Accounting, supaya setiap produk berjalan send
 - **Mengikuti profil.** Nama akun modal mengikuti bentuk usaha selama belum diganti pemilik; Modal Dasar hanya aktif untuk PT. PPN masukan aktif bila PKP; PPN keluaran aktif bila PKP atau ada outlet yang memungut PPN.
 
 - **Jurnal dan unit buku (tahap A2b).** `ledger_units` (satu per outlet dan satu Pusat per usaha, Pusat tidak ada di `outlets`), `journals` dan `journal_lines` (wajib `unit_id`, tak pernah diubah atau dihapus), `coa_account_outlets` (akun dibatasi ke unit). Hanya terbaca pemilik dengan Accounting aktif; tulis lewat `post_journal`, `set_account_units`; baca lewat `trial_balance`.
+- **Draf jurnal dari Settlement (tahap A2e).** `journal_drafts` (satu per versi Settlement dengan Accounting aktif; status draft, posted, rejected, superseded, failed) dan `journal_draft_lines`. Hanya terbaca pemilik; diisi `settle_day`, diganti `reopen_day`, diposting lewat `post_journal_draft`. Jurnal hasil posting bersumber `settlement`; pembaliknya `reversal`.
 
 ## 5c. Item Master (Core, tahap I1)
 
