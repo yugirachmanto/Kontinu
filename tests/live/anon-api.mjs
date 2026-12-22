@@ -34,6 +34,7 @@ const tables = [
   'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions', 'stations', 'outlet_category_stations',
   'uoms', 'item_categories', 'items', 'item_purchase_uoms', 'item_outlets',
   'item_prices', 'boms', 'bom_lines', 'cost_recalcs', 'stock_movements', 'stock_counts', 'stock_count_lines',
+  'ledger_units', 'journals', 'journal_lines', 'coa_account_outlets',
 ]
 
 // Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.
@@ -115,6 +116,9 @@ const functions = {
   approve_stock_count: { target_count: dummy },
   stock_overview: { target_outlet: dummy },
   menu_engineering: { target_business: dummy, target_outlet: dummy, from_date: '2026-01-01', to_date: '2026-01-01' },
+  post_journal: { target_business: dummy, on_date: '2026-01-01', journal_memo: 'x', lines: [] },
+  set_account_units: { target_account: dummy, unit_ids: [] },
+  trial_balance: { target_business: dummy },
 }
 
 const results = []

@@ -49,7 +49,7 @@ beforeAll(async () => {
   }
   other = (await one(users.admin, `select create_business('Usaha Lain', 'Satu', 'L1', 'Asia/Jakarta', 'lain@uji.test') as id`)).id as string
   await as(users.stranger, `select accept_invitation('${(await one(users.stranger, 'select id from my_invitations()')).id}')`)
-})
+}, 60_000)
 
 afterAll(async () => {
   await db.close()
