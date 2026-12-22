@@ -84,3 +84,17 @@ export async function saveMethodAccounts(_: FormState, data: FormData): Promise<
   }
   done(data, '/metode-bayar')
 }
+
+export async function postDraft(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const { error } = await supabase.rpc('post_journal_draft', { target_draft: text(data, 'draft') })
+  if (error) return failure(error)
+  done(data, '/draf-jurnal')
+}
+
+export async function rejectDraft(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const { error } = await supabase.rpc('reject_journal_draft', { target_draft: text(data, 'draft'), why: text(data, 'why') })
+  if (error) return failure(error)
+  done(data, '/draf-jurnal')
+}

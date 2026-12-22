@@ -208,6 +208,17 @@ insert into public.device_queue_status (device_id, business_id, outlet_id, pendi
 insert into public.settlements (business_id, outlet_id, business_day_id, version, settled_by, checklist, summary) values
   ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000a9', 1,
    '7e570000-0000-4000-8000-000000000c01', '{}', '{}');
+-- Tahap A2e: satu draf jurnal untuk Settlement itu, dengan dua barisnya.
+insert into public.journal_drafts (id, business_id, unit_id, business_day_id, settlement_id, version, journal_date, memo)
+  select '7e570000-0000-4000-8000-0000000000bc', '7e570000-0000-4000-8000-0000000000a1',
+    (select id from public.ledger_units where outlet_id = '7e570000-0000-4000-8000-0000000000a2'),
+    '7e570000-0000-4000-8000-0000000000a9', st.id, st.version, current_date, 'Draf uji'
+  from public.settlements st where st.business_id = '7e570000-0000-4000-8000-0000000000a1' limit 1;
+insert into public.journal_draft_lines (draft_id, business_id, account_id, debit, credit)
+  select '7e570000-0000-4000-8000-0000000000bc', '7e570000-0000-4000-8000-0000000000a1', x.id,
+    case when x.rn = 1 then 100 else 0 end, case when x.rn = 2 then 100 else 0 end
+  from (select id, row_number() over (order by code) as rn from public.coa_accounts
+        where business_id = '7e570000-0000-4000-8000-0000000000a1' and not is_header and active limit 2) x;
 insert into public.outbox_events (business_id, outlet_id, kind, ref_id) values
   ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'day_settled', '7e570000-0000-4000-8000-0000000000a9');
 insert into public.table_orders (id, business_id, outlet_id, business_day_id, table_id, table_name, device_id, opened_at, opened_by, charges) values
@@ -260,7 +271,8 @@ declare
     'uoms', 'item_categories', 'items', 'item_purchase_uoms', 'item_outlets',
     'item_prices', 'boms', 'bom_lines', 'cost_recalcs',
     'stock_movements', 'stock_counts', 'stock_count_lines',
-    'ledger_units', 'journals', 'journal_lines', 'coa_account_outlets'];
+    'ledger_units', 'journals', 'journal_lines', 'coa_account_outlets',
+    'journal_drafts', 'journal_draft_lines'];
   t text;
   col text;
   n bigint;
@@ -419,6 +431,16 @@ begin
     format('select count(*) from (select public.trial_balance(%L) as r) s where r is not null', a), 'deny:pemilik usaha');
   perform pg_temp.check('pemilik B membatasi akun usaha A ke outlet: ditolak', owner_b,
     format('select count(*) from (select public.set_account_units((select id from public.coa_accounts where business_id = %L limit 1), %L::uuid[])) s', a, '{}'), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik A tanpa Accounting melihat draf jurnal', owner_a,
+    format('select count(*) from public.journal_drafts where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik A tanpa Accounting melihat baris draf', owner_a,
+    format('select count(*) from public.journal_draft_lines where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik B memposting draf usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.post_journal_draft(%L)) s', '7e570000-0000-4000-8000-0000000000bc'), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik B menolak draf usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.reject_journal_draft(%L, %L)) s', '7e570000-0000-4000-8000-0000000000bc', 'x'), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik A mengubah status draf langsung: ditolak', owner_a,
+    'with x as (update public.journal_drafts set status = ''posted'' returning 1) select count(*) from x', 'deny:permission denied');
   perform pg_temp.check('pemilik A menulis jurnal langsung: ditolak', owner_a,
     format('with x as (insert into public.journals (business_id, journal_date, memo) values (%L, current_date, %L) returning 1) select count(*) from x', a, 'x'), 'deny:permission denied');
   perform pg_temp.check('pemilik A menghapus baris jurnal langsung: ditolak', owner_a,

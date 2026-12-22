@@ -331,3 +331,34 @@ Belum di A2b:
 - Layar untuk membuat jurnal manual dan layar untuk membatasi akun ke outlet: fungsinya ada dan diuji, layarnya belum.
 - Pembuat jurnal otomatis penjualan dan HPP dari Settlement (tahap sesudah A2b), pembagian biaya Pusat (A2d), tampilan Sebelum/Sesudah pembagian.
 - Laba Rugi dan Neraca per outlet; hanya Neraca Saldo.
+
+---
+
+## Tahap A2e: draf jurnal penjualan dan HPP dari Settlement
+
+Diurutkan sebelum A2c (kunci periode) atas permintaan pemilik (22 Desember). Keputusan pemilik: draf diperiksa pemilik sebelum masuk Neraca Saldo; satu draf berisi penjualan dan HPP; buka ulang hari mengganti draf dan membalik yang sudah diposting; yang boleh memposting hanya pemilik.
+
+Yang dibangun:
+- **Draf per Settlement** (`journal_drafts`, `journal_draft_lines`): untuk usaha dengan Accounting aktif, `settle_day` membuat satu draf untuk outlet dan hari itu, untuk versi Settlement itu. Draf belum masuk Neraca Saldo. Hanya pemilik yang membacanya; ditulis fungsi server saja.
+- **Isi draf** (dihitung dari data sesudah void, memakai akun menurut peran di Bagan Akun):
+  - Debit: uang diterima per metode bayar sesudah refund, ke akun metode bayar (Tunai ke kas laci, QRIS ke piutang QRIS, dan seterusnya).
+  - Kredit: penjualan menurut kelompok pendapatan (makanan, minuman, lainnya) pada harga menu sebelum diskon, tanpa compliment, dan sudah dikurangi pajak dan service yang termasuk di harga menu; PB1 dan PPN keluaran; service charge (hutang atau pendapatan menurut pengaturan usaha).
+  - Debit diskon: diskon baris ke Item Discount, sisanya ke Bill Discount.
+  - Pembulatan tunai menutup selisih penjualan (akun Rounding Difference).
+  - HPP, bila Inventory aktif: biaya langsung per kelompok ke akun HPP makanan, minuman, atau merchandise; compliment ke Complimentary & Staff Meal Cost; biaya tidak langsung ke Indirect Cost Allocated dengan lawan Overhead Applied; persediaan keluar sebesar pemakaian bahan hari itu menurut harga awal, ke akun persediaan item; selisih nilai ke Stock Opname Variance. Kedua selisih (pembulatan dan nilai pemakaian) disimpan di draf dan ditampilkan.
+  - Draf harus seimbang; bila tidak, draf dicatat gagal. Hari tanpa penjualan tidak membuat draf.
+- **Posting dan tolak** (`post_journal_draft`, `reject_journal_draft`): pemilik dengan Accounting aktif. Posting memakai `post_journal_core` yang sama dengan jurnal manual (sumber `settlement`), jadi semua aturan akun berlaku. Tolak wajib beralasan.
+- **Buka ulang hari** (`reopen_day`): draf yang belum diposting menjadi Diganti; jurnal yang sudah diposting dibalik dengan jurnal pembalik (sumber `reversal`, tanggal operasional yang sama), lalu Settlement berikutnya membuat draf versi baru.
+- **Layar**: tab Draf Jurnal di Bagan Akun (pemilik): daftar draf menurut status, baris jurnal, selisih yang ditutup otomatis, tombol Posting Jurnal dan Tolak Draf.
+
+Keputusan kecil yang dicatat:
+- Draf disimpan di tabel sendiri, bukan di `journals`, karena jurnal tidak boleh diubah dan draf punya status.
+- Kegagalan membuat draf (misalnya peran akun hilang) tidak menggagalkan Settlement: drafnya dicatat Gagal Dibuat dengan alasannya, dan terganti saat hari dibuka ulang dan di-Settlement lagi.
+- MDR perkiraan tidak dijurnal; biaya MDR masuk saat rekonsiliasi payout (Accounting, tahap berikutnya).
+- Pembulatan tunai dan selisih nilai pemakaian ditutup ke akun Rounding Difference dan Stock Opname Variance, supaya draf selalu seimbang dan selisihnya terlihat.
+
+Belum di A2e:
+- Void dan refund yang dicatat sesudah Settlement tanpa buka ulang hari (belum masuk draf; ikut saat hari dibuka ulang dan di-Settlement lagi).
+- Kunci bulan Final (A2c): memposting dan membalik belum memeriksa bulan terkunci.
+- Pembayaran piutang kanal dan QRIS (payout), MDR aktual, dan jurnal pembelian.
+- Izin Accounting selain pemilik.
