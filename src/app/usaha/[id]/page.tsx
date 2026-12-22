@@ -6,12 +6,14 @@ import { ModuleTiles } from '@/components/app-shell'
 import { BreakdownList } from '@/components/breakdown-list'
 import { ChannelLogo } from '@/components/channel-logo'
 import { CountUp } from '@/components/count-up'
+import { MenuEngineeringCard } from '@/components/menu-engineering-card'
 import { MenuRanking } from '@/components/menu-ranking'
 import { PeriodPicker } from '@/components/period-picker'
 import { SalesChart, type ChartBar } from '@/components/sales-chart'
 import { SalesStatement } from '@/components/sales-statement'
 import { change, dayCount, formatHour, formatShortDate, outletSales, resolvePeriod, todayIn, type DashboardData } from '@/lib/dashboard'
 import { formatRupiah } from '@/lib/menu'
+import { hasCosts, type SoldMenu } from '@/lib/menu-engineering'
 import { businessDateAt } from '@/lib/outbox'
 import { orderTypeName, type OrderType } from '@/lib/order-types'
 import { paymentKindName, type PaymentKind } from '@/lib/payment-methods'
@@ -188,6 +190,16 @@ export default async function OverviewPage({ params, searchParams }: { params: P
       : []
   })
   const data = dash?.data as DashboardData | undefined
+
+  // Menu Engineering (tahap I4): satu outlet, Inventory aktif, dan sudah ada HPP. Mode Sederhana tidak punya HPP, jadi kartunya tidak tampil.
+  const inventoryActive = (subscriptions.data ?? []).some(
+    sub => sub.product === 'purchasing_inventory' && (!sub.active_until || sub.active_until >= today),
+  )
+  const engineering =
+    full && inventoryActive && outlet && data
+      ? await supabase.rpc('menu_engineering', { target_business: id, target_outlet: outlet.id, from_date: range.from, to_date: range.to })
+      : null
+  const engineeringRows = ((engineering?.data as { menus: SoldMenu[] } | null)?.menus ?? []) as SoldMenu[]
 
   const now_ = data ? outletSales(data.current) : null
   const before = data ? outletSales(data.previous) : null
@@ -452,6 +464,9 @@ export default async function OverviewPage({ params, searchParams }: { params: P
                   </section>
                 </div>
               )}
+
+              {engineering?.error && <p className="small text-ink-muted">Menu Engineering tidak bisa dimuat. Muat ulang halaman.</p>}
+              {hasCosts(engineeringRows) && <MenuEngineeringCard rows={engineeringRows} periodLabel={rangeLabel} />}
             </>
           )}
           {empty && <ModuleTiles />}

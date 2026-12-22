@@ -386,6 +386,11 @@ begin
     format('select count(*) from public.stock_count_lines where business_id = %L', a), 'hidden');
   perform pg_temp.check('pemilik B melihat ringkasan stok outlet usaha A: ditolak', owner_b,
     format('select count(*) from (select public.stock_overview(%L) as r) s where r is not null', a1), 'deny');
+  -- Tahap I4: Menu Engineering hanya untuk yang boleh melihat biaya, di outlet usahanya sendiri.
+  perform pg_temp.check('pemilik B menjalankan Menu Engineering outlet usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.menu_engineering(%L, %L, current_date, current_date) as r) s where r is not null', a, a1), 'deny');
+  perform pg_temp.check('pemilik A tanpa Inventory menjalankan Menu Engineering: ditolak', owner_a,
+    format('select count(*) from (select public.menu_engineering(%L, %L, current_date, current_date) as r) s where r is not null', a, a1), 'deny');
   perform pg_temp.check('pemilik B mencatat stok masuk di outlet usaha A: ditolak', owner_b,
     format('select count(*) from (select public.record_stock_in(%L, %L::jsonb, null)) s', a1, '[]'), 'deny');
   perform pg_temp.check('pemilik A tanpa Inventory mencatat stok masuk: ditolak', owner_a,

@@ -114,6 +114,7 @@ const functions = {
   reject_stock_count: { target_count: dummy, reason: 'x' },
   approve_stock_count: { target_count: dummy },
   stock_overview: { target_outlet: dummy },
+  menu_engineering: { target_business: dummy, target_outlet: dummy, from_date: '2026-01-01', to_date: '2026-01-01' },
 }
 
 const results = []

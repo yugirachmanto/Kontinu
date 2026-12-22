@@ -272,3 +272,19 @@ Hanya untuk usaha dengan Inventory aktif. Stok per outlet = jumlah pergerakan st
 ---
 
 Tahap berikutnya (K2, I1–I4, H1, A2, O1) dan daftar "Dicatat dari dokumen, belum dikerjakan" ada di instruksi asli dari pemilik (16 Desember 2026). Bagian tahap itu ditambahkan ke file ini saat tahapnya mulai dikerjakan.
+
+---
+
+## Tahap I4: Menu Engineering
+
+Keputusan pemilik (22 Desember):
+- Margin = harga nyata per porsi (sesudah diskon item dan diskon pesanan) dikurangi HPP penuh (`order_items.unit_cost`, sudah memuat biaya tidak langsung).
+- Rumus mengikuti blueprint Agranusa: popularitas = porsi menu ÷ porsi kategori, populer bila minimal 70% dari pangsa merata; margin tinggi bila minimal rata-rata margin kategori (ditimbang porsi, hanya menu ber-HPP lengkap). Kuadran Star, Plowhorse, Puzzle, Dog dihitung dalam kategori. Tanpa batas minimal porsi.
+- Menu dengan HPP tidak lengkap tampil dengan popularitasnya, tanpa kelompok, bertanda "Belum Bisa Dihitung".
+- Kartu tampil di Outlet Sales untuk satu outlet, hanya bila Inventory aktif, pemegang Lihat Ringkasan Lengkap, dan ada minimal satu menu ber-HPP lengkap. Outlet Mode Sederhana tidak punya HPP, jadi tidak melihatnya.
+
+Yang dibangun:
+- `public.menu_engineering(usaha, outlet, dari, sampai)`: per menu porsi, nilai bersih, HPP total, dan kelengkapan HPP. Hanya untuk `app.can_view_costs` dan outlet yang bisa diakses; rentang paling lama satu tahun. Compliment dan porsi yang di-void tidak dihitung. Diskon pesanan dibagi menurut nilai baris.
+- `src/lib/menu-engineering.ts` (rumus murni) dan `src/components/menu-engineering-card.tsx`.
+
+Belum di I4: harga rata-rata pembelian bulanan per item (menunggu Purchasing), kuadran lintas kategori, dan ekspor.
