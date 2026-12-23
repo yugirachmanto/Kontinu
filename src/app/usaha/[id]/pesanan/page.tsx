@@ -1,8 +1,10 @@
 import { OutletPicker, pickOutlet, type PickerOutlet } from '@/components/outlet-picker'
+import { todayIn } from '@/lib/dashboard'
 import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
 import type { DiningTable, TableArea } from '@/lib/table-order'
 import { waiterMenu, type RawMenu } from '@/lib/waiter-order'
+import { loadPriceChanges, priceTimezone } from '../menu/jadwal'
 import { OrderPad } from './order-pad'
 
 /** Pesanan dari HP: pelayan memilih meja dan menu, lalu mengirimnya ke tablet kasir. */
@@ -50,9 +52,19 @@ export default async function WaiterOrderPage({ params }: { params: Promise<{ id
     supabase.from('table_areas').select('id, name').eq('outlet_id', o).order('name'),
     supabase.from('dining_tables').select('id, name, area_id').eq('outlet_id', o).eq('active', true),
   ])
-  if (r.some(x => x.error)) throw new Error('Data tidak bisa dimuat')
+  // Tahap H1: harga yang berlaku hari ini (server menghitung ulang harga saat pesanan masuk).
+  const schedule = await loadPriceChanges(supabase, id)
+  if (r.some(x => x.error) || !schedule.data) throw new Error('Data tidak bisa dimuat')
   const [categories, items, outletItems, groups, modifiers, links, areas, tables] = r.map(x => x.data)
-  const menu = waiterMenu({ categories, items, outletItems, groups, modifiers, links } as RawMenu)
+  const menu = waiterMenu({
+    categories,
+    items,
+    outletItems,
+    groups,
+    modifiers,
+    links,
+    pricing: { changes: schedule.data, outletId: o, date: todayIn(priceTimezone) },
+  } as RawMenu)
   const sorted = (tables as DiningTable[]).sort((a, b) => a.name.localeCompare(b.name, 'id', { numeric: true }))
   return (
     <div className="max-w-xl space-y-4">

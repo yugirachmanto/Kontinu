@@ -4,7 +4,9 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { failure, text, type FormState } from '@/lib/form'
 import { guessRevenueGroup, isRevenueGroup, parsePrice, type RevenueGroup } from '@/lib/menu'
+import { basePriceOn } from '@/lib/prices'
 import { requireUser } from '@/lib/supabase/server'
+import { isFailure, loadPriceChanges, readStart, schedulePrice } from './jadwal'
 
 // Izin, usaha, dan langganan ditegakkan database; pesan di sini hanya agar jelas.
 const noAccess: FormState = {
@@ -260,14 +262,23 @@ export async function updateItem(_: FormState, data: FormData): Promise<FormStat
   if (!text(data, 'category')) return { ok: false, message: 'Pilih kategori, atau buat lewat + Tambah Kategori di pilihan Kategori.' }
   const price = readPrice(data)
   if (typeof price !== 'number') return price
+  const when = readStart(data)
+  if (isFailure(when)) return when
+  // Harga dasar tidak menimpa kolom lagi: perubahannya masuk jadwal (tahap H1), kolom menjadi harga awal.
   const { data: changed, error } = await supabase
     .from('menu_items')
-    .update({ name, price, category_id: text(data, 'category') })
+    .update({ name, category_id: text(data, 'category') })
     .eq('business_id', business)
     .eq('id', item)
-    .select('id')
+    .select('id, price')
   if (error) return explain(error, `Menu "${name}" sudah ada.`)
   if (!changed.length) return noAccess
+  const schedule = await loadPriceChanges(supabase, business)
+  if (!schedule.data) return explain(schedule.error!)
+  if (price !== basePriceOn(schedule.data, item, when.today, changed[0]!.price as number)) {
+    const scheduled = await schedulePrice(supabase, { business, item, level: 'base', price, start: when.start })
+    if (scheduled) return { ok: false, message: `Menu tersimpan, tetapi harga belum berubah. ${scheduled.message}` }
+  }
   const groups = await syncGroups(supabase, business, item, groupsFrom(data))
   if (groups) return { ok: false, message: `Menu tersimpan, tetapi pilihan tambahan belum terpasang. ${groups.message}` }
   const stations = await syncStations(supabase, business, item, data)

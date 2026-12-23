@@ -6,9 +6,13 @@ import { ChannelLogo } from '@/components/channel-logo'
 import { OutletPriceInput } from '@/components/outlet-price-input'
 import { channelPrice } from '@/lib/channels'
 import { formatRate } from '@/lib/charges'
+import { StartDateField } from '@/components/start-date-field'
+import { todayIn } from '@/lib/dashboard'
 import { formatAmount, formatRupiah } from '@/lib/menu'
+import { basePriceOn, outletPriceOn, specialPriceOn } from '@/lib/prices'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
+import { loadPriceChanges, priceTimezone } from '../../jadwal'
 import { saveChannelPrices } from '../actions'
 
 interface Item {
@@ -30,27 +34,40 @@ export default async function ChannelPricesPage({
   const search = await searchParams
   const { supabase } = await requireUser()
   await requireAnyPermission(supabase, id, ['manage_menu'])
-  const [channel, categories, items, outlets, specials, canEdit] = await Promise.all([
+  const [channel, categories, items, outlets, specials, canEdit, schedule] = await Promise.all([
     supabase.from('sales_channels').select('id, name, logo, markup_bps, rounding_step').eq('business_id', id).eq('id', channelId).maybeSingle(),
     supabase.from('menu_categories').select('id, name').eq('business_id', id).eq('active', true).order('position').order('name'),
     supabase.from('menu_items').select('id, category_id, name, price').eq('business_id', id).eq('active', true).order('name'),
     supabase.from('outlets').select('id, code, name').eq('business_id', id).eq('active', true).order('code'),
     supabase.from('channel_item_prices').select('menu_item_id, price').eq('channel_id', channelId),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_menu' }),
+    // Tahap H1: jadwal harga. Layar ini menampilkan harga yang berlaku hari ini.
+    loadPriceChanges(supabase, id),
   ])
   if (!channel.data) notFound()
-  if (categories.error || items.error || outlets.error || specials.error) throw new Error('Data tidak bisa dimuat')
+  if (categories.error || items.error || outlets.error || specials.error || !schedule.data) throw new Error('Data tidak bisa dimuat')
 
   const c = channel.data
   const editable = canEdit.data === true
   const base = `/usaha/${id}/menu/kanal/${channelId}`
+  const today = todayIn(priceTimezone)
+  const changes = schedule.data
+  const initial = new Map(specials.data.map(r => [r.menu_item_id as string, r.price as number]))
+  const allItems = (items.data as Item[]).map(i => ({ ...i, price: basePriceOn(changes, i.id, today, i.price) }))
   const outlet = outlets.data.find(o => o.id === search.outlet) ?? outlets.data[0]
   const outletPrices = outlet
     ? await supabase.from('outlet_menu_items').select('menu_item_id, price').eq('outlet_id', outlet.id)
     : { data: [] as { menu_item_id: string; price: number | null }[] }
-  const outletPrice = new Map((outletPrices.data ?? []).map(r => [r.menu_item_id as string, r.price as number | null]))
-  const special = new Map(specials.data.map(r => [r.menu_item_id as string, r.price as number]))
-  const allItems = items.data as Item[]
+  const outletInitial = new Map((outletPrices.data ?? []).map(r => [r.menu_item_id as string, r.price as number | null]))
+  const outletPrice = new Map(
+    outlet ? allItems.map(i => [i.id, outletPriceOn(changes, i.id, outlet.id, today, outletInitial.get(i.id) ?? null)] as const) : [],
+  )
+  const special = new Map(
+    allItems.flatMap(i => {
+      const price = specialPriceOn(changes, i.id, channelId, today, initial.get(i.id) ?? null)
+      return price === null ? [] : [[i.id, price] as const]
+    }),
+  )
   const itemsIn = (categoryId: string) => allItems.filter(i => i.category_id === categoryId)
   const computed = (item: Item) => channelPrice(item.price, outletPrice.get(item.id) ?? null, c)
 
@@ -168,6 +185,9 @@ export default async function ChannelPricesPage({
         <ActionForm action={saveChannelPrices} submit="Simpan Harga Khusus">
           <input type="hidden" name="business" value={id} />
           <input type="hidden" name="channel" value={channelId} />
+          <div className="max-w-xs">
+            <StartDateField today={today} hint="Dipakai untuk harga khusus yang diubah di bawah. Harga yang tampil berlaku hari ini." />
+          </div>
           {table}
         </ActionForm>
       ) : (

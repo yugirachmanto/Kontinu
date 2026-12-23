@@ -6,7 +6,9 @@ import { isChannelRoundingStep } from '@/lib/channels'
 import { parseRate } from '@/lib/charges'
 import { failure, text, type FormState } from '@/lib/form'
 import { parsePrice } from '@/lib/menu'
+import { specialPriceOn } from '@/lib/prices'
 import { requireUser } from '@/lib/supabase/server'
+import { formatDate, isFailure, loadPriceChanges, readStart, schedulePrice } from '../jadwal'
 
 const noAccess: FormState = {
   ok: false,
@@ -110,11 +112,16 @@ export async function deleteChannel(_: FormState, data: FormData): Promise<FormS
   done(data)
 }
 
-/** Simpan harga khusus semua menu untuk satu kanal. Kosong = ikut hitungan persen. */
+/**
+ * Simpan harga khusus semua menu untuk satu kanal. Kosong = ikut hitungan persen.
+ * Yang berubah dijadwalkan di tanggal Berlaku Mulai (tahap H1); kolom harga yang lama menjadi harga awal.
+ */
 export async function saveChannelPrices(_: FormState, data: FormData): Promise<FormState> {
   const { supabase } = await requireUser()
   const business = text(data, 'business')
   const channel = text(data, 'channel')
+  const when = readStart(data)
+  if (isFailure(when)) return when
 
   const wanted = new Map<string, number | null>()
   for (const item of data.getAll('item').map(String)) {
@@ -127,35 +134,23 @@ export async function saveChannelPrices(_: FormState, data: FormData): Promise<F
 
   const { data: current, error } = await supabase.from('channel_item_prices').select('menu_item_id, price').eq('channel_id', channel)
   if (error) return explain(error)
-  const existing = new Map(current.map(row => [row.menu_item_id as string, row.price as number]))
+  const initial = new Map(current.map(row => [row.menu_item_id as string, row.price as number]))
+  const schedule = await loadPriceChanges(supabase, business)
+  if (!schedule.data) return explain(schedule.error!)
 
-  const remove = [...wanted].filter(([item, price]) => price === null && existing.has(item)).map(([item]) => item)
-  const insert = [...wanted]
-    .filter(([item, price]) => price !== null && !existing.has(item))
-    .map(([item, price]) => ({ business_id: business, channel_id: channel, menu_item_id: item, price: price! }))
-  const update = [...wanted].filter(([item, price]) => price !== null && existing.has(item) && existing.get(item) !== price)
-
-  if (remove.length) {
-    const result = await supabase.from('channel_item_prices').delete().eq('channel_id', channel).in('menu_item_id', remove).select('menu_item_id')
-    if (result.error) return explain(result.error)
-    if (result.data.length !== remove.length) return noAccess
-  }
-  if (insert.length) {
-    const result = await supabase.from('channel_item_prices').insert(insert)
-    if (result.error) return explain(result.error)
-  }
-  for (const [item, price] of update) {
-    const result = await supabase
-      .from('channel_item_prices')
-      .update({ price })
-      .eq('channel_id', channel)
-      .eq('menu_item_id', item)
-      .select('menu_item_id')
-    if (result.error) return explain(result.error)
-    if (!result.data.length) return noAccess
+  const changed = [...wanted].filter(([item, price]) => price !== specialPriceOn(schedule.data!, item, channel, when.today, initial.get(item) ?? null))
+  let scheduled = 0
+  for (const [item, price] of changed) {
+    const failed = await schedulePrice(supabase, { business, item, level: 'channel', channel, price, start: when.start })
+    if (failed) return { ok: false, message: `${scheduled} harga terjadwal, lalu berhenti. ${failed.message}` }
+    scheduled += 1
   }
 
   revalidatePath(`/usaha/${business}/menu/kanal`, 'layout')
-  const count = remove.length + insert.length + update.length
-  return { ok: true, message: count ? `Tersimpan. ${count} harga khusus berubah.` : 'Tidak ada perubahan.' }
+  revalidatePath(`/usaha/${business}/menu/jadwal`)
+  const later = when.start > when.today && scheduled > 0
+  return {
+    ok: true,
+    message: scheduled ? `Tersimpan. ${scheduled} harga khusus berubah${later ? `; berlaku mulai ${formatDate(when.start)}` : ''}.` : 'Tidak ada perubahan.',
+  }
 }

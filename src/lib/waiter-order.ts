@@ -5,6 +5,7 @@
  * 20261215180100_waiter_orders dan docs/keputusan-alur.md.
  */
 import { addLine, type CartLine, type SellItem } from './sale'
+import { basePriceOn, outletPriceOn, type PriceChange } from './prices'
 
 export type WaiterOrderStatus = 'waiting' | 'accepted' | 'rejected'
 
@@ -113,6 +114,8 @@ export interface RawMenu {
   groups: { id: string; name: string; min_select: number; max_select: number }[]
   modifiers: { id: string; group_id: string; name: string; extra_price: number }[]
   links: { menu_item_id: string; group_id: string }[]
+  /** Tahap H1: jadwal harga, outlet, dan tanggal hari bisnis. Tanpa ini harga awal yang dipakai. */
+  pricing?: { changes: PriceChange[]; outletId: string; date: string }
 }
 
 /** Menu yang bisa dipesan di outlet: kategori aktif, menu aktif, tidak dimatikan di outlet. */
@@ -133,7 +136,10 @@ export function waiterMenu(raw: RawMenu): { categories: { id: string; name: stri
       id: m.id,
       category_id: m.category_id,
       name: m.name,
-      price: row?.price ?? m.price,
+      price: raw.pricing
+        ? (outletPriceOn(raw.pricing.changes, m.id, raw.pricing.outletId, raw.pricing.date, row?.price ?? null) ??
+          basePriceOn(raw.pricing.changes, m.id, raw.pricing.date, m.price))
+        : (row?.price ?? m.price),
       groups: raw.links.filter(l => l.menu_item_id === m.id).flatMap(l => groups.get(l.group_id) ?? []),
     })
   }
