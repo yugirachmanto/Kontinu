@@ -96,6 +96,7 @@ const tenantTables = [
   'customers', 'waiter_orders', 'waiter_table_actions',
   'ledger_units', 'journals', 'journal_lines', 'coa_account_outlets',
   'journal_drafts', 'journal_draft_lines', 'period_closings',
+  'allocation_rules', 'allocation_runs', 'allocation_run_lines',
 ]
 
 describe('pemisahan antar usaha', () => {

@@ -14,6 +14,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     tampilan: url.searchParams.get('tampilan') ?? undefined,
     dari: url.searchParams.get('dari') ?? undefined,
     sampai: url.searchParams.get('sampai') ?? undefined,
+    alokasi: url.searchParams.get('alokasi') ?? undefined,
   })
   if (!loaded) return new Response('Neraca Saldo hanya untuk pemilik usaha, atau yang berizin Kelola Accounting, dengan Accounting aktif.', { status: 403 })
 

@@ -36,6 +36,7 @@ const tables = [
   'item_prices', 'boms', 'bom_lines', 'cost_recalcs', 'stock_movements', 'stock_counts', 'stock_count_lines',
   'ledger_units', 'journals', 'journal_lines', 'coa_account_outlets',
   'journal_drafts', 'journal_draft_lines', 'period_closings',
+  'allocation_rules', 'allocation_runs', 'allocation_run_lines',
 ]
 
 // Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.
@@ -125,6 +126,11 @@ const functions = {
   close_period: { target_business: dummy, target_month: '2026-01-01' },
   post_adjusting_journal: { target_business: dummy, on_date: '2026-01-01', journal_memo: 'x', lines: [], why: 'x' },
   period_status: { target_business: dummy },
+  set_allocation_rule: { target_business: dummy, target_account: dummy, rule_mode: 'share' },
+  remove_allocation_rule: { target_business: dummy, target_account: dummy },
+  generate_allocation: { target_business: dummy, target_month: '2026-01-01' },
+  post_allocation_run: { target_run: dummy },
+  reject_allocation_run: { target_run: dummy, why: 'x' },
 }
 
 const results = []

@@ -222,6 +222,15 @@ insert into public.journal_draft_lines (draft_id, business_id, account_id, debit
 -- Tahap A2c: satu bulan yang sudah ditutup.
 insert into public.period_closings (business_id, month, how, closed_by) values
   ('7e570000-0000-4000-8000-0000000000a1', date '2025-01-01', 'manual', '7e570000-0000-4000-8000-000000000c01');
+-- Tahap A2d: satu aturan pembagian biaya, satu draf alokasi dengan satu barisnya.
+insert into public.allocation_rules (business_id, account_id, mode) values
+  ('7e570000-0000-4000-8000-0000000000a1', (select id from public.coa_accounts where business_id = '7e570000-0000-4000-8000-0000000000a1' and not is_header and active order by code limit 1), 'share');
+insert into public.allocation_runs (id, business_id, month, total) values
+  ('7e570000-0000-4000-8000-0000000000bd', '7e570000-0000-4000-8000-0000000000a1', date '2025-01-01', 100);
+insert into public.allocation_run_lines (run_id, business_id, account_id, unit_id, mode, base, revenue, amount)
+  select '7e570000-0000-4000-8000-0000000000bd', '7e570000-0000-4000-8000-0000000000a1',
+    (select id from public.coa_accounts where business_id = '7e570000-0000-4000-8000-0000000000a1' and not is_header and active order by code limit 1),
+    (select id from public.ledger_units where outlet_id = '7e570000-0000-4000-8000-0000000000a2'), 'share', 100, 1000, 100;
 insert into public.outbox_events (business_id, outlet_id, kind, ref_id) values
   ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'day_settled', '7e570000-0000-4000-8000-0000000000a9');
 insert into public.table_orders (id, business_id, outlet_id, business_day_id, table_id, table_name, device_id, opened_at, opened_by, charges) values
@@ -275,7 +284,8 @@ declare
     'item_prices', 'boms', 'bom_lines', 'cost_recalcs',
     'stock_movements', 'stock_counts', 'stock_count_lines',
     'ledger_units', 'journals', 'journal_lines', 'coa_account_outlets',
-    'journal_drafts', 'journal_draft_lines', 'period_closings'];
+    'journal_drafts', 'journal_draft_lines', 'period_closings',
+    'allocation_rules', 'allocation_runs', 'allocation_run_lines'];
   t text;
   col text;
   n bigint;
@@ -456,6 +466,22 @@ begin
     format('with x as (insert into public.period_closings (business_id, month, how) values (%L, date %L, %L) returning 1) select count(*) from x', a, '2025-03-01', 'manual'), 'deny:permission denied');
   perform pg_temp.check('manager tanpa izin Kelola Accounting tidak melihat bulan Final', manager_a,
     format('select count(*) from public.period_closings where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik A tanpa Accounting melihat aturan dan draf alokasi', owner_a,
+    format('select count(*) from public.allocation_runs where business_id = %L', a), 'hidden');
+  perform pg_temp.check('manager tanpa izin Kelola Accounting tidak melihat aturan alokasi', manager_a,
+    format('select count(*) from public.allocation_rules where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik B membuat draf alokasi usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.generate_allocation(%L, date %L)) s', a, '2025-02-01'), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik B mengatur aturan alokasi usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.set_allocation_rule(%L, gen_random_uuid(), %L, null)) s', a, 'share'), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik B memposting alokasi usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.post_allocation_run(%L)) s', '7e570000-0000-4000-8000-0000000000bd'), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik A tanpa Accounting membuat draf alokasi: ditolak', owner_a,
+    format('select count(*) from (select public.generate_allocation(%L, date %L)) s', a, '2025-02-01'), 'deny:Kelola Accounting');
+  perform pg_temp.check('pemilik A menulis aturan alokasi langsung: ditolak', owner_a,
+    format('with x as (insert into public.allocation_rules (business_id, account_id, mode) values (%L, gen_random_uuid(), %L) returning 1) select count(*) from x', a, 'share'), 'deny:permission denied');
+  perform pg_temp.check('pemilik A mengubah status alokasi langsung: ditolak', owner_a,
+    'with x as (update public.allocation_runs set status = ''posted'' returning 1) select count(*) from x', 'deny:permission denied');
   perform pg_temp.check('pemilik A mengubah status draf langsung: ditolak', owner_a,
     'with x as (update public.journal_drafts set status = ''posted'' returning 1) select count(*) from x', 'deny:permission denied');
   perform pg_temp.check('pemilik A menulis jurnal langsung: ditolak', owner_a,

@@ -22,6 +22,7 @@ export default async function CoaLayout({ children, params }: { children: ReactN
           { href: `${base}/metode-bayar`, label: 'Metode Bayar' },
           ...(ledger ? [{ href: `${base}/neraca-saldo`, label: 'Neraca Saldo' }] : []),
           ...(ledger ? [{ href: `${base}/draf-jurnal`, label: 'Draf Jurnal' }] : []),
+          ...(ledger ? [{ href: `${base}/alokasi-pusat`, label: 'Alokasi Pusat' }] : []),
           ...(ledger ? [{ href: `${base}/tutup-bulan`, label: 'Tutup Bulan' }] : []),
         ]}
       />
