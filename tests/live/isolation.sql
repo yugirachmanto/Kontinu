@@ -219,6 +219,9 @@ insert into public.journal_draft_lines (draft_id, business_id, account_id, debit
     case when x.rn = 1 then 100 else 0 end, case when x.rn = 2 then 100 else 0 end
   from (select id, row_number() over (order by code) as rn from public.coa_accounts
         where business_id = '7e570000-0000-4000-8000-0000000000a1' and not is_header and active limit 2) x;
+-- Tahap A2c: satu bulan yang sudah ditutup.
+insert into public.period_closings (business_id, month, how, closed_by) values
+  ('7e570000-0000-4000-8000-0000000000a1', date '2025-01-01', 'manual', '7e570000-0000-4000-8000-000000000c01');
 insert into public.outbox_events (business_id, outlet_id, kind, ref_id) values
   ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'day_settled', '7e570000-0000-4000-8000-0000000000a9');
 insert into public.table_orders (id, business_id, outlet_id, business_day_id, table_id, table_name, device_id, opened_at, opened_by, charges) values
@@ -272,7 +275,7 @@ declare
     'item_prices', 'boms', 'bom_lines', 'cost_recalcs',
     'stock_movements', 'stock_counts', 'stock_count_lines',
     'ledger_units', 'journals', 'journal_lines', 'coa_account_outlets',
-    'journal_drafts', 'journal_draft_lines'];
+    'journal_drafts', 'journal_draft_lines', 'period_closings'];
   t text;
   col text;
   n bigint;
@@ -439,6 +442,20 @@ begin
     format('select count(*) from (select public.post_journal_draft(%L)) s', '7e570000-0000-4000-8000-0000000000bc'), 'deny:pemilik usaha');
   perform pg_temp.check('pemilik B menolak draf usaha A: ditolak', owner_b,
     format('select count(*) from (select public.reject_journal_draft(%L, %L)) s', '7e570000-0000-4000-8000-0000000000bc', 'x'), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik A tanpa Accounting melihat bulan Final', owner_a,
+    format('select count(*) from public.period_closings where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik B menutup bulan usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.close_period(%L, date %L)) s', a, '2025-02-01'), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik A tanpa Accounting menutup bulan: ditolak', owner_a,
+    format('select count(*) from (select public.close_period(%L, date %L)) s', a, '2025-02-01'), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik B membuat Adjusting Journal di usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.post_adjusting_journal(%L, date %L, %L, %L::jsonb, %L)) s', a, '2025-01-15', 'x', '[]', 'x'), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik B membaca daftar bulan usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.period_status(%L) as r) s where r is not null', a), 'deny:pemilik usaha');
+  perform pg_temp.check('pemilik A menulis bulan Final langsung: ditolak', owner_a,
+    format('with x as (insert into public.period_closings (business_id, month, how) values (%L, date %L, %L) returning 1) select count(*) from x', a, '2025-03-01', 'manual'), 'deny:permission denied');
+  perform pg_temp.check('manager tanpa izin Kelola Accounting tidak melihat bulan Final', manager_a,
+    format('select count(*) from public.period_closings where business_id = %L', a), 'hidden');
   perform pg_temp.check('pemilik A mengubah status draf langsung: ditolak', owner_a,
     'with x as (update public.journal_drafts set status = ''posted'' returning 1) select count(*) from x', 'deny:permission denied');
   perform pg_temp.check('pemilik A menulis jurnal langsung: ditolak', owner_a,

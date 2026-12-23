@@ -98,3 +98,44 @@ export async function rejectDraft(_: FormState, data: FormData): Promise<FormSta
   if (error) return failure(error)
   done(data, '/draf-jurnal')
 }
+
+export async function closePeriod(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const { error } = await supabase.rpc('close_period', { target_business: text(data, 'business'), target_month: text(data, 'month') })
+  if (error) return failure(error)
+  done(data, '/tutup-bulan')
+}
+
+export interface AdjustingLine {
+  unit_id: string
+  account_id: string
+  debit: number
+  credit: number
+  memo: string
+}
+
+/** Adjusting Journal untuk bulan yang sudah Final. Aturan dan izin ditegakkan database. */
+export async function postAdjusting(
+  business: string,
+  date: string,
+  memo: string,
+  why: string,
+  lines: AdjustingLine[],
+): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const { error } = await supabase.rpc('post_adjusting_journal', {
+    target_business: business,
+    on_date: date,
+    journal_memo: memo,
+    why,
+    lines: lines.map(l => ({
+      unit_id: l.unit_id,
+      account_id: l.account_id,
+      ...(l.debit > 0 ? { debit: l.debit } : { credit: l.credit }),
+      memo: l.memo.trim() || null,
+    })),
+  })
+  if (error) return failure(error)
+  revalidatePath(`/usaha/${business}/bagan-akun`, 'layout')
+  return { ok: true, message: 'Adjusting Journal tersimpan. Versi bulan itu naik satu.' }
+}

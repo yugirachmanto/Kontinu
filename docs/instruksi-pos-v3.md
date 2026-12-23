@@ -362,3 +362,29 @@ Belum di A2e:
 - Kunci bulan Final (A2c): memposting dan membalik belum memeriksa bulan terkunci.
 - Pembayaran piutang kanal dan QRIS (payout), MDR aktual, dan jurnal pembelian.
 - Izin Accounting selain pemilik.
+
+---
+
+## Tahap A2c: Bulan Final, Tutup Bulan, Adjusting Journal, dan izin Kelola Accounting
+
+Keputusan pemilik (23 Desember): bulan menjadi Final otomatis tanggal 4 bulan berikutnya; kunci hanya untuk jurnal (Settlement dan Buka Ulang Hari POS tidak dikunci); koreksi bulan Final lewat Adjusting Journal yang menaikkan versi bulan itu (blueprint: "Revisi sesudahnya hanya lewat Adjusting Journal yang membuat versi baru"); manager bisa mendapat izin Accounting baru.
+
+Yang dibangun:
+- **Aturan kunci** (`app.open_from`, `app.period_locked`): tanggal 4 atau sesudahnya, semua bulan sebelum bulan ini terkunci; sebelum tanggal 4, bulan lalu masih terbuka (waktu Jakarta). Tanpa pekerjaan terjadwal: kunci dihitung dari tanggal hari ini. Pemilik bisa menutup lebih awal lewat Tutup Bulan.
+- **Tutup Bulan** (`close_period`, tabel `period_closings`): hanya bulan yang sudah lewat dan belum Final; ditolak bila bulan itu masih punya draf jurnal yang belum diposting atau ditolak (termasuk yang gagal dibuat). Tidak ada fungsi untuk membuka kunci.
+- **Jurnal di bulan Final**: jurnal biasa (`post_journal`) dan reklasifikasi ditolak. `post_adjusting_journal(usaha, tanggal, keterangan, baris, alasan)` menerimanya: tanggal harus di bulan Final, alasan wajib, jurnal dicatat sebagai sumber `adjusting` dengan `period_version` dan `adjust_reason`, dan versi bulan naik satu (`period_closings.version`, mulai 1; baris dibuat saat koreksi pertama bila bulan terkunci otomatis).
+- **Draf dan pembalik di bulan Final**: memposting draf Settlement (sumber `settlement`) atau jurnal pembalik Buka Ulang Hari (sumber `reversal`) bertanggal bulan Final tidak ditolak, tetapi otomatis menjadi koreksi (naik versi, alasan baku). Dengan begitu Buka Ulang Hari tidak pernah tersangkut kunci.
+- **Neraca Saldo per versi**: `trial_balance(..., as_version)`. Tanpa versi = semua jurnal (terbaru). Versi N menyembunyikan koreksi yang menaikkan bulan itu di atas N. Layarnya belum punya pilihan versi.
+- **Izin Kelola Accounting** (`manage_accounting`): bawaan hanya pemilik; pemilik bisa memberikannya ke manager atau kasir, per peran atau per orang di halaman Izin (tampil bila Accounting aktif). `app.can_view_ledger` kini memeriksa izin ini, sehingga yang berizin juga membaca jurnal, draf, dan Neraca Saldo, memposting dan menolak draf, menutup bulan, dan membuat Adjusting Journal.
+- **Layar**: tab Tutup Bulan di Bagan Akun (daftar bulan, status Final, versi, tombol Tutup Bulan, dan Buat Adjusting Journal dengan formulir baris debit dan kredit).
+
+Keputusan kecil yang dicatat:
+- Izin Kelola Accounting berlaku untuk semua outlet usaha, bukan per outlet, karena buku besar satu untuk seluruh usaha (Pusat ikut). Berikan hanya ke orang yang boleh melihat semua outlet.
+- Tidak ada pembukaan kunci: bulan Final hanya berubah lewat Adjusting Journal (jejaknya selalu ada). Kalau ini terlalu kaku, pembukaan kunci dengan alasan bisa ditambah.
+- Layar jurnal manual biasa (bulan terbuka) belum ada; formulir Adjusting memakai bentuk yang sama dan bisa dipakai ulang.
+- `app.cost_lock_from` (kunci harga awal dan BoM) memakai aturan tanggal 4 yang sama dan tidak diubah; Tutup Bulan manual belum memajukannya.
+
+Belum di A2c:
+- Pemilihan versi di layar Neraca Saldo dan daftar jurnal per bulan.
+- Laporan Movement dan Laba Rugi per bulan (yang dikunci "jadi Final" menurut blueprint).
+- Daftar Adjusting Journal dan pembatalannya; koreksi hanya bisa dengan Adjusting baru.

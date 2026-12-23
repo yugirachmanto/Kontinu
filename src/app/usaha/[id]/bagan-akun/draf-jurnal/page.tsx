@@ -46,8 +46,8 @@ export default async function JournalDraftsPage({
 }) {
   const { id } = await params
   const { status } = await searchParams
-  const { supabase, editable } = await coaAccess(id)
-  if (!editable) notFound()
+  const { supabase, ledger } = await coaAccess(id)
+  if (!ledger) notFound()
   const filter = status === 'semua' || status === 'posted' || status === 'rejected' ? status : 'draft'
 
   let query = supabase
@@ -65,7 +65,7 @@ export default async function JournalDraftsPage({
   if (drafts.error) {
     return (
       <p className="small rounded-md border border-line bg-surface-200 px-4 py-3 text-ink-muted">
-        Draf Jurnal hanya untuk pemilik usaha dengan Accounting aktif.
+        Draf Jurnal hanya untuk pemilik usaha, atau yang berizin Kelola Accounting, dengan Accounting aktif.
       </p>
     )
   }

@@ -53,6 +53,8 @@ const permissionHelp: Record<Permission, string> = {
     'Mencatat stok masuk dan menghitung stok (opname) di outlet yang boleh diakses, lalu mengajukan hasil hitungnya. Hanya bila Inventory aktif.',
   approve_count:
     'Menyetujui atau menolak opname yang diajukan orang lain. Penghitung tidak bisa menyetujui opname miliknya sendiri, termasuk pemilik. Opname pertama di sebuah outlet menjadi Stock Awal. Hanya bila Inventory aktif.',
+  manage_accounting:
+    'Membaca Neraca Saldo dan jurnal, memposting atau menolak Draf Jurnal, menutup bulan, dan membuat Adjusting Journal untuk bulan yang sudah Final. Berlaku untuk semua outlet usaha. Hanya bila Accounting aktif.',
   reopen_day:
     'Membuka lagi hari terakhir yang sudah di-Settlement (paling lama 7 hari) untuk koreksi, dengan alasan. Settlement berikutnya menyimpan ringkasan versi baru.',
 }
@@ -73,7 +75,10 @@ export default async function PermissionsPage({ params }: { params: Promise<{ id
 
   // Izin produk lain hanya tampil bila produknya aktif.
   const inventory = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta')).has('purchasing_inventory')
-  const shown = permissions.filter(p => !['manage_items', 'manage_stock', 'approve_count'].includes(p) || inventory)
+  const accounting = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta')).has('accounting')
+  const shown = permissions.filter(
+    p => (!['manage_items', 'manage_stock', 'approve_count'].includes(p) || inventory) && (p !== 'manage_accounting' || accounting),
+  )
 
   const others = members.data.filter(m => m.role !== 'owner' && m.active)
   const profiles = await supabase

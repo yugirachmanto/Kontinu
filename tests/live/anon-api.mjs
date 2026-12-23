@@ -35,7 +35,7 @@ const tables = [
   'uoms', 'item_categories', 'items', 'item_purchase_uoms', 'item_outlets',
   'item_prices', 'boms', 'bom_lines', 'cost_recalcs', 'stock_movements', 'stock_counts', 'stock_count_lines',
   'ledger_units', 'journals', 'journal_lines', 'coa_account_outlets',
-  'journal_drafts', 'journal_draft_lines',
+  'journal_drafts', 'journal_draft_lines', 'period_closings',
 ]
 
 // Argumen bernama lengkap supaya API menemukan fungsinya; penolakan harus karena hak, bukan karena tidak ketemu.
@@ -122,6 +122,9 @@ const functions = {
   trial_balance: { target_business: dummy },
   post_journal_draft: { target_draft: dummy },
   reject_journal_draft: { target_draft: dummy, why: 'x' },
+  close_period: { target_business: dummy, target_month: '2026-01-01' },
+  post_adjusting_journal: { target_business: dummy, on_date: '2026-01-01', journal_memo: 'x', lines: [], why: 'x' },
+  period_status: { target_business: dummy },
 }
 
 const results = []

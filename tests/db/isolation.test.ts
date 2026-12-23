@@ -95,7 +95,7 @@ const tenantTables = [
   'compliment_types', 'menu_costs', 'sale_adjustments', 'voids', 'void_lines', 'refunds', 'receipt_settings', 'seatings',
   'customers', 'waiter_orders', 'waiter_table_actions',
   'ledger_units', 'journals', 'journal_lines', 'coa_account_outlets',
-  'journal_drafts', 'journal_draft_lines',
+  'journal_drafts', 'journal_draft_lines', 'period_closings',
 ]
 
 describe('pemisahan antar usaha', () => {
