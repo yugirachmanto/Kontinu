@@ -8,6 +8,8 @@ export interface TrialBalanceSearch {
   tampilan?: string
   dari?: string
   sampai?: string
+  /** 'sebelum' = tanpa jurnal pembagian biaya Pusat; selain itu semua jurnal. */
+  alokasi?: string
 }
 
 const isDate = (value: string | undefined): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -20,6 +22,7 @@ export interface LoadedTrialBalance {
   unit: string
   from: string
   to: string
+  before: boolean
   businessName: string
 }
 
@@ -31,7 +34,14 @@ export async function loadTrialBalance(supabase: SupabaseClient, businessId: str
   const mode: TrialBalanceMode = isTrialBalanceMode(search.tampilan) ? search.tampilan : 'ringkas'
   const from = isDate(search.dari) ? search.dari : ''
   const to = isDate(search.sampai) ? search.sampai : ''
-  const all = await supabase.rpc('trial_balance', { target_business: businessId, target_unit: null, from_date: from || null, to_date: to || null })
+  const before = search.alokasi === 'sebelum'
+  const all = await supabase.rpc('trial_balance', {
+    target_business: businessId,
+    target_unit: null,
+    from_date: from || null,
+    to_date: to || null,
+    before_allocation: before,
+  })
   if (all.error) return null
   const everyone = all.data as { units: LedgerUnit[]; rows: LedgerRow[] }
   const unit = everyone.units.some(u => u.id === search.outlet) ? search.outlet! : 'semua'
@@ -49,6 +59,7 @@ export async function loadTrialBalance(supabase: SupabaseClient, businessId: str
     unit,
     from,
     to,
+    before,
     businessName: business.data?.name ?? '',
   }
 }

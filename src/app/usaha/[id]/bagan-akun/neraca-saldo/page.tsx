@@ -25,13 +25,14 @@ export default async function TrialBalancePage({
     )
   }
 
-  const { report, allUnits, mode, unit, from, to } = loaded
+  const { report, allUnits, mode, unit, from, to, before } = loaded
   const several = report.units.length > 1
   const download = new URLSearchParams()
   if (unit !== 'semua') download.set('outlet', unit)
   download.set('tampilan', mode)
   if (from) download.set('dari', from)
   if (to) download.set('sampai', to)
+  if (before) download.set('alokasi', 'sebelum')
   const sum = (values: number[]) => values.reduce((n, v) => n + v, 0)
   const cell = 'whitespace-nowrap text-right tabular-nums'
 
@@ -57,6 +58,17 @@ export default async function TrialBalancePage({
             options={[
               { value: 'ringkas', label: 'Ringkas', hint: 'Sampai level 2' },
               { value: 'rinci', label: 'Rinci', hint: 'Sampai level terdalam' },
+            ]}
+          />
+        </div>
+        <div className="w-52">
+          <Select
+            label="Pembagian Biaya"
+            name="alokasi"
+            defaultValue={before ? 'sebelum' : 'sesudah'}
+            options={[
+              { value: 'sesudah', label: 'Sesudah Pembagian', hint: 'Semua jurnal' },
+              { value: 'sebelum', label: 'Sebelum Pembagian', hint: 'Tanpa jurnal alokasi Pusat' },
             ]}
           />
         </div>

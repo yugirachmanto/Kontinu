@@ -329,7 +329,7 @@ Keputusan kecil yang dicatat:
 Belum di A2b:
 - Kunci bulan Final pada jurnal dan reklasifikasi (A2c, `period_closings`). Sekarang jurnal bertanggal bebas sampai hari ini.
 - Layar untuk membuat jurnal manual dan layar untuk membatasi akun ke outlet: fungsinya ada dan diuji, layarnya belum.
-- Pembuat jurnal otomatis penjualan dan HPP dari Settlement (tahap sesudah A2b), pembagian biaya Pusat (A2d), tampilan Sebelum/Sesudah pembagian.
+- Pembuat jurnal otomatis penjualan dan HPP dari Settlement (tahap sesudah A2b), pembagian biaya Pusat dan tampilan Sebelum/Sesudah pembagian (dibangun di A2d, di bawah).
 - Laba Rugi dan Neraca per outlet; hanya Neraca Saldo.
 
 ---
@@ -388,3 +388,26 @@ Belum di A2c:
 - Pemilihan versi di layar Neraca Saldo dan daftar jurnal per bulan.
 - Laporan Movement dan Laba Rugi per bulan (yang dikunci "jadi Final" menurut blueprint).
 - Daftar Adjusting Journal dan pembatalannya; koreksi hanya bisa dengan Adjusting baru.
+
+---
+
+## Tahap A2d: pembagian biaya Pusat ke outlet
+
+Keputusan pemilik (23 Desember): dasar bagi persen dari Revenue outlet; tiap bulan sistem menyiapkan draf dan pemilik (atau pemegang izin Kelola Accounting) yang memposting; sumber biaya adalah akun beban yang ditandai pemilik; jurnalnya memindahkan beban Pusat ke outlet.
+
+Yang dibangun:
+- **Aturan** (`allocation_rules`, satu per akun beban; diatur lewat `set_allocation_rule` dan `remove_allocation_rule`): cara **Persen dari Revenue** (tiap outlet dibebani persen tertentu dari Revenue-nya bulan itu, sesuai keputusan 13) atau **Bagi Saldo Pusat** (saldo beban akun itu di Pusat bulan itu dibagi menurut porsi Revenue tiap outlet; sisa sen jatuh ke outlet terakhir supaya jumlahnya pas).
+- **Revenue** = kredit bersih akun bertipe pendapatan di unit outlet itu, pada bulan itu, dari buku. Draf pembagian ditolak bila bulan itu masih punya Draf Jurnal penjualan yang belum diposting atau ditolak, dan bila Revenue bulan itu nol.
+- **Draf** (`generate_allocation`, tabel `allocation_runs` dan `allocation_run_lines`): hanya bulan yang sudah lewat. Membuat draf lagi mengganti draf lama yang belum diposting. Satu draf atau satu posting aktif per bulan.
+- **Posting** (`post_allocation_run`): satu jurnal bersumber `allocation`, bertanggal akhir bulan: debit akun beban di tiap outlet, kredit akun yang sama di Pusat. Hutang dan Piutang antar outlet otomatis menutup selisih per unit. Bila bulannya sudah Final, jurnal menjadi koreksi (versi bulan naik), sama seperti Draf Settlement. `reject_allocation_run` menolak dengan alasan.
+- **Neraca Saldo** punya pilihan Sebelum Pembagian (tanpa jurnal alokasi) dan Sesudah Pembagian (semua jurnal): `trial_balance(..., before_allocation)`. Berlaku juga di unduhan Excel.
+- **Layar**: tab Alokasi Pusat di Bagan Akun (aturan, buat draf per bulan, daftar draf dengan posting dan tolak).
+- Izin sama dengan A2c: pemilik dan pemegang Kelola Accounting.
+
+Keputusan kecil yang dicatat:
+- Tidak ada pekerjaan terjadwal: draf dibuat saat pemilik menekan Buat Draf, bukan otomatis tiap bulan.
+- Aturan Persen dari Revenue tidak dibatasi saldo Pusat: bila total yang dibebankan lebih besar dari saldo beban Pusat, saldo akun itu di Pusat menjadi kredit. Pemilik yang menentukan persennya.
+- Semua outlet yang punya Revenue bulan itu ikut dibebani; belum ada pengecualian per outlet.
+- Akun beban yang dibatasi ke outlet tertentu (Bagan Akun) bisa membuat posting ditolak; pesan database menyebut akunnya.
+
+Belum di A2d: pengecualian outlet per aturan, dasar bagi selain Revenue (tetap, jumlah karyawan), tampilan Laba Rugi per outlet sebelum dan sesudah pembagian (baru Neraca Saldo), dan pembalikan alokasi yang sudah diposting (lewat Adjusting Journal).

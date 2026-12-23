@@ -139,3 +139,45 @@ export async function postAdjusting(
   revalidatePath(`/usaha/${business}/bagan-akun`, 'layout')
   return { ok: true, message: 'Adjusting Journal tersimpan. Versi bulan itu naik satu.' }
 }
+
+export async function saveAllocationRule(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const percent = text(data, 'percent').replace(',', '.')
+  const mode = text(data, 'mode')
+  const { error } = await supabase.rpc('set_allocation_rule', {
+    target_business: text(data, 'business'),
+    target_account: text(data, 'account'),
+    rule_mode: mode,
+    rule_percent: mode === 'percent' && percent ? Number(percent) : null,
+  })
+  if (error) return failure(error)
+  done(data, '/alokasi-pusat')
+}
+
+export async function removeAllocationRule(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const { error } = await supabase.rpc('remove_allocation_rule', { target_business: text(data, 'business'), target_account: text(data, 'account') })
+  if (error) return failure(error)
+  done(data, '/alokasi-pusat')
+}
+
+export async function generateAllocation(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const { error } = await supabase.rpc('generate_allocation', { target_business: text(data, 'business'), target_month: text(data, 'month') })
+  if (error) return failure(error)
+  done(data, '/alokasi-pusat')
+}
+
+export async function postAllocation(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const { error } = await supabase.rpc('post_allocation_run', { target_run: text(data, 'run') })
+  if (error) return failure(error)
+  done(data, '/alokasi-pusat')
+}
+
+export async function rejectAllocation(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const { error } = await supabase.rpc('reject_allocation_run', { target_run: text(data, 'run'), why: text(data, 'why') })
+  if (error) return failure(error)
+  done(data, '/alokasi-pusat')
+}
