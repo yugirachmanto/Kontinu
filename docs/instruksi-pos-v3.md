@@ -39,7 +39,7 @@ Disalin ke `docs/keputusan-alur.md` bagian "Keputusan 16 Desember"; isi lengkapn
 | I4 | Menu Engineering | Siap, sesudah I3 |
 | H1 | Harga jual menu dengan tanggal mulai berlaku | Dibangun (PR terbuka) |
 | A2 | CoA bawaan level 1 dan 2, akun sistem di level 3, saldo per outlet dan laporan semua outlet | Siap |
-| O1 | Pendaftaran usaha 5 langkah oleh super admin Kontinu, dan aturan outlet baru | Siap, sesudah S1, K1, M1, A2 |
+| O1 | Pendaftaran usaha 5 langkah oleh super admin Kontinu, dan aturan outlet baru | Dibangun (PR terbuka) |
 
 ---
 
@@ -271,7 +271,7 @@ Hanya untuk usaha dengan Inventory aktif. Stok per outlet = jumlah pergerakan st
 
 ---
 
-Tahap berikutnya (K2, I1–I4, H1, A2, O1) dan daftar "Dicatat dari dokumen, belum dikerjakan" ada di instruksi asli dari pemilik (16 Desember 2026). Bagian tahap itu ditambahkan ke file ini saat tahapnya mulai dikerjakan.
+Tahap berikutnya (K2, I1–I4, H1, A2, O1; sisa K2) dan daftar "Dicatat dari dokumen, belum dikerjakan" ada di instruksi asli dari pemilik (16 Desember 2026). Bagian tahap itu ditambahkan ke file ini saat tahapnya mulai dikerjakan.
 
 ---
 
@@ -435,3 +435,19 @@ Keputusan kecil yang dicatat:
 - Tablet yang terus menyala melewati pergantian hari memakai harga hari bisnis shift yang sedang terbuka; harga baru terpakai di shift berikutnya atau saat data dimuat ulang.
 
 Belum di H1: jadwal untuk pilihan tambahan, menjadwalkan ketersediaan menu, mengubah banyak menu sekaligus dengan satu tanggal dari Excel, dan tanggal mulai berbeda per baris di tab Menu outlet (satu tanggal per simpan).
+
+## Tahap O1: pendaftaran usaha 5 langkah dan aturan outlet baru
+
+Keputusan pemilik (23 Desember): lima langkah usulan diterima; outlet baru hanya dibuat super admin Kontinu; Profil Keuangan dipindah menjadi Pengaturan Usaha.
+
+Yang dibangun:
+- **Pendaftaran usaha** di `/admin/baru` menjadi lima langkah dalam satu form: (1) Usaha dan Pemilik, (2) Outlet Pertama (kode, zona waktu, Mode POS), (3) Produk yang Dibeli (POS selalu ikut; Inventory, Accounting, CRM, HRIS), (4) Profil Keuangan (boleh dilewati), (5) Tinjau dan Kirim. Tiap langkah diperiksa sebelum lanjut; langkah terakhir menampilkan ringkasan.
+- **Satu transaksi**: fungsi `admin_register_business` membuat usaha, outlet pertama dengan Mode POS-nya, langganan POS dan produk pilihan, profil keuangan, dan undangan pemilik; gagal di satu langkah berarti tidak ada yang jadi. Sebelumnya usaha dibuat dulu lalu mode dan profil dipasang terpisah (bisa setengah jadi). Email undangan dikirim sesudahnya.
+- **Outlet baru hanya super admin**: `admin_add_outlet` (usaha, nama, kode 2–8 huruf atau angka, zona waktu, Mode POS) dan panel "Tambah Outlet" di Daftar Usaha. Hak insert dan kebijakan `add` pada `outlets` dicabut, jadi pemilik tidak bisa menambah outlet lewat form maupun langsung ke tabel. Tombol Tambah Outlet di halaman Outlet pemilik dihapus; halaman itu menjelaskan bahwa outlet baru ditambahkan tim Kontinu. Pemilik tetap mengubah nama, zona waktu, jam ganti hari, dan menonaktifkan outlet.
+- **Pengaturan Usaha**: halaman Profil Keuangan pindah ke `/usaha/[id]/pengaturan-usaha` (menu Pengaturan), ditambah isian Nama Usaha lewat `rename_business` (pemilik dengan langganan aktif, atau super admin). Alamat lama `/profil-keuangan` mengarahkan ke alamat baru. Isi profil keuangan tidak berubah.
+
+Keputusan kecil yang dicatat:
+- Mengganti nama usaha belum masuk jejak audit (tabel businesses belum punya pemicu audit).
+- Pemilik meminta outlet baru di luar aplikasi (menghubungi Kontinu); belum ada formulir permintaan.
+- Mode POS outlet baru dari panel Daftar Usaha dipilih saat dibuat; tidak ada lagi jalur outlet baru yang otomatis Mode Lengkap.
+- Peringatan penerapan: migrasi harus diterapkan ke database sebelum kodenya tayang, karena kode baru memanggil fungsi baru dan kode lama memakai insert outlet yang dicabut.
