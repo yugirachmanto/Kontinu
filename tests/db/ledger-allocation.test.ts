@@ -71,7 +71,7 @@ beforeAll(async () => {
   business = (await one(users.admin, `select create_business('Usaha Uji', 'Satu', 'U1', 'Asia/Jakarta', 'pemilik@uji.test') as id`)).id as string
   await as(users.owner, `select accept_invitation('${(await one(users.owner, 'select id from my_invitations()')).id}')`)
   outlet1 = (await sys(`select id from outlets where business_id = '${business}'`))[0]!.id as string
-  outlet2 = (await one(users.owner, `insert into outlets (business_id, code, name) values ('${business}', 'U2', 'Dua') returning id`)).id as string
+  outlet2 = (await db.query<{ id: string }>(`insert into outlets (business_id, code, name) values ('${business}', 'U2', 'Dua') returning id`)).rows[0]!.id as string
   await as(users.owner, `select invite_member('${business}', 'manager@uji.test', 'manager', array['${outlet1}']::uuid[])`)
   await as(users.manager, `select accept_invitation('${(await one(users.manager, 'select id from my_invitations()')).id}')`)
   await as(users.admin, `select admin_set_product('${business}', 'accounting', true, null)`)

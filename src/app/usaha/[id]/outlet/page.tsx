@@ -1,23 +1,16 @@
-import { ChevronRight, Plus } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ActionForm } from '@/components/action-form'
-import { CancelLink, Drawer } from '@/components/overlay'
 import { formatCutoff, timezoneName, type Timezone } from '@/lib/outlet'
 import { outletPermissions, requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
-import { addOutlet } from './actions'
-import { OutletFields } from './fields'
 
 export default async function OutletsPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ panel?: string }>
 }) {
   const { id } = await params
-  const search = await searchParams
   const { supabase, user } = await requireUser()
   await requireAnyPermission(supabase, id, outletPermissions)
   const [outlets, tables, me] = await Promise.all([
@@ -32,8 +25,6 @@ export default async function OutletsPage({
   ])
   if (outlets.error) throw new Error('Data tidak bisa dimuat')
   if (!me.data) notFound()
-  // Hanya untuk tampilan; database yang menolak bila bukan pemilik.
-  const isOwner = me.data.role === 'owner' && me.data.active
 
   const base = `/usaha/${id}/outlet`
   const activeCount = outlets.data.filter(o => o.active).length
@@ -47,13 +38,8 @@ export default async function OutletsPage({
           <p className="small mt-1 text-ink-muted">
             {outlets.data.length} outlet · {activeCount} aktif · pilih outlet untuk mengatur detail dan mejanya
           </p>
+          <p className="small mt-1 text-ink-muted">Outlet baru ditambahkan oleh tim Kontinu. Hubungi kami bila perlu menambah outlet.</p>
         </div>
-        {isOwner && (
-          <Link href={`${base}?panel=tambah`} scroll={false} className="btn btn-primary">
-            <Plus className="size-4" />
-            Tambah Outlet
-          </Link>
-        )}
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-line bg-surface-200">
@@ -99,28 +85,6 @@ export default async function OutletsPage({
         </table>
       </div>
 
-      {isOwner && search.panel === 'tambah' && (
-        <Drawer title="Tambah Outlet" closeHref={base}>
-          <ActionForm action={addOutlet} submit="Tambah Outlet" extra={<CancelLink href={base} />}>
-            <input type="hidden" name="business" value={id} />
-            <label className="block">
-              Kode Outlet
-              <input
-                className="field font-mono uppercase"
-                name="code"
-                minLength={2}
-                maxLength={8}
-                pattern="[A-Za-z0-9]{2,8}"
-                autoCapitalize="characters"
-                autoFocus
-                required
-              />
-              <span className="hint">2–8 huruf atau angka, muncul di nomor struk. Tidak bisa diubah nanti.</span>
-            </label>
-            <OutletFields />
-          </ActionForm>
-        </Drawer>
-      )}
     </div>
   )
 }

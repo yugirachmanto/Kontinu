@@ -7,36 +7,50 @@ import { failure, invitationResult, text, type FormState } from '@/lib/form'
 import { sendInvitationEmail } from '@/lib/supabase/admin'
 import { requireUser } from '@/lib/supabase/server'
 
-export async function createBusiness(_: FormState, data: FormData): Promise<FormState> {
+/**
+ * Pendaftaran usaha (tahap O1): usaha, outlet pertama dengan Mode POS, produk, profil keuangan, dan
+ * undangan pemilik dibuat dalam satu transaksi database (admin_register_business). Email undangan
+ * dikirim sesudahnya; bila gagal, usaha tetap ada dan undangan bisa dikirim ulang dari Daftar Usaha.
+ */
+export async function registerBusiness(_: FormState, data: FormData): Promise<FormState> {
   const { supabase } = await requireUser()
   const email = text(data, 'owner_email')
   const blank = blankCashRowMessage(data)
   if (blank) return { ok: false, message: blank }
+  const posMode = text(data, 'pos_mode')
+  if (posMode !== 'simple' && posMode !== 'full') return { ok: false, message: 'Pilih Mode Sederhana atau Mode Lengkap.' }
   const profile = profileFromForm(data)
-  const { data: business, error } = await supabase.rpc('create_business', {
+  const chosen = data.getAll('product').map(v => String(v))
+  const extra = productCodes.filter(code => code !== 'pos' && chosen.includes(code))
+  const { error } = await supabase.rpc('admin_register_business', {
     business_name: text(data, 'business_name'),
     outlet_name: text(data, 'outlet_name'),
     outlet_code: text(data, 'outlet_code'),
     outlet_timezone: text(data, 'timezone'),
     owner_email: email,
+    outlet_pos_mode: posMode,
+    extra_products: extra,
+    profile: isDefaultProfile(profile) ? null : profile,
   })
   if (error) return failure(error)
-  // Profil keuangan disimpan sesudah usaha jadi. Bila gagal, usaha tetap ada dengan profil
-  // bawaan dan undangan tetap dikirim; pemilik bisa melengkapinya di pengaturan usaha.
-  let profileNote = ''
-  if (!isDefaultProfile(profile)) {
-    const saved = await supabase.rpc('set_business_profile', { target_business: business as string, profile })
-    if (saved.error) profileNote = ` Profil keuangan belum tersimpan (${failure(saved.error).message}) dan bisa dilengkapi pemilik nanti.`
-  }
-  // Mode POS outlet pertama (tahap M1). Outlet baru selalu Mode Lengkap; Mode Sederhana dipasang sesudahnya.
-  if (text(data, 'pos_mode') === 'simple') {
-    const list = await supabase.rpc('admin_businesses')
-    const outlet = ((list.data ?? []) as { id: string; outlet_list?: { id: string }[] }[]).find(b => b.id === business)?.outlet_list?.[0]?.id
-    const saved = outlet ? await supabase.rpc('admin_set_pos_mode', { target_outlet: outlet, mode: 'simple' }) : null
-    if (!saved || saved.error) profileNote += ' Mode Sederhana belum terpasang; outlet memakai Mode Lengkap dan bisa diganti di Daftar Usaha.'
-  }
-  const result = invitationResult(await sendInvitationEmail(email))
-  return profileNote ? { ok: false, message: result.message + profileNote } : result
+  return invitationResult(await sendInvitationEmail(email))
+}
+
+/** Tambah outlet ke usaha yang sudah ada. Hanya super admin; Mode POS ditetapkan saat itu juga. */
+export async function addOutletByAdmin(_: FormState, data: FormData): Promise<FormState> {
+  const { supabase } = await requireUser()
+  const posMode = text(data, 'pos_mode')
+  if (posMode !== 'simple' && posMode !== 'full') return { ok: false, message: 'Pilih Mode Sederhana atau Mode Lengkap.' }
+  const { error } = await supabase.rpc('admin_add_outlet', {
+    target_business: text(data, 'business'),
+    outlet_name: text(data, 'name'),
+    outlet_code: text(data, 'code'),
+    outlet_timezone: text(data, 'timezone'),
+    outlet_pos_mode: posMode,
+  })
+  if (error) return failure(error)
+  revalidatePath('/admin')
+  redirect(businessHref(text(data, 'business')))
 }
 
 const productCodes = ['pos', 'purchasing_inventory', 'accounting', 'crm', 'hris']

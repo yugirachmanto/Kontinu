@@ -379,6 +379,16 @@ begin
     format('select count(*) from (select public.admin_set_product(%L, %L, false, null)) s', a, 'pos'), 'deny:super admin');
   perform pg_temp.check('pemilik A mengganti mode POS outletnya: ditolak', owner_a,
     format('select count(*) from (select public.admin_set_pos_mode(%L, %L)) s', a1, 'simple'), 'deny:super admin');
+  perform pg_temp.check('pemilik A menambah outlet lewat fungsi super admin: ditolak', owner_a,
+    format('select count(*) from (select public.admin_add_outlet(%L, %L, %L, %L)) s', a, 'Cabang', 'ZZ9', 'Asia/Jakarta'), 'deny:super admin');
+  perform pg_temp.check('pemilik A menambah outlet langsung: ditolak', owner_a,
+    format('with x as (insert into public.outlets (business_id, code, name) values (%L, %L, %L) returning 1) select count(*) from x', a, 'ZZ8', 'Cabang'), 'deny:permission denied');
+  perform pg_temp.check('pemilik A mendaftarkan usaha lewat fungsi super admin: ditolak', owner_a,
+    format('select count(*) from (select public.admin_register_business(%L, %L, %L, %L, %L)) s', 'Usaha Liar', 'Pusat', 'ZZ7', 'Asia/Jakarta', 'liar@contoh.test'), 'deny:super admin');
+  perform pg_temp.check('pemilik B mengganti nama usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.rename_business(%L, %L)) s', a, 'Dibajak'), 'deny:Hanya pemilik');
+  perform pg_temp.check('kasir A mengganti nama usaha: ditolak', cashier_a,
+    format('select count(*) from (select public.rename_business(%L, %L)) s', a, 'Dibajak'), 'deny:Hanya pemilik');
   perform pg_temp.check('pemilik A mengubah kolom mode POS langsung: ditolak', owner_a,
     format('with x as (update public.outlets set pos_mode = %L where id = %L returning 1) select count(*) from x', 'simple', a1), 'deny:permission denied');
   -- Tahap I1: Item Master hanya untuk usaha dengan Inventory aktif (usaha A belum).

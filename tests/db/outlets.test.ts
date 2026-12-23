@@ -21,8 +21,9 @@ async function accept(user: string) {
   await as(user, `select accept_invitation('${invitation!.id}')`)
 }
 
-const addOutlet = (user: string, code: string, target = business) =>
-  as(user, `insert into outlets (business_id, code, name) values ('${target}', '${code}', 'Cabang ${code}') returning id`)
+// Tahap O1: outlet baru hanya dibuat super admin Kontinu, bersama Mode POS-nya.
+const addOutlet = (user: string, code: string, target = business, mode = 'full') =>
+  as(user, `select admin_add_outlet('${target}', 'Cabang ${code}', '${code}', 'Asia/Jakarta', '${mode}') as id`)
 
 beforeAll(async () => {
   ;({ db, as } = await createDatabase())
@@ -46,19 +47,34 @@ beforeAll(async () => {
 afterAll(() => db.close())
 
 describe('pengaturan outlet', () => {
-  it('pemilik bisa menambah outlet, dan outlet baru selalu aktif', async () => {
-    await addOutlet(users.owner, 'U2')
-    expect(await rows(users.owner, `select code, active from outlets where code = 'U2'`)).toEqual([{ code: 'U2', active: true }])
+  it('super admin menambah outlet, dan outlet baru selalu aktif', async () => {
+    await addOutlet(users.admin, 'U2')
+    expect(await rows(users.owner, `select code, active, pos_mode from outlets where code = 'U2'`)).toEqual([{ code: 'U2', active: true, pos_mode: 'full' }])
+    await addOutlet(users.admin, 'U4', business, 'simple')
+    expect(await rows(users.owner, `select pos_mode from outlets where code = 'U4'`)).toEqual([{ pos_mode: 'simple' }])
+  })
+
+  it('pemilik tidak bisa menambah outlet sendiri, lewat fungsi maupun langsung', async () => {
+    await expect(addOutlet(users.owner, 'U5')).rejects.toThrow(/super admin/)
+    await expect(as(users.owner, `insert into outlets (business_id, code, name) values ('${business}', 'U5', 'X')`)).rejects.toThrow(/permission denied/)
+    await expect(as(null, `select admin_add_outlet('${business}', 'X', 'U5', 'Asia/Jakarta')`)).rejects.toThrow(/permission denied/)
+  })
+
+  it('isian outlet yang tidak sah ditolak', async () => {
+    await expect(addOutlet(users.admin, 'A')).rejects.toThrow(/Kode outlet/)
+    await expect(addOutlet(users.admin, 'U5', business, 'campur')).rejects.toThrow(/Mode/)
+    await expect(as(users.admin, `select admin_add_outlet(gen_random_uuid(), 'X', 'U5', 'Asia/Jakarta')`)).rejects.toThrow(/Usaha tidak ditemukan/)
+    await expect(as(users.admin, `select admin_add_outlet('${business}', ' ', 'U5', 'Asia/Jakarta')`)).rejects.toThrow(/nama outlet/)
   })
 
   it('manager tidak bisa menambah atau mengubah outlet', async () => {
-    await expect(addOutlet(users.manager, 'U3')).rejects.toThrow(/row-level security/)
+    await expect(addOutlet(users.manager, 'U3')).rejects.toThrow(/super admin/)
     const result = await as(users.manager, `update outlets set name = 'Ganti' where id = '${first}' returning id`)
     expect(result.rows).toEqual([])
   })
 
   it('pemilik usaha lain tidak bisa menambah outlet di sini', async () => {
-    await expect(addOutlet(users.otherOwner, 'X1')).rejects.toThrow(/row-level security/)
+    await expect(addOutlet(users.otherOwner, 'X1')).rejects.toThrow(/super admin/)
     const result = await as(users.otherOwner, `update outlets set name = 'Ganti' where id = '${first}' returning id`)
     expect(result.rows).toEqual([])
   })
@@ -68,7 +84,7 @@ describe('pengaturan outlet', () => {
   })
 
   it('kode outlet harus unik dalam satu usaha', async () => {
-    await expect(addOutlet(users.owner, 'U1')).rejects.toThrow(/duplicate key/)
+    await expect(addOutlet(users.admin, 'U1')).rejects.toThrow(/duplicate key/)
   })
 
   it('pemilik bisa mengubah nama, zona waktu, dan jam ganti hari', async () => {
@@ -79,9 +95,9 @@ describe('pengaturan outlet', () => {
   })
 
   it('outlet aktif terakhir tidak bisa dinonaktifkan', async () => {
-    await as(users.owner, `update outlets set active = false where business_id = '${business}' and code = 'U2'`)
+    await as(users.owner, `update outlets set active = false where business_id = '${business}' and code in ('U2', 'U4')`)
     await expect(as(users.owner, `update outlets set active = false where id = '${first}'`)).rejects.toThrow(/aktif terakhir/)
-    await as(users.owner, `update outlets set active = true where business_id = '${business}' and code = 'U2'`)
+    await as(users.owner, `update outlets set active = true where business_id = '${business}' and code in ('U2', 'U4')`)
   })
 
   it('setiap perubahan outlet tercatat di jejak audit', async () => {
@@ -92,10 +108,9 @@ describe('pengaturan outlet', () => {
   it('langganan berakhir membuat outlet hanya bisa dibaca', async () => {
     await db.exec(`update subscriptions set active_until = current_date - 2 where business_id = '${business}'`)
     try {
-      await expect(addOutlet(users.owner, 'U9')).rejects.toThrow(/row-level security/)
       const result = await as(users.owner, `update outlets set name = 'Ganti' where id = '${first}' returning id`)
       expect(result.rows).toEqual([])
-      expect((await rows(users.owner, 'select id from outlets')).length).toBe(2)
+      expect((await rows(users.owner, 'select id from outlets')).length).toBe(3)
     } finally {
       await db.exec(`update subscriptions set active_until = null where business_id = '${business}'`)
     }

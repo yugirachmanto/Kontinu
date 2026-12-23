@@ -96,7 +96,7 @@ export function ChargeFields({
   discountFreeBps: number
   /** Berlaku untuk seluruh usaha, bukan hanya outlet ini; hanya ditampilkan di sini. */
   serviceTreatment: ServiceTreatment
-  /** Tautan ke Profil Keuangan tempat pencatatan service diubah; hanya untuk pemilik. */
+  /** Tautan ke Pengaturan Usaha tempat pencatatan service diubah; hanya untuk pemilik. */
   profileHref?: string
 }) {
   const [taxOn, setTaxOn] = useState(initial.tax_enabled)
@@ -196,10 +196,10 @@ export function ChargeFields({
               Berlaku untuk semua outlet, jadi diatur pemilik usaha di{' '}
               {profileHref ? (
                 <Link href={profileHref} className="font-semibold text-brand underline">
-                  Profil Keuangan
+                  Pengaturan Usaha
                 </Link>
               ) : (
-                'Profil Keuangan'
+                'Pengaturan Usaha'
               )}
               .
             </span>

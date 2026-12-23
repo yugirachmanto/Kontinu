@@ -65,7 +65,7 @@ beforeAll(async () => {
     await as(user, `select accept_invitation('${invitation.id}')`)
   }
   outlet = (await sys(`select id from outlets where business_id = '${business}'`))[0]!.id as string
-  outlet2 = (await one(users.owner, `insert into outlets (business_id, code, name) values ('${business}', 'U2', 'Dua') returning id`)).id as string
+  outlet2 = (await db.query<{ id: string }>(`insert into outlets (business_id, code, name) values ('${business}', 'U2', 'Dua') returning id`)).rows[0]!.id as string
   for (const [user, email, role, outlets] of [
     [users.manager, 'manager@uji.test', 'manager', [outlet]],
     [users.cashier, 'kasir@uji.test', 'cashier', [outlet]],
