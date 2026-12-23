@@ -5,7 +5,7 @@ import { coaAccess } from './access'
 
 export default async function CoaLayout({ children, params }: { children: ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params
-  const { editable } = await coaAccess(id)
+  const { ledger } = await coaAccess(id)
   const base = `/usaha/${id}/bagan-akun`
   return (
     <div className="space-y-6">
@@ -20,8 +20,9 @@ export default async function CoaLayout({ children, params }: { children: ReactN
           { href: base, label: 'Akun' },
           { href: `${base}/peran`, label: 'Peran Akun' },
           { href: `${base}/metode-bayar`, label: 'Metode Bayar' },
-          ...(editable ? [{ href: `${base}/neraca-saldo`, label: 'Neraca Saldo' }] : []),
-          ...(editable ? [{ href: `${base}/draf-jurnal`, label: 'Draf Jurnal' }] : []),
+          ...(ledger ? [{ href: `${base}/neraca-saldo`, label: 'Neraca Saldo' }] : []),
+          ...(ledger ? [{ href: `${base}/draf-jurnal`, label: 'Draf Jurnal' }] : []),
+          ...(ledger ? [{ href: `${base}/tutup-bulan`, label: 'Tutup Bulan' }] : []),
         ]}
       />
       {children}

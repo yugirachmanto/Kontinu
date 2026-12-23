@@ -14,13 +14,13 @@ export default async function TrialBalancePage({
 }) {
   const { id } = await params
   const search = await searchParams
-  const { supabase, editable } = await coaAccess(id)
-  if (!editable) notFound()
+  const { supabase, ledger } = await coaAccess(id)
+  if (!ledger) notFound()
   const loaded = await loadTrialBalance(supabase, id, search)
   if (!loaded) {
     return (
       <p className="small rounded-md border border-line bg-surface-200 px-4 py-3 text-ink-muted">
-        Neraca Saldo hanya untuk pemilik usaha dengan Accounting aktif.
+        Neraca Saldo hanya untuk pemilik usaha, atau yang berizin Kelola Accounting, dengan Accounting aktif.
       </p>
     )
   }
