@@ -37,7 +37,7 @@ Disalin ke `docs/keputusan-alur.md` bagian "Keputusan 16 Desember"; isi lengkapn
 | I2 | BoM berversi dan HPP | Siap, sesudah I1 |
 | I3 | Onboarding Inventory dan hitung belakangan | Siap, sesudah I2 |
 | I4 | Menu Engineering | Siap, sesudah I3 |
-| H1 | Harga jual menu dengan tanggal mulai berlaku | Siap |
+| H1 | Harga jual menu dengan tanggal mulai berlaku | Dibangun (PR terbuka) |
 | A2 | CoA bawaan level 1 dan 2, akun sistem di level 3, saldo per outlet dan laporan semua outlet | Siap |
 | O1 | Pendaftaran usaha 5 langkah oleh super admin Kontinu, dan aturan outlet baru | Siap, sesudah S1, K1, M1, A2 |
 
@@ -411,3 +411,27 @@ Keputusan kecil yang dicatat:
 - Akun beban yang dibatasi ke outlet tertentu (Bagan Akun) bisa membuat posting ditolak; pesan database menyebut akunnya.
 
 Belum di A2d: pengecualian outlet per aturan, dasar bagi selain Revenue (tetap, jumlah karyawan), tampilan Laba Rugi per outlet sebelum dan sesudah pembagian (baru Neraca Saldo), dan pembalikan alokasi yang sudah diposting (lewat Adjusting Journal).
+
+---
+
+## Tahap H1: harga jual dengan tanggal mulai berlaku
+
+Keputusan pemilik (23 Desember): ketiga lapis harga berjadwal (harga dasar menu, harga outlet, harga khusus kanal); harga baru berlaku menurut tanggal **hari bisnis** outlet; penjualan susulan dari tablet yang offline memakai harga pada tanggal penjualannya.
+
+Yang dibangun:
+- **Tabel** `menu_price_changes`: satu baris per perubahan (menu, lapis `base`/`outlet`/`channel`, outlet atau kanal, harga, tanggal mulai). Satu perubahan per lapis per tanggal. Harga kosong berarti harga outlet ikut harga dasar, atau harga kanal ikut hitungan outlet dan markup. Terbaca semua anggota usaha (kasir membutuhkannya); tulis hanya lewat fungsi.
+- **Harga awal.** Kolom lama (`menu_items.price`, `outlet_menu_items.price`, `channel_item_prices.price`) tetap, dan menjadi harga awal: dipakai sampai jadwal pertama sebuah lapis berlaku. Sesudah itu harga di sebuah tanggal adalah baris jadwal terbaru yang tanggal mulainya sudah lewat (`app.base_price_on`, `app.outlet_price_on`, `app.special_price_on`; cerminnya di `src/lib/prices.ts`).
+- **Mengatur**: `set_menu_price` (izin ubah menu, langganan POS aktif, akses outlet untuk lapis outlet; tanggal mulai hari ini sampai satu tahun; menyimpan lagi di tanggal yang sama mengganti) dan `cancel_menu_price` (hanya yang belum berlaku; yang sudah berlaku menjadi riwayat). Dicatat di audit.
+- **Server**: `record_sale` (inti), `send_to_kitchen` (inti) dan `app.waiter_order_items` menghitung harga pada tanggal hari bisnis shift (pesanan HP pelayan: hari ini). Salinan fungsi lama; yang berubah hanya pencarian harga. Penjualan susulan dengan harga tablet yang berbeda dari harga pada tanggalnya tetap diterima dan ditandai, seperti sebelumnya.
+- **Tablet kasir** menyimpan jadwal di salinan offline dan menghitung harga menurut tanggal hari bisnis shift.
+- **Layar**: form Ubah Menu, tab Menu outlet, dan Harga Khusus kanal punya kolom Berlaku Mulai (kosong atau hari ini = langsung); halaman Jadwal Harga di Daftar Menu menampilkan yang akan berlaku (bisa dibatalkan) dan riwayat. Daftar menampilkan harga hari ini dan, bila ada, harga yang akan berlaku.
+- Penjualan lama tidak berubah: harga tiap baris pesanan sudah tersimpan. Laporan, HPP, dan Menu Engineering tidak disentuh.
+
+Keputusan kecil yang dicatat:
+- Kolom harga lama tidak lagi ditimpa oleh layar; semua perubahan harga lewat jadwal, termasuk yang berlaku hari ini.
+- Tanggal mulai tidak boleh sebelum hari ini (zona Asia/Jakarta); sejarah tidak bisa ditulis ulang.
+- Pilihan tambahan (`modifiers.extra_price`) belum berjadwal.
+- Jadwal kanal ikut terhapus bila kanalnya dihapus.
+- Tablet yang terus menyala melewati pergantian hari memakai harga hari bisnis shift yang sedang terbuka; harga baru terpakai di shift berikutnya atau saat data dimuat ulang.
+
+Belum di H1: jadwal untuk pilihan tambahan, menjadwalkan ketersediaan menu, mengubah banyak menu sekaligus dengan satu tanggal dari Excel, dan tanggal mulai berbeda per baris di tab Menu outlet (satu tanggal per simpan).

@@ -97,6 +97,7 @@ const tenantTables = [
   'ledger_units', 'journals', 'journal_lines', 'coa_account_outlets',
   'journal_drafts', 'journal_draft_lines', 'period_closings',
   'allocation_rules', 'allocation_runs', 'allocation_run_lines',
+  'menu_price_changes',
 ]
 
 describe('pemisahan antar usaha', () => {

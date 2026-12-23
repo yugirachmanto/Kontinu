@@ -1,10 +1,14 @@
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { OutletPriceInput } from '@/components/outlet-price-input'
+import { StartDateField } from '@/components/start-date-field'
 import { formatRupiah } from '@/lib/menu'
+import { basePriceOn, outletPriceOn } from '@/lib/prices'
 import { resolveStation } from '@/lib/stations'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
+import { loadPriceChanges, priceTimezone } from '../../../menu/jadwal'
+import { todayIn } from '@/lib/dashboard'
 import { saveOutletMenu } from './actions'
 
 interface Item {
@@ -19,19 +23,23 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
   const { id, outletId } = await params
   const { supabase } = await requireUser()
   await requireAnyPermission(supabase, id, ['manage_menu'], `/usaha/${id}/outlet/${outletId}`)
-  const [categories, items, settings, canEdit, stations, categoryStations] = await Promise.all([
+  const [categories, items, settings, canEdit, stations, categoryStations, schedule] = await Promise.all([
     supabase.from('menu_categories').select('id, name').eq('business_id', id).eq('active', true).order('position').order('name'),
     supabase.from('menu_items').select('id, category_id, name, price').eq('business_id', id).eq('active', true).order('name'),
     supabase.from('outlet_menu_items').select('menu_item_id, price, available, station_id').eq('outlet_id', outletId),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_menu' }),
     supabase.from('stations').select('id, name').eq('outlet_id', outletId).eq('active', true).order('position').order('name'),
     supabase.from('outlet_category_stations').select('category_id, station_id').eq('outlet_id', outletId),
+    // Tahap H1: jadwal harga. Layar ini menampilkan harga yang berlaku hari ini.
+    loadPriceChanges(supabase, id),
   ])
   // Outlet sudah diperiksa di layout tab.
-  if (categories.error || items.error || settings.error) throw new Error('Data tidak bisa dimuat')
+  if (categories.error || items.error || settings.error || !schedule.data) throw new Error('Data tidak bisa dimuat')
 
   const editable = canEdit.data === true
-  const allItems = items.data as Item[]
+  const today = todayIn(priceTimezone)
+  const changes = schedule.data
+  const allItems = (items.data as Item[]).map(i => ({ ...i, price: basePriceOn(changes, i.id, today, i.price) }))
   const setting = new Map(
     settings.data.map(s => [s.menu_item_id as string, s as { price: number | null; available: boolean; station_id: string | null }]),
   )
@@ -39,6 +47,8 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
   const activeStations = stations.data ?? []
   const categoryStation = new Map((categoryStations.data ?? []).map(c => [c.category_id as string, c.station_id as string]))
   const showStation = activeStations.length > 1
+  /** Harga khusus outlet hari ini; kosong = ikut harga dasar. */
+  const ownPrice = (itemId: string) => outletPriceOn(changes, itemId, outletId, today, (setting.get(itemId)?.price as number | null | undefined) ?? null)
   const stationOf = (item: Item) => {
     const station = resolveStation(activeStations, categoryStation, { category_id: item.category_id, station_id: setting.get(item.id)?.station_id })
     const own = activeStations.some(s => s.id === setting.get(item.id)?.station_id) || activeStations.some(s => s.id === categoryStation.get(item.category_id))
@@ -47,9 +57,9 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
   const unassigned = showStation ? allItems.filter(i => stationOf(i).fallback).length : 0
   const itemsIn = (categoryId: string) => allItems.filter(i => i.category_id === categoryId)
   const visible = categories.data.filter(c => itemsIn(c.id).length > 0)
-  const special = allItems.filter(i => setting.get(i.id)?.price != null).length
+  const special = allItems.filter(i => ownPrice(i.id) != null).length
   const notSold = allItems.filter(i => setting.get(i.id)?.available === false).length
-  const below = allItems.filter(i => (setting.get(i.id)?.price ?? Infinity) < i.price).length
+  const below = allItems.filter(i => (ownPrice(i.id) ?? Infinity) < i.price).length
 
   if (allItems.length === 0) {
     return (
@@ -119,15 +129,15 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
                             name={`price:${item.id}`}
                             label={`Harga ${item.name} di outlet ini`}
                             base={item.price}
-                            defaultValue={own?.price ?? null}
+                            defaultValue={ownPrice(item.id)}
                           />
                         </>
                       ) : (
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="font-mono">
-                            {own?.price != null ? formatRupiah(own.price) : <span className="text-ink-muted">Ikut Dasar</span>}
+                            {ownPrice(item.id) != null ? formatRupiah(ownPrice(item.id)!) : <span className="text-ink-muted">Ikut Dasar</span>}
                           </span>
-                          {own?.price != null && own.price < item.price && (
+                          {ownPrice(item.id) != null && ownPrice(item.id)! < item.price && (
                             <span className="tag tag-warn">Di Bawah Harga Dasar</span>
                           )}
                         </span>
@@ -162,7 +172,7 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
       <p className="small text-ink-muted">
         {allItems.length} menu aktif · {special} dengan harga khusus · {notSold} tidak dijual di outlet ini
         {below > 0 && <> · <span className="font-semibold text-ink">{below} di bawah harga dasar</span></>}. Kosongkan
-        harga untuk ikut harga dasar; perubahan harga dasar langsung berlaku.
+        harga untuk ikut harga dasar. Harga yang tampil berlaku hari ini; perubahan memakai tanggal Berlaku Mulai.
       </p>
 
       {unassigned > 0 && (
@@ -185,6 +195,9 @@ export default async function OutletMenuPage({ params }: { params: Promise<{ id:
         <ActionForm action={saveOutletMenu} submit="Simpan Harga dan Ketersediaan">
           <input type="hidden" name="business" value={id} />
           <input type="hidden" name="outlet" value={outletId} />
+          <div className="max-w-xs">
+            <StartDateField today={today} hint="Dipakai untuk harga yang diubah di bawah. Ketersediaan langsung berlaku." />
+          </div>
           {table}
         </ActionForm>
       ) : (

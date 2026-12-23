@@ -6,11 +6,14 @@ import { Select } from '@/components/select'
 import { withIndirect, type BomOverview } from '@/lib/bom'
 import { todayIn } from '@/lib/dashboard'
 import { formatAmount, formatRupiah, revenueGroupLabel, selectionRule, type RevenueGroup } from '@/lib/menu'
+import { basePriceOn, upcoming } from '@/lib/prices'
 import { activeProducts } from '@/lib/products'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
+import { StartDateField } from '@/components/start-date-field'
 import { addItem, setItemActive, updateItem } from './actions'
 import { CategoryPicker } from './category-picker'
+import { formatDate, loadPriceChanges, priceTimezone } from './jadwal'
 
 type Search = { panel?: string; menu?: string; di?: string }
 
@@ -41,7 +44,7 @@ export default async function MenuPage({
   const search = await searchParams
   const { supabase } = await requireUser()
   await requireAnyPermission(supabase, id, ['manage_menu'])
-  const [categories, items, groups, links, canEdit, costs, subs, outlets, stations, overrides, categoryStations] = await Promise.all([
+  const [categories, items, groups, links, canEdit, costs, subs, outlets, stations, overrides, categoryStations, schedule] = await Promise.all([
     supabase.from('menu_categories').select('id, name, active, revenue_group').eq('business_id', id).order('position').order('name'),
     supabase.from('menu_items').select('id, category_id, name, price, active').eq('business_id', id).order('name'),
     supabase.from('modifier_groups').select('id, name, min_select, max_select, active').eq('business_id', id).order('name'),
@@ -55,8 +58,10 @@ export default async function MenuPage({
     supabase.from('stations').select('id, outlet_id, name').eq('business_id', id).eq('active', true).order('position').order('name'),
     supabase.from('outlet_menu_items').select('outlet_id, menu_item_id, station_id').eq('business_id', id).not('station_id', 'is', null),
     supabase.from('outlet_category_stations').select('outlet_id, category_id, station_id').eq('business_id', id),
+    // Tahap H1: jadwal harga. Daftar menampilkan harga dasar hari ini.
+    loadPriceChanges(supabase, id),
   ])
-  if (categories.error || items.error || groups.error || links.error) throw new Error('Data tidak bisa dimuat')
+  if (categories.error || items.error || groups.error || links.error || !schedule.data) throw new Error('Data tidak bisa dimuat')
 
   // Hanya untuk tampilan; database yang menolak bila tidak berizin.
   const editable = canEdit.data === true
@@ -64,7 +69,15 @@ export default async function MenuPage({
   const inventory = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta')).has('purchasing_inventory')
   const showCost = editable && inventory
   const base = `/usaha/${id}/menu`
-  const allItems = items.data as Item[]
+  const today = todayIn(priceTimezone)
+  const changes = schedule.data
+  const allItems = (items.data as Item[]).map(i => ({ ...i, price: basePriceOn(changes, i.id, today, i.price) }))
+  // Perubahan harga dasar yang sudah dijadwalkan tetapi belum berlaku.
+  const pending = (itemId: string) => upcoming(changes.filter(c => c.level === 'base' && c.menu_item_id === itemId), today)[0]
+  const pendingHint = (itemId: string) => {
+    const next = pending(itemId)
+    return next ? <span className="tag">{formatRupiah(next.price!)} mulai {formatDate(next.valid_from)}</span> : null
+  }
   const allGroups = groups.data as Group[]
   const overview = costs.error ? null : (costs.data as BomOverview)
   const bps = overview?.indirect_cost_bps ?? 0
@@ -144,6 +157,7 @@ export default async function MenuPage({
           </div>
           <span className="hint">Berlaku di semua outlet. Harga khusus per outlet diatur di halaman outlet, tab Menu.</span>
         </label>
+        {item && <StartDateField today={today} hint="Isi bila harga dasar diubah. Hari ini berarti langsung berlaku; penjualan sebelumnya tidak berubah." />}
         <fieldset className="space-y-2">
           <legend className="mb-1">Pilihan Tambahan</legend>
           {choices.length === 0 ? (
@@ -212,6 +226,11 @@ export default async function MenuPage({
             {activeItems} menu aktif · {categories.data.length} kategori. Berlaku untuk semua outlet.
           </p>
         </div>
+        {editable && (
+          <Link href={`${base}/jadwal`} className="btn">
+            Jadwal Harga
+          </Link>
+        )}
         {editable && (
           <Link href={`${base}?panel=tambah-menu`} scroll={false} className="btn btn-primary">
             <Plus className="size-4" />
@@ -309,6 +328,7 @@ export default async function MenuPage({
                           <span className="min-w-0 flex-1 truncate font-semibold">{item.name}</span>
                           <span className="shrink-0 font-mono">{formatRupiah(item.price)}</span>
                         </p>
+                        {pending(item.id) && <p className="small">{pendingHint(item.id)}</p>}
                         <p className="small flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-muted">
                           {statusTag(item)}
                           {showCost &&
@@ -362,7 +382,10 @@ export default async function MenuPage({
                     return (
                       <tr key={item.id} className={item.active ? '' : 'text-ink-muted'}>
                         <td className="font-semibold">{item.name}</td>
-                        <td className="text-right font-mono">{formatRupiah(item.price)}</td>
+                        <td className="text-right font-mono">
+                          {formatRupiah(item.price)}
+                          {pending(item.id) && <div className="small font-sans">{pendingHint(item.id)}</div>}
+                        </td>
                         {showCost && (
                           <td className="text-right font-mono text-ink-muted">
                             {missingCost(item) ? (

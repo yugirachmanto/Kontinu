@@ -7,6 +7,7 @@ import { checkIdentity, clampPax, type IdentityMode } from '@/lib/customer'
 import type { ChargeRow } from '@/lib/charges'
 import { formatTime, type PairedDevice } from '@/lib/devices'
 import { formatAmount, formatRupiah, parsePrice } from '@/lib/menu'
+import { basePriceOn, outletPriceOn, specialPriceOn, type PriceChange } from '@/lib/prices'
 import type { PaymentKind } from '@/lib/payment-methods'
 import {
   addLine,
@@ -163,6 +164,8 @@ async function fetchRaw(device: PairedDevice): Promise<Raw> {
     // Tahap K1: stall cetak CO di outlet ini.
     supabase.from('stations').select('id, name').eq('outlet_id', o).eq('active', true).order('position').order('name'),
     supabase.from('outlet_category_stations').select('category_id, station_id').eq('outlet_id', o),
+    // Tahap H1: jadwal harga jual (dasar, outlet ini, dan kanal). Harga dihitung menurut tanggal hari bisnis shift.
+    supabase.from('menu_price_changes').select('menu_item_id, level, outlet_id, channel_id, price, valid_from').eq('business_id', b),
   ]))
   const failed = r.find(x => x.error)
   if (failed?.error) throw failed.error
@@ -211,7 +214,7 @@ async function loadSaleData(device: PairedDevice, shift: LocalShift): Promise<Lo
       // Tanpa nomor server: nomor dari antrean tablet.
     }
   }
-  return { data: buildSaleData(raw), cached, serverSeq, serverQueue }
+  return { data: buildSaleData(raw, shift.business_date, device.outlet_id), cached, serverSeq, serverQueue }
 }
 
 /** Menu kosong di POS: sebutkan sebabnya supaya bisa dibereskan di back office. */
@@ -237,8 +240,28 @@ function EmptyMenu({ hidden }: { hidden: SaleData['hidden'] }) {
   )
 }
 
-function buildSaleData(raw: Raw): SaleData {
-  const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges, complimentTypes, areas, tables, stations, categoryStations] =
+/** Harga khusus kanal pada tanggal itu: harga awal ditimpa jadwal; yang kosong tidak punya harga khusus. */
+function specialPrices(
+  initial: { channel_id: string; menu_item_id: string; price: number }[],
+  schedule: PriceChange[],
+  channel: string,
+  date: string,
+): Record<string, number> {
+  const ids = new Set([
+    ...initial.filter(s => s.channel_id === channel).map(s => s.menu_item_id),
+    ...schedule.filter(c => c.level === 'channel' && c.channel_id === channel).map(c => c.menu_item_id),
+  ])
+  const out: Record<string, number> = {}
+  for (const item of ids) {
+    const start = initial.find(s => s.channel_id === channel && s.menu_item_id === item)?.price ?? null
+    const price = specialPriceOn(schedule, item, channel, date, start)
+    if (price !== null) out[item] = price
+  }
+  return out
+}
+
+function buildSaleData(raw: Raw, priceDate: string, outletId: string): SaleData {
+  const [cats, menu, outletMenu, groups, mods, links, types, channels, outletChannels, specials, methods, outletMethods, charges, complimentTypes, areas, tables, stations, categoryStations, priceChanges] =
     raw as [
       { id: string; name: string }[],
       { id: string; category_id: string; name: string; price: number }[],
@@ -261,6 +284,8 @@ function buildSaleData(raw: Raw): SaleData {
       // Salinan lama di tablet belum punya stall: satu tiket tanpa nama stall.
       { id: string; name: string }[] | undefined,
       { category_id: string; station_id: string }[] | undefined,
+      // Salinan lama di tablet belum punya jadwal harga: harga awal saja.
+      PriceChange[] | undefined,
     ]
 
   // Sama dengan aturan server: kategori aktif, menu aktif, tidak dimatikan di outlet.
@@ -269,6 +294,7 @@ function buildSaleData(raw: Raw): SaleData {
   const groupDef = new Map<string, ModifierGroup>(
     groups.map(g => [g.id, { ...g, modifiers: mods.filter(m => m.group_id === g.id).map(({ id, name, extra_price }) => ({ id, name, extra_price })) }]),
   )
+  const schedule = priceChanges ?? []
   const items = new Map<string, SellItem>()
   const categoryStation = new Map((categoryStations ?? []).map(c => [c.category_id, c.station_id]))
   for (const m of menu) {
@@ -279,7 +305,7 @@ function buildSaleData(raw: Raw): SaleData {
       id: m.id,
       category_id: m.category_id,
       name: m.name,
-      price: row?.price ?? m.price,
+      price: outletPriceOn(schedule, m.id, outletId, priceDate, row?.price ?? null) ?? basePriceOn(schedule, m.id, priceDate, m.price),
       groups: links.filter(l => l.menu_item_id === m.id).flatMap(l => groupDef.get(l.group_id) ?? []),
       ...(station ? { station: { id: station.id, name: station.name } } : {}),
     })
@@ -299,7 +325,7 @@ function buildSaleData(raw: Raw): SaleData {
       .filter(c => onChannels.has(c.id))
       .map(c => ({
         ...c,
-        special: Object.fromEntries(specials.filter(s => s.channel_id === c.id).map(s => [s.menu_item_id, s.price])),
+        special: specialPrices(specials, schedule, c.id, priceDate),
       })),
     methods: methods
       .filter(m => m.kind === 'cash' || (m.kind !== 'channel' && onMethods.has(m.id)))

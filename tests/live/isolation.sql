@@ -231,6 +231,9 @@ insert into public.allocation_run_lines (run_id, business_id, account_id, unit_i
   select '7e570000-0000-4000-8000-0000000000bd', '7e570000-0000-4000-8000-0000000000a1',
     (select id from public.coa_accounts where business_id = '7e570000-0000-4000-8000-0000000000a1' and not is_header and active order by code limit 1),
     (select id from public.ledger_units where outlet_id = '7e570000-0000-4000-8000-0000000000a2'), 'share', 100, 1000, 100;
+-- Tahap H1: satu perubahan harga dasar yang belum berlaku.
+insert into public.menu_price_changes (business_id, menu_item_id, level, price, valid_from) values
+  ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a5', 'base', 9000, current_date + 5);
 insert into public.outbox_events (business_id, outlet_id, kind, ref_id) values
   ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000a2', 'day_settled', '7e570000-0000-4000-8000-0000000000a9');
 insert into public.table_orders (id, business_id, outlet_id, business_day_id, table_id, table_name, device_id, opened_at, opened_by, charges) values
@@ -285,7 +288,8 @@ declare
     'stock_movements', 'stock_counts', 'stock_count_lines',
     'ledger_units', 'journals', 'journal_lines', 'coa_account_outlets',
     'journal_drafts', 'journal_draft_lines', 'period_closings',
-    'allocation_rules', 'allocation_runs', 'allocation_run_lines'];
+    'allocation_rules', 'allocation_runs', 'allocation_run_lines',
+    'menu_price_changes'];
   t text;
   col text;
   n bigint;
@@ -470,6 +474,18 @@ begin
     format('select count(*) from public.allocation_runs where business_id = %L', a), 'hidden');
   perform pg_temp.check('manager tanpa izin Kelola Accounting tidak melihat aturan alokasi', manager_a,
     format('select count(*) from public.allocation_rules where business_id = %L', a), 'hidden');
+  perform pg_temp.check('pemilik B menjadwalkan harga menu usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.set_menu_price(%L, %L, %L, null, null, 1000, current_date + 1)) s', a, item_a, 'base'), 'deny:izin ubah menu');
+  perform pg_temp.check('pemilik B membatalkan jadwal harga usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.cancel_menu_price((select id from public.menu_price_changes where business_id = %L limit 1))) s', a), 'deny:izin ubah menu');
+  perform pg_temp.check('kasir A menjadwalkan harga menu: ditolak', cashier_a,
+    format('select count(*) from (select public.set_menu_price(%L, %L, %L, null, null, 1000, current_date + 1)) s', a, item_a, 'base'), 'deny:izin ubah menu');
+  perform pg_temp.check('kasir A membaca jadwal harga usahanya', cashier_a,
+    format('select count(*) from public.menu_price_changes where business_id = %L', a), 'count=1');
+  perform pg_temp.check('pemilik A menulis jadwal harga langsung: ditolak', owner_a,
+    format('with x as (insert into public.menu_price_changes (business_id, menu_item_id, level, price, valid_from) values (%L, %L, %L, 1000, current_date + 1) returning 1) select count(*) from x', a, item_a, 'base'), 'deny:permission denied');
+  perform pg_temp.check('pemilik A menghapus jadwal harga langsung: ditolak', owner_a,
+    format('with x as (delete from public.menu_price_changes where business_id = %L returning 1) select count(*) from x', a), 'deny:permission denied');
   perform pg_temp.check('pemilik B membuat draf alokasi usaha A: ditolak', owner_b,
     format('select count(*) from (select public.generate_allocation(%L, date %L)) s', a, '2025-02-01'), 'deny:pemilik usaha');
   perform pg_temp.check('pemilik B mengatur aturan alokasi usaha A: ditolak', owner_b,
