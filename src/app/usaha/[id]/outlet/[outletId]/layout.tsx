@@ -60,6 +60,7 @@ export default async function OutletLayout({
           ...(can.has('manage_receipt') ? [{ href: `${base}/struk`, label: 'Struk' }] : []),
           ...(can.has('manage_charges') ? [{ href: `${base}/jenis-pesanan`, label: 'Jenis Pesanan' }] : []),
           ...(can.has('manage_devices') ? [{ href: `${base}/perangkat`, label: 'Perangkat' }] : []),
+          ...(mode === 'full' && can.has('manage_devices') ? [{ href: `${base}/printer`, label: 'Printer' }] : []),
         ]}
       />
       {children}

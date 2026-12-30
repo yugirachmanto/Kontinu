@@ -185,6 +185,11 @@ function toBase64(data: Uint8Array): string {
   return btoa(bin)
 }
 
+/** Byte ESC/POS satu cetakan sebagai base64, untuk dikirim ke printer LAN. */
+export function escPosBase64(doc: PrintDocument): string {
+  return toBase64(renderEscPos(doc))
+}
+
 /** rawbt: dibuka langsung oleh RawBT; intent: adalah bentuk tautan aplikasi yang dianjurkan Chrome Android. */
 export type RawbtLinkFormat = 'rawbt' | 'intent'
 

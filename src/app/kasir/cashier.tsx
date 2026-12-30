@@ -59,6 +59,8 @@ interface CashierInfo {
   identityMode?: IdentityMode
   /** Mode POS outlet (tahap M1). Salinan lama: tidak ada, dianggap Mode Lengkap. */
   posMode?: PosMode
+  /** Printer LAN struk (Tahap K2), hanya Mode Lengkap di aplikasi Android. */
+  receiptPrinter?: string
 }
 
 interface ClosedSummary {
@@ -98,7 +100,7 @@ function withTimeout<T>(promise: PromiseLike<T>, ms = 8_000): Promise<T> {
 /** Ambil keadaan outlet dan perangkat dari server; gagal bila tidak tersambung. */
 async function fetchInfo(device: PairedDevice, userId: string) {
   const supabase = browserClient()
-  const [me, outlet, settings, day, lastDay, shifts, canDiscount, canCompliment, canVoid, canOffice, canClose, canReopen, business, identity, profile, receipt] = await withTimeout(
+  const [me, outlet, settings, day, lastDay, shifts, canDiscount, canCompliment, canVoid, canOffice, canClose, canReopen, business, identity, profile, receipt, printer] = await withTimeout(
     Promise.all([
       supabase.from('devices').select('revoked_at, is_primary').eq('id', device.device_id).maybeSingle(),
       supabase.from('outlets').select('timezone, day_cutoff_minutes, pos_mode').eq('id', device.outlet_id).maybeSingle(),
@@ -131,6 +133,8 @@ async function fetchInfo(device: PairedDevice, userId: string) {
         .select('address, phone, tax_id, footer, logo, logo_width, logo_height')
         .eq('outlet_id', device.outlet_id)
         .maybeSingle(),
+      // Terpisah: bila gagal dibaca, cetak tetap lewat RawBT.
+      supabase.from('outlets').select('receipt_printer_ip').eq('id', device.outlet_id).maybeSingle(),
     ]),
   )
   const failed = [me, outlet, settings, day, shifts].find(r => r.error)
@@ -156,6 +160,7 @@ async function fetchInfo(device: PairedDevice, userId: string) {
     fullName: (profile.data?.full_name as string | undefined) ?? '',
     // Gagal dibaca (misalnya migrasi belum ada): struk tetap tercetak tanpa kepala outlet.
     receiptHeader: receipt.data ? toReceiptHeader(receipt.data as ReceiptSettingsRow) : undefined,
+    receiptPrinter: printer.error ? null : ((printer.data?.receipt_printer_ip as string | null | undefined) ?? ''),
   }
 }
 
@@ -252,6 +257,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         cashEnabled: (server.settings?.cash_enabled as boolean | undefined) ?? true,
         identityMode: server.identityMode ?? cached?.identityMode ?? 'off',
         posMode: asPosMode(server.outlet.pos_mode),
+        receiptPrinter: server.receiptPrinter ?? cached?.receiptPrinter,
       }
       await setValue(infoKey(d), info).catch(() => undefined)
       // Salinan penyetuju dan PIN-nya untuk persetujuan tanpa internet.
@@ -840,6 +846,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         can={info.can ?? { discount: false, compliment: false }}
         identityMode={info.identityMode ?? 'off'}
         posMode={asPosMode(info.posMode)}
+        receiptPrinter={info.receiptPrinter}
         outbox={outbox}
         timezone={info.timezone}
         receiptHead={{
