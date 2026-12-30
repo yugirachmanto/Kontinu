@@ -1,0 +1,12 @@
+'use client'
+
+import { decideOrder } from '../../actions'
+import { DecisionButtons, type Decision } from '../../decision-buttons'
+
+export function OrderActions({ business, order, approve, sent, cancel }: { business: string; order: string; approve: boolean; sent: boolean; cancel: boolean }) {
+  const decisions: Decision[] = []
+  if (approve) decisions.push({ label: 'Setujui PO', style: 'primary', run: () => decideOrder(business, order, 'approve') })
+  if (sent) decisions.push({ label: 'Tandai Terkirim', run: () => decideOrder(business, order, 'sent') })
+  if (cancel) decisions.push({ label: 'Batalkan PO', style: 'danger', reason: 'Alasan Pembatalan', run: r => decideOrder(business, order, 'cancel', r) })
+  return <DecisionButtons decisions={decisions} />
+}

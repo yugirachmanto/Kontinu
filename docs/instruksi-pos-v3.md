@@ -206,7 +206,7 @@ Hanya untuk usaha dengan Inventory aktif.
 - Layar: BoM (tab Menu dan Pilihan Tambahan; editor dengan pratinjau biaya; simpan draf, setujui, hapus draf; riwayat versi; biaya tidak langsung untuk pemilik), Harga Awal di panel item Item Master. Daftar Menu menampilkan status BoM dan HPP hari ini; isian HPP manual dihapus dari layar (tabel `menu_costs` tetap ada, tidak dipakai).
 
 ### Keputusan pemilik saat I2 dikerjakan (18 Desember)
-- Harga awal satu per item per usaha, diisi manual (nanti juga lewat onboarding I3). Bila Procurement aktif, HPP memakai Moving Average per outlet dari penerimaan terverifikasi; harga awal tidak dipakai lagi.
+- Harga awal satu per item per usaha, diisi manual (nanti juga lewat onboarding I3). Bila Procurement aktif, HPP memakai Moving Average per outlet dari penerimaan (harga sementara, dikoreksi saat verifikasi; lihat Tahap P); harga awal tidak dipakai lagi.
 - WIP berarti bahan setengah jadi (sambal, kaldu) yang dibuat per batch; dibangun belakangan. Baris BoM nanti bisa memakai item WIP karena WIP adalah item.
 - Versi BoM disetujui pemilik atau manager, mulai berlaku hari ini atau nanti. Tanggal mundur menyusul di I3, hanya untuk penjualan yang belum punya HPP.
 - "Hitung Ulang HPP" menyusul di I3: hanya periode terbuka, oleh pemilik, dengan konfirmasi dan audit, memakai Moving Average hari itu.
@@ -463,3 +463,107 @@ Keputusan pemilik 30 Desember 2026: hanya untuk outlet **Mode Lengkap** (tablet)
 - Cetak otomatis: Kirim ke Dapur, Terima pesanan pelayan, dan Bayar. Tiket meja yang sampai di printer ditandai Sudah Tercetak (artinya byte diterima printer, bukan jaminan kertas keluar).
 - Printer tidak menjawab: tiket tetap Belum Tercetak, ada pesan, dan tombol **Cetak lewat RawBT**.
 - Belum ada: tautan unduh APK (perlu APK rilis bertanda tangan), uji di tablet dan printer sungguhan.
+
+---
+
+## Tahap P: Purchasing (rancangan, belum dibangun)
+
+Rancangan 30 Desember 2026. Bila berbeda dengan bagian lain dokumen ini atau dengan diagram `alur/03-inventory-purchasing.mmd` (yang masih menyebut FIFO), bagian ini yang berlaku.
+
+**Alur:** SR → PO → GR → Invoice → Pembayaran (bank paling sering, atau petty cash). Di luar barang stok (printing, materai, dan lain-lain) → Disbursement.
+
+### Keputusan umum
+
+1. SR hanya memilih dari Item Master (nama standar sejak awal). Variasi nama vendor hanya muncul di invoice.
+2. Invoice: unggah foto atau PDF → ekstraksi AI → form dicek user → Simpan Draf atau Submit. Foto nota wajib.
+3. Penerima dan verifikator boleh orang yang sama bila berizin.
+4. Item baru hanya dibuat oleh pemegang izin Item Master, dengan pop-up konfirmasi.
+5. Satu stok per outlet. SO dihitung per area (Storage, Bar, Kitchen) lalu dijumlahkan; pengambilan harian tidak dicatat.
+6. PO dikirim lewat tombol WhatsApp (teks terisi) dan unduh PDF. Belum memakai WhatsApp API.
+7. Satu invoice boleh untuk beberapa GR; tiap GR hanya bisa ditagih sekali.
+8. GR boleh tanpa PO untuk kasus mendadak.
+9. Kategori Langsung Dibebankan: tidak distok; jurnal ke akun HPP atau beban saat dibeli. Boleh tetap ada di BoM sebagai catatan dengan nilai 0 (seperti sekarang): takaran tercatat, tidak menambah HPP menu, dan tidak mengurangi stok.
+
+### Harga, pajak, dan Moving Average
+
+10. Diskon nota, ongkir, dan biaya lain dibagi ke barang menurut nilai. Bonus = jumlah masuk dengan harga Rp0. Jaminan kemasan tidak masuk harga.
+11. PPN ikut outlet: memungut PPN dan usaha PKP → PPN masukan dipisah; PB1 atau non-PKP → masuk harga barang.
+12. GR langsung masuk Moving Average dengan harga sementara: harga PO; GR tanpa PO = harga beli terakhir item di outlet itu; item yang belum pernah dibeli = harga perkiraan yang diisi user (wajib).
+13. PO, GR, dan invoice dicocokkan per baris. Toleransi selisih harga diatur per usaha (bawaan 10%). Di atas toleransi: peringatan di layar verifikasi dan perlu persetujuan pemegang izin.
+14. Saat invoice diverifikasi, selisih dengan harga sementara dibagi proporsional: bagian stok yang masih ada masuk persediaan dan Moving Average, bagian yang sudah terpakai masuk akun Selisih Harga Beli. Stok yang masih ada dari suatu penerimaan dianggap sebesar yang lebih kecil antara sisa stok item dan jumlah yang diterima. Penjualan yang sudah tercatat tidak dihitung ulang. Semua ini di belakang layar.
+15. Hitung Ulang HPP tidak menghitung dua kali selisih harga.
+
+### Jurnal
+
+16. Jurnal GR: Persediaan / Barang Diterima Belum Ditagih. Saat invoice diverifikasi: dipindah ke Hutang Usaha.
+17. Usaha tanpa Accounting: jurnal tetap dibuat tetapi tidak ditampilkan, supaya Accounting bisa diaktifkan kapan saja tanpa setup ulang. Akun yang belum ada di Bagan Akun usaha lama dibuat otomatis (P2c).
+
+### Koreksi dan pembatalan
+
+18. Salah verifikasi: dibatalkan dengan alasan (tidak dihapus), lalu dicatat ulang.
+19. Bulan yang sudah ditutup: harga atau hutang yang salah dikoreksi lewat Adjusting Journal; jumlah dikoreksi lewat opname.
+20. Penerimaan yang sudah dibayar tidak bisa dibatalkan sebelum pembayarannya dibatalkan.
+
+### AI dan data vendor
+
+21. Pasangan nama barang vendor ke Item Master disimpan per vendor dan dipakai AI di invoice berikutnya.
+22. Invoice ganda (vendor + nomor + total) dicek sebelum Submit.
+23. Riwayat harga: tombol ikon di samping kolom harga (verifikasi invoice, PO, Item Master), tooltip "Riwayat Harga". Panel grafik: harga beli 6–12 pembelian terakhir di outlet itu ditandai per vendor, garis Moving Average, dan titik harga nota ini disorot.
+
+Sebelum P2b: penyedia AI dan biaya per dokumen dicek dan disetujui pemilik, karena foto invoice dikirim ke layanan di luar.
+
+### Belanja mendadak dan pengeluaran uang
+
+24. Satu layar **Terima dan Bayar**: alasan wajib, tanpa persetujuan di depan, ditinjau Manager sesudahnya. Batas nominal per transaksi dan per hari per outlet, diatur per usaha. Di atas batas: stok tetap masuk, penyelesaian pembayarannya ditahan sampai disetujui.
+25. Petty cash: saldo per outlet, isi ulang, pengeluaran, hitung fisik.
+26. Pembayaran dan Disbursement digabung dalam satu menu **Pengeluaran Uang**. Disbursement tidak boleh memakai akun persediaan.
+27. Uang muka ke vendor dicatat sebagai uang muka, dipotong saat invoice diverifikasi.
+
+### Retur dan transfer
+
+28. Di GR, jumlah ditolak bisa dicatat beserta alasan dan foto; jumlah ditolak tidak masuk stok.
+29. Retur setelah invoice diverifikasi: nota kredit yang mengurangi stok dan hutang. Bila invoice sudah dibayar, nota kredit menjadi piutang ke vendor yang dipotong di tagihan berikutnya.
+30. Transfer antar outlet sederhana: outlet pengirim mencatat keluar dengan nilai Moving Average, outlet penerima mengonfirmasi jumlah yang diterima. Bukan penjualan. Dijurnal antar unit outlet.
+
+### R&D dan selisih SO
+
+31. Barang tetap masuk stok, ditandai **Untuk R&D** saat beli, dan menjadi kuota per item per outlet.
+32. Saat SO, selisih kurang boleh dialokasikan ke R&D paling banyak sisa kuota. Sisanya menjadi selisih dengan alasan (rusak, staff meal, tidak diketahui). Manager mengonfirmasi.
+
+### Catatan P1 (Vendor, SR, PO)
+
+Keputusan kecil saat membangun, bisa diubah:
+
+- PO hanya dibuat dari baris SR yang disetujui. Satu baris SR bisa dipesan bertahap; sesudah penuh tidak bisa dipesan lagi (pesanan terakhir boleh melebihi karena isi kemasan). Purchasing bisa menutup sisa SR dengan alasan.
+- PO di atas batas nilai disetujui oleh pemilik.
+- Status Terkirim ditandai manual. PDF memakai dialog cetak peramban.
+- Antrean **Ajukan Item Baru** belum dibuat: barang baru ditambahkan pemegang izin lewat Item Master.
+- Peringatan butir 34 dan pop-up item baru dari GR atau invoice menyusul di P2a.
+
+### Urutan bangun
+
+| Tahap | Isi |
+|---|---|
+| P1 | Vendor, SR, PO |
+| P2a | GR (termasuk jumlah ditolak), invoice manual, Moving Average dengan harga sementara, kartu stok |
+| P2b | Ekstraksi AI invoice, pasangan nama vendor, cek invoice ganda, riwayat harga |
+| P2c | Jurnal (termasuk untuk GR dan invoice yang tercatat sejak P2a), pembayaran invoice dasar, Terima dan Bayar, petty cash |
+| P3 | Disbursement, uang muka vendor, nota kredit retur, transfer antar outlet |
+| P4 | Laporan hutang dan biaya pembelian |
+
+**Ditunda, jangan dibangun dulu:** central kitchen (produksi barang setengah jadi, SR ke dapur pusat), budget per akun per outlet per bulan, penilaian vendor otomatis dari data GR.
+
+### Persetujuan SR dan PO (dikonfirmasi pemilik)
+
+33. SR dibuat Store Keeper dan disetujui Outlet Manager. Satu orang boleh membuat dan menyetujui sendiri bila punya kedua izin.
+34. SR baru diberi **peringatan, bukan diblokir**, bila outlet punya draf GR lebih dari 7 hari (arti "belum lengkap": butir 37). Invoice yang belum datang tidak dihitung, karena vendor bisa menagih bulanan atau dengan tempo. Outlet Manager bisa meloloskan dengan alasan wajib. Aktif mulai P2a, saat GR ada.
+35. Tidak ada batas nilai persetujuan PO secara bawaan. Disediakan pengaturan batas per usaha, bawaan mati.
+
+Menggantikan `keputusan-alur.md` soal SR yang ditahan.
+
+### Kelengkapan GR (dikonfirmasi pemilik)
+
+36. Saat GR, foto **nota atau surat jalan**, salah satu wajib untuk Submit. Bila tanpa harga (surat jalan), dipakai harga sementara sesuai butir 12.
+37. **GR belum lengkap** = GR yang masih Draf (misalnya belum ada foto, atau jumlah belum selesai dicek). Draf GR belum menambah stok.
+38. Invoice wajib diunggah untuk setiap GR. GR yang belum punya invoice tampil di daftar **GR Belum Ditagih** dan tidak bisa dibayar sampai invoicenya diunggah dan diverifikasi.
+39. Draf GR lebih dari 1 hari muncul sebagai pengingat di dashboard outlet. Peringatan saat membuat SR berlaku untuk draf GR lebih dari 7 hari.

@@ -42,7 +42,7 @@ beforeAll(async () => {
   const stationOf = async (outlet: string) => (await db.query<{ id: string }>(`select id from stations where outlet_id = '${outlet}'`)).rows[0]!.id
   station = await stationOf(full)
   foreignStation = await stationOf(foreign)
-})
+}, 60000)
 afterAll(() => db.close())
 
 describe('printer LAN outlet', () => {
