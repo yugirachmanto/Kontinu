@@ -55,6 +55,12 @@ const permissionHelp: Record<Permission, string> = {
     'Menyetujui atau menolak opname yang diajukan orang lain. Penghitung tidak bisa menyetujui opname miliknya sendiri, termasuk pemilik. Opname pertama di sebuah outlet menjadi Stock Awal. Hanya bila Inventory aktif.',
   manage_accounting:
     'Membaca Neraca Saldo dan jurnal, memposting atau menolak Draf Jurnal, menutup bulan, dan membuat Adjusting Journal untuk bulan yang sudah Final. Berlaku untuk semua outlet usaha. Hanya bila Accounting aktif.',
+  create_request:
+    'Meminta barang dari Item Master untuk outlet yang boleh diakses. Berikan kepada Store Keeper. Hanya bila Inventory aktif.',
+  approve_request:
+    'Menyetujui atau menolak Store Request. Orang yang punya izin Buat dan Setujui boleh menyetujui permintaannya sendiri. Hanya bila Inventory aktif.',
+  manage_purchasing:
+    'Mengelola vendor, membuat dan mengirim Purchase Order, serta melihat harga beli. Hanya bila Inventory aktif.',
   reopen_day:
     'Membuka lagi hari terakhir yang sudah di-Settlement (paling lama 7 hari) untuk koreksi, dengan alasan. Settlement berikutnya menyimpan ringkasan versi baru.',
 }
@@ -77,7 +83,7 @@ export default async function PermissionsPage({ params }: { params: Promise<{ id
   const inventory = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta')).has('purchasing_inventory')
   const accounting = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta')).has('accounting')
   const shown = permissions.filter(
-    p => (!['manage_items', 'manage_stock', 'approve_count'].includes(p) || inventory) && (p !== 'manage_accounting' || accounting),
+    p => (!['manage_items', 'manage_stock', 'approve_count', 'create_request', 'approve_request', 'manage_purchasing'].includes(p) || inventory) && (p !== 'manage_accounting' || accounting),
   )
 
   const others = members.data.filter(m => m.role !== 'owner' && m.active)

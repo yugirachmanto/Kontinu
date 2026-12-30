@@ -28,7 +28,7 @@ export default async function BusinessLayout({ children, params }: { children: R
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
     // Produk aktif menentukan grup sidebar; database tetap menolak fungsi produk yang tidak aktif.
     supabase.from('subscriptions').select('product, active_until').eq('business_id', id),
-    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'take_order', 'view_sales', 'view_revenue', 'manage_items', 'manage_stock', 'approve_count', ...outletPermissions]),
+    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'take_order', 'view_sales', 'view_revenue', 'manage_items', 'manage_stock', 'approve_count', 'create_request', 'approve_request', 'manage_purchasing', ...outletPermissions]),
     ...approvalPermissions.map(p => supabase.rpc('can_i', { target_business: id, target_permission: p })),
   ])
   const canApprove = approve.some(r => r.data === true)
@@ -89,9 +89,18 @@ export default async function BusinessLayout({ children, params }: { children: R
       label: productGroup.purchasing_inventory,
       collapsible: true,
       icon: 'stock',
-      // Store Request dan Penerimaan menyusul; Stok dan Opname ada sejak tahap I3b.
+      // Store Request, PO, dan Vendor sejak tahap P1; Penerimaan menyusul; Stok dan Opname sejak tahap I3b.
       items: inventory
         ? [
+            ...(can.has('create_request') || can.has('approve_request') || can.has('manage_purchasing')
+              ? [{ href: `${base}/pembelian/permintaan`, label: 'Store Request', icon: 'order' as const, short: 'Minta', match: { prefix: `${base}/pembelian/permintaan` } }]
+              : []),
+            ...(can.has('manage_purchasing') || can.has('view_revenue')
+              ? [{ href: `${base}/pembelian/po`, label: 'Purchase Order', icon: 'report' as const, short: 'PO', match: { prefix: `${base}/pembelian/po` } }]
+              : []),
+            ...(can.has('manage_purchasing')
+              ? [{ href: `${base}/pembelian/vendor`, label: 'Vendor', icon: 'outlet' as const, match: { prefix: `${base}/pembelian/vendor` } }]
+              : []),
             ...(can.has('manage_stock') || can.has('approve_count') || can.has('manage_items') || can.has('view_revenue')
               ? [{ href: `${base}/stok`, label: 'Stok dan Opname', icon: 'stock' as const, short: 'Stok', match: { prefix: `${base}/stok` } }]
               : []),
