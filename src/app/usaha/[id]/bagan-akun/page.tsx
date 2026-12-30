@@ -49,8 +49,8 @@ export default async function CoaPage({ params, searchParams }: { params: Promis
       {editable && !business.data?.finance_profile_at && (
         <p className="small rounded-md border border-line bg-surface-200 px-4 py-3 text-ink-muted">
           Bagan ini masih memakai profil keuangan bawaan.{' '}
-          <Link href={`/usaha/${id}/profil-keuangan`} className="font-semibold text-brand underline">
-            Lengkapi Profil Keuangan
+          <Link href={`/usaha/${id}/pengaturan-usaha`} className="font-semibold text-brand underline">
+            Lengkapi Pengaturan Usaha
           </Link>{' '}
           untuk menyiapkan akun modal, PPN, rekening bank, dan kanal online.
         </p>

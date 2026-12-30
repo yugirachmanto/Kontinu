@@ -95,10 +95,10 @@ beforeAll(async () => {
 afterAll(() => db.close())
 
 describe('mode outlet', () => {
-  it('outlet lama dan outlet baru dari pemilik memakai Mode Lengkap; pengguna usaha bisa melihat modenya', async () => {
+  it('outlet lama dan outlet baru dari super admin memakai Mode Lengkap bila tidak dipilih lain; pengguna usaha bisa melihat modenya', async () => {
     expect(await modeOf()).toBe('full')
-    const added = (await one(users.owner, `insert into outlets (business_id, code, name, timezone, day_cutoff_minutes) values ('${business}', 'U9', 'Cabang', 'Asia/Jakarta', 0) returning id, pos_mode`))
-    expect(added.pos_mode).toBe('full')
+    const added = await one(users.admin, `select admin_add_outlet('${business}', 'Cabang', 'U9', 'Asia/Jakarta') as id`)
+    expect((await one(users.owner, `select pos_mode from outlets where id = '${added.id}'`)).pos_mode).toBe('full')
     expect((await one(users.cashier, `select pos_mode from outlets where id = '${outlet}'`)).pos_mode).toBe('full')
   })
 

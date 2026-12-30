@@ -8,7 +8,9 @@ import { todayIn } from '@/lib/dashboard'
 import { asPosMode, posModeHint, posModeName } from '@/lib/pos-mode'
 import { productGroup, productName, products, type Product } from '@/lib/products'
 import { requireUser } from '@/lib/supabase/server'
-import { addProduct, setPosMode, stopProduct } from './actions'
+import { timezoneName, timezones } from '@/lib/outlet'
+import { posModes } from '@/lib/pos-mode'
+import { addOutletByAdmin, addProduct, setPosMode, stopProduct } from './actions'
 
 type Search = { q?: string; usaha?: string; nonaktif?: string; mode?: string }
 type Sub = { product: Product; active_until: string | null; active: boolean }
@@ -135,8 +137,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <section className="space-y-2">
               <h3 className="heading">Outlet dan Mode POS</h3>
               <p className="small text-ink-muted">
-                Mode ditetapkan Kontinu bersama pihak usaha. Pengguna usaha hanya melihat modenya. Outlet baru yang dibuat pemilik memakai Mode
-                Lengkap.
+                Mode ditetapkan Kontinu bersama pihak usaha. Pengguna usaha hanya melihat modenya. Outlet baru hanya ditambahkan di sini, bersama Mode POS-nya.
               </p>
               <ul className="divide-y divide-line rounded-md border border-line">
                 {(open.outlet_list ?? []).map(o => {
@@ -160,6 +161,30 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   )
                 })}
               </ul>
+            </section>
+
+            <section className="space-y-2 border-t border-line pt-4">
+              <h3 className="heading">Tambah Outlet</h3>
+              <p className="small text-ink-muted">Pemilik meminta outlet baru lewat Kontinu. Kode tidak bisa diubah setelah dibuat.</p>
+              <ActionForm action={addOutletByAdmin} submit="Tambah Outlet" extra={<CancelLink href={listHref} />}>
+                <input type="hidden" name="business" value={open.id} />
+                <label className="block">
+                  Nama Outlet
+                  <input className="field" name="name" required />
+                </label>
+                <label className="block">
+                  Kode Outlet
+                  <input className="field font-mono uppercase" name="code" pattern="[A-Za-z0-9]{2,8}" maxLength={8} autoCapitalize="characters" required />
+                  <span className="hint">2–8 huruf atau angka, muncul di nomor struk.</span>
+                </label>
+                <Select label="Zona Waktu" name="timezone" defaultValue="Asia/Jakarta" options={timezones.map(tz => ({ value: tz, label: timezoneName[tz] }))} />
+                <Select
+                  label="Mode POS"
+                  name="pos_mode"
+                  defaultValue="full"
+                  options={posModes.map(m => ({ value: m, label: posModeName[m], hint: posModeHint[m] }))}
+                />
+              </ActionForm>
             </section>
 
             <section className="space-y-2 border-t border-line pt-4">

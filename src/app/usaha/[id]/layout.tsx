@@ -145,8 +145,7 @@ export default async function BusinessLayout({ children, params }: { children: R
               { href: `${base}/compliment`, label: 'Jenis Compliment', icon: 'compliment' as const },
             ]
           : []),
-        // Tetap di sini sampai tahap O1 (Pengaturan Usaha).
-        ...(isOwner ? [{ href: `${base}/profil-keuangan`, label: 'Profil Keuangan', icon: 'finance' as const }] : []),
+        ...(isOwner ? [{ href: `${base}/pengaturan-usaha`, label: 'Pengaturan Usaha', icon: 'finance' as const }] : []),
         // Database hanya memperlihatkan daftar anggota kepada pemilik dan manager.
         ...(isManager ? [{ href: `${base}/anggota`, label: 'Anggota', icon: 'member' as const }] : []),
         ...(isOwner ? [{ href: `${base}/izin`, label: 'Izin', icon: 'permission' as const }] : []),

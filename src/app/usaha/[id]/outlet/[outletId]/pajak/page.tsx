@@ -22,8 +22,8 @@ export default async function ChargesPage({ params }: { params: Promise<{ id: st
     supabase.from('businesses').select('service_charge_treatment').eq('id', id).maybeSingle(),
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
   ])
-  // Pencatatan service berlaku untuk seluruh usaha dan hanya diubah pemilik di Profil Keuangan.
-  const profileHref = me.data?.role === 'owner' && me.data.active ? `/usaha/${id}/profil-keuangan` : undefined
+  // Pencatatan service berlaku untuk seluruh usaha dan hanya diubah pemilik di Pengaturan Usaha.
+  const profileHref = me.data?.role === 'owner' && me.data.active ? `/usaha/${id}/pengaturan-usaha` : undefined
   // Outlet sudah diperiksa di layout tab; setiap outlet selalu punya satu baris pengaturan.
   if (settings.error || !settings.data) throw new Error('Data tidak bisa dimuat')
   const row = settings.data as ChargeRow

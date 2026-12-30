@@ -58,7 +58,7 @@ beforeAll(async () => {
   await accept(users.owner)
   await accept(users.otherOwner)
   outlet = (await db.query<{ id: string }>(`select id from outlets where business_id = '${business}'`)).rows[0]!.id
-  outlet2 = (await one(users.owner, `insert into outlets (business_id, code, name) values ('${business}', 'U2', 'Dua') returning id`)).id as string
+  outlet2 = (await db.query<{ id: string }>(`insert into outlets (business_id, code, name) values ('${business}', 'U2', 'Dua') returning id`)).rows[0]!.id as string
   await join(users.manager, 'manager@uji.test', 'manager', [outlet])
   await join(users.cashier, 'kasir@uji.test', 'cashier', [outlet])
   await join(users.waiter, 'pelayan@uji.test', 'waiter', [outlet])

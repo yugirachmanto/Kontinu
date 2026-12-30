@@ -2,13 +2,13 @@ flowchart TB
   %% Onboarding lintas departemen v2.
   subgraph SA["Tim Kontinu, super admin"]
     direction TB
-    s1["Isi Usaha Baru: nama usaha, outlet pertama,<br/>kode outlet, zona waktu, email pemilik"]:::ada
-    s2["Isi Profil Keuangan, boleh dilewati"]:::ada
-    s3["Tambah produk lain untuk usaha ini"]:::rencana
+    s1["Pendaftaran 5 langkah: usaha dan pemilik,<br/>outlet pertama dan Mode POS, produk,<br/>profil keuangan (boleh dilewati), tinjau"]:::ada
+    s2["Outlet berikutnya: hanya super admin<br/>yang menambah, dengan Mode POS"]:::ada
+    s3["Tambah produk lain untuk usaha ini"]:::ada
   end
   subgraph SY["Sistem Kontinu"]
     direction TB
-    y1["Buat usaha, outlet, langganan POS"]:::ada
+    y1["Buat usaha, outlet, produk, profil, undangan<br/>dalam satu transaksi"]:::ada
     y2["Salin Bagan Akun bawaan, akun bank,<br/>e-wallet, dan piutang tiap kanal"]:::ada
     y3["Kirim email undangan"]:::ada
     y4["Layar aktivasi produk: daftar kebutuhan,<br/>data yang sudah ada langsung terisi"]:::rencana
@@ -16,7 +16,7 @@ flowchart TB
   subgraph OW["Pemilik"]
     direction TB
     o1["Buka undangan, atur sandi"]:::ada
-    o2["Lengkapi Profil Keuangan dan Bagan Akun"]:::ada
+    o2["Lengkapi Pengaturan Usaha (nama, Profil Keuangan)<br/>dan Bagan Akun"]:::ada
     o3["Atur outlet: pajak dan service, jenis pesanan,<br/>meja, struk, menu per outlet"]:::ada
     o4["Isi menu, kategori, pilihan tambahan,<br/>harga kanal online"]:::ada
     o5["Atur metode bayar dan jenis compliment"]:::ada

@@ -162,7 +162,7 @@ describe('dengan Inventory', () => {
   it('item baru aktif di semua outlet; outlet baru mendapat semua item', async () => {
     const beras = (await one(users.owner, `select id from items where code = 'BRS-01'`)).id
     expect(await rows(users.owner, `select outlet_id, active from item_outlets where item_id = '${beras}'`)).toEqual([{ outlet_id: outlet, active: true }])
-    const second = (await one(users.owner, `insert into outlets (business_id, code, name, timezone) values ('${business}', 'U1B', 'Cabang', 'Asia/Jakarta') returning id`)).id
+    const second = (await db.query<{ id: string }>(`insert into outlets (business_id, code, name, timezone) values ('${business}', 'U1B', 'Cabang', 'Asia/Jakarta') returning id`)).rows[0]!.id
     expect((await rows(users.owner, `select active from item_outlets where item_id = '${beras}' and outlet_id = '${second}'`)).length).toBe(1)
     await as(users.owner, `update item_outlets set active = false where item_id = '${beras}' and outlet_id = '${second}'`)
     expect((await one(users.owner, `select active from item_outlets where item_id = '${beras}' and outlet_id = '${second}'`)).active).toBe(false)
