@@ -158,7 +158,7 @@ Di tahap ini cetak masih lewat RawBT di perangkat kasir. Cetak otomatis ada di t
 - Bayar di depan saja: pilih menu, keranjang, Bayar, struk. Jenis pesanan bawa pulang, online, dan makan di tempat tanpa meja (nomor antrean).
 - Tidak ada: tab Meja, buka, pindah, atau gabung meja, pesanan dari HP pelayan, pisah bill, tagihan sementara.
 - Tetap ada: shift, diskon dan compliment dengan PIN, void dan refund, antrean offline, pax (bawaan 1, bisa diubah), identitas pelanggan sesuai pengaturan, tiket CO per stall.
-- Cetak: struk dan CO lewat RawBT seperti sekarang. Bila HP memakai aplikasi Android (tahap K2) dan outlet punya printer stall, CO dikirim ke printer LAN, dan tombol **Cetak lewat RawBT** tetap ada di tiap tiket sebagai cadangan.
+- Cetak: struk dan CO lewat RawBT seperti sekarang. Printer LAN tidak dipakai di mode ini (keputusan 30 Desember 2026).
 - Satu kolom, muat di layar 360 px.
 
 ### 3. Mode Lengkap (tablet)
@@ -451,3 +451,15 @@ Keputusan kecil yang dicatat:
 - Pemilik meminta outlet baru di luar aplikasi (menghubungi Kontinu); belum ada formulir permintaan.
 - Mode POS outlet baru dari panel Daftar Usaha dipilih saat dibuat; tidak ada lagi jalur outlet baru yang otomatis Mode Lengkap.
 - Peringatan penerapan: migrasi harus diterapkan ke database sebelum kodenya tayang, karena kode baru memanggil fungsi baru dan kode lama memakai insert outlet yang dicabut.
+
+---
+
+## Tahap K2: aplikasi Android dan printer LAN
+
+Keputusan pemilik 30 Desember 2026: hanya untuk outlet **Mode Lengkap** (tablet). Mode Sederhana tetap RawBT dan tidak melihat pengaturan printer.
+
+- Aplikasi `android/` (**Kontinu Kasir**) menampilkan kasir web dan menyediakan `window.KontinuPrinter` untuk mengirim ESC/POS ke IP jaringan lokal, port 9100.
+- Tab **Printer** di Outlet (izin Kelola Perangkat): satu printer struk per outlet, satu per stall. Disimpan lewat `set_outlet_printers`, yang menolak Mode Sederhana. Kosong berarti RawBT.
+- Cetak otomatis: Kirim ke Dapur, Terima pesanan pelayan, dan Bayar. Tiket meja yang sampai di printer ditandai Sudah Tercetak (artinya byte diterima printer, bukan jaminan kertas keluar).
+- Printer tidak menjawab: tiket tetap Belum Tercetak, ada pesan, dan tombol **Cetak lewat RawBT**.
+- Belum ada: tautan unduh APK (perlu APK rilis bertanda tangan), uji di tablet dan printer sungguhan.

@@ -21,7 +21,7 @@ import { printDocs } from './print'
 import { Sheet } from './sheet'
 
 /**
- * Kirim tiket CO ke RawBT: semua stall sekaligus, atau satu stall (key). Hasil cetak tidak bisa
+ * Kirim tiket CO ke RawBT (tanpa printer LAN, atau sebagai cadangan): semua stall sekaligus, atau satu stall (key). Hasil cetak tidak bisa
  * diketahui; kasir yang menandai sudah tercetak.
  */
 export function printKitchen(entry: Entry, timezone: string, key?: string) {
@@ -160,12 +160,15 @@ export function KitchenList({
   entries,
   timezone,
   onPrint,
+  onRawbt,
   onMarkPrinted,
 }: {
   entries: Entry[]
   timezone: string
   /** key kosong (undefined): cetak semua stall kiriman itu. */
   onPrint: (entry: Entry, key?: string) => void
+  /** Cadangan bila stall itu memakai printer LAN; undefined berarti tombolnya tidak perlu. */
+  onRawbt?: (entry: Entry, key: string) => (() => void) | undefined
   onMarkPrinted: (entry: Entry, key: string) => void
 }) {
   if (entries.length === 0) return null
@@ -215,6 +218,7 @@ export function KitchenList({
                 {tickets.map(t => {
                   const printed = stationPrinted(meta, t.key)
                   const name = stationLabel(t.name)
+                  const rawbt = onRawbt?.(e, t.key)
                   return (
                     <li key={t.key} className="flex items-center gap-2 py-2 pr-3 pl-5">
                       <p className="small min-w-0 flex-1">
@@ -225,6 +229,11 @@ export function KitchenList({
                       {!printed && (
                         <button type="button" className="btn" onClick={() => onMarkPrinted(e, t.key)}>
                           Sudah Tercetak
+                        </button>
+                      )}
+                      {rawbt && (
+                        <button type="button" className="btn" onClick={rawbt}>
+                          Cetak lewat RawBT
                         </button>
                       )}
                       <button

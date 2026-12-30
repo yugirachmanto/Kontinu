@@ -101,6 +101,7 @@ const functions = {
   admin_add_outlet: { target_business: dummy, outlet_name: 'x', outlet_code: 'XX', outlet_timezone: 'Asia/Jakarta', outlet_pos_mode: 'full' },
   admin_register_business: { business_name: 'x', outlet_name: 'x', outlet_code: 'XX', outlet_timezone: 'Asia/Jakarta', owner_email: 'x@contoh.test', outlet_pos_mode: 'full', extra_products: [], profile: null },
   rename_business: { target_business: dummy, new_name: 'x' },
+  set_outlet_printers: { target_outlet: dummy, receipt_ip: '192.168.1.2', station_ips: {} },
   import_items: { target_business: dummy, payload: { items: [] } },
   set_item_price: { target_item: dummy, target_uom: dummy, price: 1000, starts: '2026-12-01' },
   set_indirect_cost: { target_business: dummy, bps: 0 },

@@ -39,6 +39,7 @@ import {
   keptOrders,
   kitchenEntries,
   kitchenItems,
+  kitchenTickets,
   markStationPrinted,
   openOrders,
   pendingMerges,
@@ -57,7 +58,7 @@ import {
   type TableChangeMeta,
 } from '@/lib/table-order'
 import { getValue, setValue } from '@/lib/offline-db'
-import { nextQueue, nextSeq, pendingEntries, type LocalShift, type SaleMeta } from '@/lib/outbox'
+import { nextQueue, nextSeq, pendingEntries, type Entry, type LocalShift, type SaleMeta } from '@/lib/outbox'
 import { browserClient } from '@/lib/supabase/browser'
 import type { RefundOption } from '@/lib/void'
 import { newId } from '@/lib/id'
@@ -65,7 +66,8 @@ import type { PrintDocument } from '@/lib/printing/escpos'
 import { orderTag, seatProblem, tableState, type Seating, type TableState, type Unseated } from '@/lib/seating'
 import { kitchenDocuments, receiptDocument, type OrderKitchen, type Receipt, type ReceiptHeader } from '@/lib/receipt'
 import { AdjustSheet, type Adjustment, type ComplimentType } from './adjust'
-import { printDocs } from './print'
+import { afterPrint, printDocs, printJobs, ticketsToPrint, type PrintJob, type PrintState } from './print'
+import { hasLanBridge } from '@/lib/printing/lan'
 import { resolveStation, stationGroups, stationLabel } from '@/lib/stations'
 import { Sheet } from './sheet'
 import { KitchenList, TableBoard, TableSheet, UnseatedList, printKitchen } from './tables'
@@ -104,9 +106,11 @@ interface SaleData {
   hidden: { inactiveCategory: number; unavailable: number }
   areas: TableArea[]
   tables: DiningTable[]
+  /** Printer LAN per stall (Tahap K2): id stall ke alamat IP. */
+  printers: Record<string, string>
 }
 
-interface Done {
+interface Done extends PrintState {
   bill_number: string
   queue_number: number | null
   total: number
@@ -162,7 +166,8 @@ async function fetchRaw(device: PairedDevice): Promise<Raw> {
     supabase.from('table_areas').select('id, name').eq('outlet_id', o).order('name'),
     supabase.from('dining_tables').select('id, name, area_id').eq('outlet_id', o).eq('active', true).order('name'),
     // Tahap K1: stall cetak CO di outlet ini.
-    supabase.from('stations').select('id, name').eq('outlet_id', o).eq('active', true).order('position').order('name'),
+    // Semua kolom: printer_ip (Tahap K2) ikut bila sudah ada di database.
+    supabase.from('stations').select('*').eq('outlet_id', o).eq('active', true).order('position').order('name'),
     supabase.from('outlet_category_stations').select('category_id, station_id').eq('outlet_id', o),
     // Tahap H1: jadwal harga jual (dasar, outlet ini, dan kanal). Harga dihitung menurut tanggal hari bisnis shift.
     supabase.from('menu_price_changes').select('menu_item_id, level, outlet_id, channel_id, price, valid_from').eq('business_id', b),
@@ -282,7 +287,7 @@ function buildSaleData(raw: Raw, priceDate: string, outletId: string): SaleData 
       TableArea[] | undefined,
       DiningTable[] | undefined,
       // Salinan lama di tablet belum punya stall: satu tiket tanpa nama stall.
-      { id: string; name: string }[] | undefined,
+      { id: string; name: string; printer_ip?: string | null }[] | undefined,
       { category_id: string; station_id: string }[] | undefined,
       // Salinan lama di tablet belum punya jadwal harga: harga awal saja.
       PriceChange[] | undefined,
@@ -335,6 +340,7 @@ function buildSaleData(raw: Raw, priceDate: string, outletId: string): SaleData 
     discountFreeBps: charges.discount_free_bps ?? 0,
     hidden,
     areas: areas ?? [],
+    printers: Object.fromEntries((stations ?? []).flatMap(st => (st.printer_ip ? [[st.id, st.printer_ip] as const] : []))),
     tables: (tables ?? []).sort((a, b) => a.name.localeCompare(b.name, 'id', { numeric: true })),
   }
 }
@@ -369,6 +375,7 @@ export function SaleScreen({
   receiptHead,
   identityMode,
   posMode,
+  receiptPrinter,
 }: {
   device: PairedDevice
   shift: LocalShift
@@ -382,6 +389,7 @@ export function SaleScreen({
   identityMode: IdentityMode
   /** Mode POS outlet (tahap M1). Mode Sederhana: tanpa meja, jadi semua fitur meja dan HP pelayan tidak tampil. */
   posMode: PosMode
+  receiptPrinter?: string
   outbox: Outbox
   header: ReactNode
 }) {
@@ -959,6 +967,44 @@ export function SaleScreen({
     leaveTable()
   }
 
+  // Tahap K2: printer LAN hanya untuk Mode Lengkap, dan hanya terpakai di aplikasi Android.
+  const receiptIp = posMode === 'full' ? receiptPrinter : undefined
+  const stationIp = (key: string) => (posMode === 'full' ? data?.printers[key] : undefined)
+
+  /** Cetak tiket dapur meja. Yang sampai di printer LAN langsung ditandai sudah tercetak. */
+  async function printTickets(entry: Entry, key?: string) {
+    const tickets = kitchenTickets(entry, timezone, key)
+    const { sent, failed } = await printJobs(tickets.map(t => ({ doc: t.doc, key: t.key, ip: stationIp(t.key) })))
+    if (failed.length) {
+      const names = tickets.filter(t => failed.some(j => j.key === t.key)).map(t => stationLabel(t.name))
+      setMessage(`Printer ${names.join(' dan ')} tidak menjawab. Periksa printer, lalu cetak lagi atau lewat RawBT.`)
+    }
+    if (!sent.length) return
+    // Baca ulang: tanda tercetak bisa berubah selagi mengirim.
+    const latest = (await outbox.reload()).find(e => e.key === entry.key) ?? entry
+    const stations = stationGroups(ticketLines(latest)).map(g => g.key)
+    const before = latest.meta as KitchenMeta
+    if (before.printed) return
+    const meta = sent.reduce((m, job) => (m.printed ? m : markStationPrinted(m, stations, job.key!)), before)
+    if (meta.printed && meta.waiter_order_id) inbox.markPrinted(meta.waiter_order_id)
+    await outbox.annotate(latest, meta)
+  }
+
+  /** Cetak struk dan tiket pesanan langsung dari layar Lunas. */
+  async function printFromDone(done: Pick<Done, 'receipt' | 'kitchen'>, parts: { receipt?: boolean; kitchen?: NonNullable<Done['kitchen']> }) {
+    const jobs: (PrintJob & { name: string })[] = [
+      ...(parts.receipt && done.receipt ? [{ doc: done.receipt, ip: receiptIp, name: 'Struk' }] : []),
+      ...(parts.kitchen ?? []).map(k => ({ doc: k.doc, key: k.key, ip: stationIp(k.key), name: stationLabel(k.name) })),
+    ]
+    const same = (current: Done | null) => current !== null && current.receipt === done.receipt
+    const lan = hasLanBridge() && jobs.some(j => j.ip)
+    if (lan) setDone(current => (same(current) ? { ...current!, printing: true } : current))
+    const result = await printJobs(jobs)
+    const failed = jobs.filter(j => result.failed.includes(j))
+    if (failed.length) setMessage(`Printer ${failed.map(f => f.name).join(' dan ')} tidak menjawab. Periksa printer, lalu cetak ulang.`)
+    setDone(current => (same(current) ? afterPrint(current!, jobs, result) : current))
+  }
+
   async function sendKitchen() {
     if (!order || !data) return
     setMessage('')
@@ -1003,7 +1049,7 @@ export function SaleScreen({
       // Tidak tersambung: simpan di tablet, kirim nanti. Tiket tetap bisa dicetak sekarang.
       saved ??= await outbox.enqueue({ kind: 'kitchen', shift_id: shift.id, payload: { ...ticket, offline: true }, meta })
       setCart(c => c.filter(l => l.locked))
-      printKitchen(saved, timezone)
+      void printTickets(saved)
       // Meja yang digabung sebelum tagihan ini tercatat di server: kirim gabungnya sekarang.
       const merges = pendingMerges(orders ?? [], order.id, order.table_name)
       for (const m of merges) await outbox.enqueue({ kind: 'table', shift_id: shift.id, payload: m.request, meta: m.meta })
@@ -1086,7 +1132,7 @@ export function SaleScreen({
     }
     const saved = await outbox.enqueue({ kind: 'kitchen', shift_id: shift.id, payload: ticket, meta, status: 'sent', result: result.data })
     inbox.drop(w.id)
-    printKitchen(saved, timezone)
+    void printTickets(saved)
     const merges = pendingMerges(orders ?? [], target.id, target.table_name)
     for (const m of merges) await outbox.enqueue({ kind: 'table', shift_id: shift.id, payload: m.request, meta: m.meta })
     if (merges.length) {
@@ -1361,7 +1407,9 @@ export function SaleScreen({
       const seatInfo = seatTo ? { seat: { table: seatTo.table.name, problem: done.pending ? null : seatProblem(done.seat?.problem, seatTo.table.name) } } : {}
       const unseated = !order && kind === 'dine_in' && seatOn && (!seatTo || Boolean(seatInfo.seat?.problem))
       setDone({ ...done, ...seatInfo, unseated, receipt: doc, ...(ticket ? { kitchen: ticket, kitchenSent: false } : {}) })
-      printDocs([doc])
+      // Struk selalu; tiket dapur hanya yang punya printer LAN, sisanya lewat tombol seperti biasa.
+      const auto = hasLanBridge() ? (ticket ?? []).filter(k => stationIp(k.key)) : []
+      void printFromDone({ receipt: doc, kitchen: ticket ?? undefined }, { receipt: true, kitchen: auto })
       setSeatPick(null)
       setSeatConfirm(null)
       void seating.refresh()
@@ -1467,12 +1515,23 @@ export function SaleScreen({
           {done.kitchen && done.kitchen.length > 0 && !done.kitchenSent && (
             <p role="status" className="small text-ink-muted">Sobek struknya, lalu cetak tiket dapur.</p>
           )}
+          {done.printFailed && (
+            <div role="alert" className="space-y-2">
+              <p className="small text-error">
+                Printer {done.printFailed.map(f => f.name).join(' dan ')} tidak menjawab.
+              </p>
+              <button type="button" className="btn btn-block" onClick={() => printDocs(done.printFailed!.map(f => f.doc))}>
+                Cetak lewat RawBT
+              </button>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             {done.receipt && (
               <button
                 type="button"
                 className={`btn btn-block ${done.kitchen && done.kitchen.length > 0 ? '' : 'col-span-2'}`}
-                onClick={() => printDocs([done.receipt!])}
+                disabled={done.printing}
+                onClick={() => void printFromDone(done, { receipt: true })}
               >
                 <Printer className="size-4" />
                 Cetak Ulang Struk
@@ -1482,14 +1541,18 @@ export function SaleScreen({
               <button
                 type="button"
                 className={`btn btn-block ${done.receipt ? '' : 'col-span-2'} ${done.kitchenSent ? '' : 'btn-primary'}`}
+                disabled={done.printing}
                 onClick={() => {
-                  printDocs(done.kitchen!.map(k => k.doc))
-                  setDone({ ...done, kitchenSent: true })
+                  // Sebelum lengkap, yang sudah sampai di printer LAN tidak dicetak lagi.
+                  const left = ticketsToPrint(done)
+                  // RawBT tidak bisa diketahui hasilnya; dengan printer LAN tanda menunggu kiriman sampai.
+                  if (!hasLanBridge() || left.every(k => !stationIp(k.key))) setDone({ ...done, kitchenSent: true })
+                  void printFromDone(done, { kitchen: left })
                 }}
               >
                 <ChefHat className="size-4" />
                 {done.kitchen.length > 1
-                  ? `${done.kitchenSent ? 'Cetak Ulang' : 'Cetak'} ${done.kitchen.length} Tiket Dapur`
+                  ? `${done.kitchenSent ? 'Cetak Ulang' : 'Cetak'} ${ticketsToPrint(done).length} Tiket Dapur`
                   : done.kitchenSent
                     ? 'Cetak Ulang Tiket Dapur'
                     : 'Cetak Tiket Dapur'}
@@ -1498,7 +1561,7 @@ export function SaleScreen({
             {done.kitchen && done.kitchen.length > 1 && (
               <div className="col-span-2 flex flex-wrap justify-center gap-2">
                 {done.kitchen.map(k => (
-                  <button key={k.key} type="button" className="btn" onClick={() => printDocs([k.doc])}>
+                  <button key={k.key} type="button" className="btn" disabled={done.printing} onClick={() => void printFromDone(done, { kitchen: [k] })}>
                     <Printer className="size-4" />
                     {stationLabel(k.name)}
                   </button>
@@ -2089,7 +2152,8 @@ export function SaleScreen({
             <KitchenList
               entries={tableKitchen.concat(tableRejected)}
               timezone={timezone}
-              onPrint={(e, key) => printKitchen(e, timezone, key)}
+              onPrint={(e, key) => void printTickets(e, key)}
+              onRawbt={(e, key) => (hasLanBridge() && stationIp(key) ? () => printKitchen(e, timezone, key) : undefined)}
               onMarkPrinted={(e, key) => {
                 const meta = e.meta as KitchenMeta
                 const next = markStationPrinted(meta, stationGroups(ticketLines(e)).map(g => g.key), key)

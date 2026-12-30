@@ -389,6 +389,13 @@ begin
     format('select count(*) from (select public.rename_business(%L, %L)) s', a, 'Dibajak'), 'deny:Hanya pemilik');
   perform pg_temp.check('kasir A mengganti nama usaha: ditolak', cashier_a,
     format('select count(*) from (select public.rename_business(%L, %L)) s', a, 'Dibajak'), 'deny:Hanya pemilik');
+  -- Tahap K2: printer LAN hanya lewat fungsi, dengan izin Kelola Perangkat.
+  perform pg_temp.check('pemilik B mengatur printer outlet usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.set_outlet_printers(%L, %L)) s', a1, '192.168.1.2'), 'deny:tidak punya izin');
+  perform pg_temp.check('kasir A mengatur printer: ditolak', cashier_a,
+    format('select count(*) from (select public.set_outlet_printers(%L, %L)) s', a1, '192.168.1.2'), 'deny:tidak punya izin');
+  perform pg_temp.check('pemilik A mengubah kolom printer langsung: ditolak', owner_a,
+    format('with x as (update public.outlets set receipt_printer_ip = %L where id = %L returning 1) select count(*) from x', '192.168.1.2', a1), 'deny:permission denied');
   perform pg_temp.check('pemilik A mengubah kolom mode POS langsung: ditolak', owner_a,
     format('with x as (update public.outlets set pos_mode = %L where id = %L returning 1) select count(*) from x', 'simple', a1), 'deny:permission denied');
   -- Tahap I1: Item Master hanya untuk usaha dengan Inventory aktif (usaha A belum).
