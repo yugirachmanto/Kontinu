@@ -475,12 +475,12 @@ Rancangan 30 Desember 2026. Bila berbeda dengan bagian lain dokumen ini atau den
 ### Keputusan umum
 
 1. SR hanya memilih dari Item Master (nama standar sejak awal). Variasi nama vendor hanya muncul di invoice.
-2. Invoice: unggah foto atau PDF → ekstraksi AI → form dicek user → Simpan Draf atau Submit. Foto nota wajib.
+2. Invoice diunggah (foto atau PDF) dan wajib sebelum verifikasi. P2a diisi manual; P2b: ekstraksi AI → form dicek user → Simpan Draf atau Submit. Foto bukti saat GR diatur di butir 36.
 3. Penerima dan verifikator boleh orang yang sama bila berizin.
 4. Item baru hanya dibuat oleh pemegang izin Item Master, dengan pop-up konfirmasi.
 5. Satu stok per outlet. SO dihitung per area (Storage, Bar, Kitchen) lalu dijumlahkan; pengambilan harian tidak dicatat.
 6. PO dikirim lewat tombol WhatsApp (teks terisi) dan unduh PDF. Belum memakai WhatsApp API.
-7. Satu invoice boleh untuk beberapa GR; tiap GR hanya bisa ditagih sekali.
+7. Satu invoice boleh untuk beberapa GR. Jumlah tertagih dicatat per baris barang GR; sisanya bisa ditagih invoice berikutnya sampai habis, dan tidak boleh ditagih dua kali.
 8. GR boleh tanpa PO untuk kasus mendadak.
 9. Kategori Langsung Dibebankan: tidak distok; jurnal ke akun HPP atau beban saat dibeli. Boleh tetap ada di BoM sebagai catatan dengan nilai 0 (seperti sekarang): takaran tercatat, tidak menambah HPP menu, dan tidak mengurangi stok.
 
@@ -488,9 +488,9 @@ Rancangan 30 Desember 2026. Bila berbeda dengan bagian lain dokumen ini atau den
 
 10. Diskon nota, ongkir, dan biaya lain dibagi ke barang menurut nilai. Bonus = jumlah masuk dengan harga Rp0. Jaminan kemasan tidak masuk harga.
 11. PPN ikut outlet: memungut PPN dan usaha PKP → PPN masukan dipisah; PB1 atau non-PKP → masuk harga barang.
-12. GR langsung masuk Moving Average dengan harga sementara: harga PO; GR tanpa PO = harga beli terakhir item di outlet itu; item yang belum pernah dibeli = harga perkiraan yang diisi user (wajib).
-13. PO, GR, dan invoice dicocokkan per baris. Toleransi selisih harga diatur per usaha (bawaan 10%). Di atas toleransi: peringatan di layar verifikasi dan perlu persetujuan pemegang izin.
-14. Saat invoice diverifikasi, selisih dengan harga sementara dibagi proporsional: bagian stok yang masih ada masuk persediaan dan Moving Average, bagian yang sudah terpakai masuk akun Selisih Harga Beli. Stok yang masih ada dari suatu penerimaan dianggap sebesar yang lebih kecil antara sisa stok item dan jumlah yang diterima. Penjualan yang sudah tercatat tidak dihitung ulang. Semua ini di belakang layar.
+12. GR langsung masuk Moving Average dengan harga sementara: harga PO; GR tanpa PO = harga beli terakhir item di outlet itu; item yang belum pernah dibeli di outlet itu = total harga sesuai nota, wajib diisi penerima. Dasarnya sama dengan harga final: dikonversi ke satuan stok memakai konversi di Item Master, dan tanpa PPN masukan bila butir 11 memisahkannya. PO punya pilihan **Harga Termasuk PPN**. Barang bonus masuk stok dengan harga Rp0. Bila stok nol atau negatif saat GR, Moving Average langsung memakai harga GR itu.
+13. PO, GR, dan invoice dicocokkan per baris. Toleransi selisih harga diatur per usaha (bawaan 10%), dihitung per baris barang, ke dua arah. Di atas toleransi: peringatan di layar verifikasi dan perlu persetujuan pemegang izin. Yang ditahan hanya verifikasi dan pembayaran; stok dari GR tetap sudah naik.
+14. Saat invoice diverifikasi, selisih dengan harga sementara (naik maupun turun) dibagi: bagian ke persediaan dan Moving Average = min(stok saat verifikasi, qty GR) ÷ qty GR, tidak kurang dari nol; sisanya ke akun Selisih Harga Beli. Contoh: GR 10 kg @Rp40.000, invoice @Rp42.000 (selisih Rp20.000), stok saat verifikasi 4 kg → Rp8.000 ke persediaan, Rp12.000 ke Selisih Harga Beli. Penjualan yang sudah tercatat tidak dihitung ulang. Semua ini di belakang layar.
 15. Hitung Ulang HPP tidak menghitung dua kali selisih harga.
 
 ### Jurnal
@@ -545,7 +545,7 @@ Keputusan kecil saat membangun, bisa diubah:
 | Tahap | Isi |
 |---|---|
 | P1 | Vendor, SR, PO |
-| P2a | GR (termasuk jumlah ditolak), invoice manual, Moving Average dengan harga sementara, kartu stok |
+| P2a | GR (termasuk jumlah ditolak), invoice manual, Moving Average dengan harga sementara, Saldo Awal, kartu stok (butir 40–47) |
 | P2b | Ekstraksi AI invoice, pasangan nama vendor, cek invoice ganda, riwayat harga |
 | P2c | Jurnal (termasuk untuk GR dan invoice yang tercatat sejak P2a), pembayaran invoice dasar, Terima dan Bayar, petty cash |
 | P3 | Disbursement, uang muka vendor, nota kredit retur, transfer antar outlet |
@@ -563,7 +563,18 @@ Menggantikan `keputusan-alur.md` soal SR yang ditahan.
 
 ### Kelengkapan GR (dikonfirmasi pemilik)
 
-36. Saat GR, foto **nota atau surat jalan**, salah satu wajib untuk Submit. Bila tanpa harga (surat jalan), dipakai harga sementara sesuai butir 12.
-37. **GR belum lengkap** = GR yang masih Draf (misalnya belum ada foto, atau jumlah belum selesai dicek). Draf GR belum menambah stok.
+36. Saat GR wajib **minimal satu foto bukti**: nota, invoice, surat jalan, atau foto barang yang diterima bila vendor tidak memberi dokumen. GR yang hanya punya foto barang ditandai **Tanpa Dokumen**, tanpa persetujuan.
+37. **GR belum lengkap** = GR yang masih Draf (misalnya belum ada foto apa pun, atau jumlah belum selesai dicek). Draf GR belum menambah stok.
 38. Invoice wajib diunggah untuk setiap GR. GR yang belum punya invoice tampil di daftar **GR Belum Ditagih** dan tidak bisa dibayar sampai invoicenya diunggah dan diverifikasi.
 39. Draf GR lebih dari 1 hari muncul sebagai pengingat di dashboard outlet. Peringatan saat membuat SR berlaku untuk draf GR lebih dari 7 hari.
+
+### Rincian P2a (dikonfirmasi pemilik, 31 Desember 2026)
+
+40. **Dua langkah.** GR oleh Penerima (izin Terima Barang): jumlah diterima, jumlah ditolak dengan alasan dan foto, dan foto bukti; tanpa harga kecuali untuk kasus di butir 12. Invoice oleh Verifikator (izin Verifikasi Invoice): nomor, tanggal, harga, diskon, ongkir, PPN.
+41. **GR tanpa PO:** penerima biasa, tanpa persetujuan di depan; wajib vendor, alasan, barang dari Item Master, jumlah, foto bukti. Ditandai **Tanpa PO**.
+42. **Datang sebagian:** PO tetap terbuka dan sisa jumlah tampil di PO; Purchasing bisa menutup sisanya dengan alasan. **Datang lebih:** boleh diterima dengan peringatan dan alasan; kelebihannya memakai harga PO.
+43. **Jumlah invoice beda dengan GR:** yang diakui dan dibayar adalah yang lebih kecil. Tagihan di atas jumlah GR dicatat sebagai selisih jumlah pada invoice untuk dikoreksi ke vendor (nota kredit di P3). Tagihan di bawah jumlah GR: sisanya tetap di **GR Belum Ditagih**.
+44. **Batal GR** (tidak dihapus, alasan wajib): dicatat sebagai baris keluar di kartu stok pada tanggal pembatalan dengan nilai GR itu; Moving Average sesudahnya menyesuaikan, sejarah sebelumnya tidak diubah. Ditolak bila stok saat itu kurang dari jumlah GR; koreksi lewat opname. Draf: penerima, bebas. Sudah Submit, belum diverifikasi: penerima itu sebelum tutup hari di outlet itu, atau verifikator kapan saja. Sudah diverifikasi: verifikator saja, sesudah invoicenya dibatalkan. Bulan yang sudah ditutup: tidak bisa, koreksi lewat opname.
+45. **Kartu stok** per barang: masuk, keluar, saldo, harga rata-rata; tiap baris bisa dibuka ke asalnya.
+46. **Stok Masuk manual dihilangkan.** Barang beli lewat GR, koreksi jumlah lewat opname. Stok awal outlet diisi lewat opname pertama dengan jumlah dan harga per barang, ditandai **Saldo Awal**; harganya menjadi Moving Average awal. Hanya sekali per outlet, sebelum ada GR atau pemakaian.
+47. **Outlet yang sudah punya stok atau pemakaian** tidak bisa mengisi Saldo Awal: Moving Average dimulai dari Harga Awal yang sudah ada. Di P2a, HPP, nilai stok, dan draf jurnal beralih ke Moving Average.
