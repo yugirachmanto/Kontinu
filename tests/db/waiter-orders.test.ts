@@ -210,3 +210,21 @@ describe('kasir menerima atau menolak', () => {
     await expect(as(users.cashier, `select app.waiter_order_items('${business}', '${outlet}', '[]'::jsonb)`)).rejects.toThrow(/permission denied/)
   })
 })
+
+describe('harga pesanan pelayan mengikuti hari bisnis', () => {
+  it('jadwal yang mulai sesudah hari bisnis yang masih terbuka belum dipakai, sama seperti kasir', async () => {
+    // Keadaan dini hari: tanggal sudah berganti, tetapi hari bisnis kemarin masih terbuka.
+    await db.exec(`update business_days set business_date = business_date - 1 where outlet_id = '${outlet}' and closed_at is null`)
+    await db.exec(`insert into menu_price_changes (business_id, menu_item_id, level, price, valid_from)
+      select '${business}', '${teh}', 'base', 12000, business_date + 1 from business_days where outlet_id = '${outlet}' and closed_at is null`)
+
+    const { r: w } = await submit({ table_id: meja2 })
+    expect(w.items[0]!.unit_price).toBe(10000)
+  })
+
+  it('jadwal yang mulai di hari bisnis itu dipakai', async () => {
+    await db.exec(`update menu_price_changes set valid_from = valid_from - 1 where menu_item_id = '${teh}'`)
+    const { r: w } = await submit({ table_id: meja2 })
+    expect(w.items[0]!.unit_price).toBe(12000)
+  })
+})

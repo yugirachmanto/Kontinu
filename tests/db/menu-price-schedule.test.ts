@@ -65,6 +65,8 @@ beforeAll(async () => {
     await as(user, `select accept_invitation('${invitation.id}')`)
   }
   outlet = (await sys(`select id from outlets where business_id = '${business}'`))[0]!.id as string
+  // Hari bisnis = tanggal kalender, supaya harga "hari ini" berlaku juga saat tes dijalankan dini hari.
+  await db.exec(`update outlets set day_cutoff_minutes = 0 where id = '${outlet}'`)
   outlet2 = (await db.query<{ id: string }>(`insert into outlets (business_id, code, name) values ('${business}', 'U2', 'Dua') returning id`)).rows[0]!.id as string
   for (const [user, email, role, outlets] of [
     [users.manager, 'manager@uji.test', 'manager', [outlet]],

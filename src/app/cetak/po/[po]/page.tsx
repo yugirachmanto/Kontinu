@@ -14,6 +14,9 @@ export default async function PrintOrderPage({ params, searchParams }: { params:
   const order = await loadOrder(supabase, business, po)
   if (!order || order.status === 'pending_approval' || order.status === 'cancelled') notFound()
 
+  // Tanggal PO dibuat, menurut jam outlet.
+  const orderDay = new Intl.DateTimeFormat('en-CA', { timeZone: order.timezone }).format(new Date(order.created_at))
+
   return (
     <main className="mx-auto max-w-3xl space-y-6 p-6">
       <PrintButton />
@@ -22,6 +25,8 @@ export default async function PrintOrderPage({ params, searchParams }: { params:
         <p className="font-mono">{order.number}</p>
       </header>
       <dl className="grid grid-cols-[9rem_1fr] gap-y-1">
+        <dt>Tanggal PO</dt>
+        <dd>{formatDay(orderDay)}</dd>
         <dt>Dari</dt>
         <dd>
           {order.business} ({order.outlet})

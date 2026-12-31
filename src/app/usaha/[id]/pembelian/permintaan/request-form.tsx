@@ -71,6 +71,8 @@ export function RequestForm({ business, outlet, request, items, initial }: Props
                 <input className="field" inputMode="decimal" value={row.qty} onChange={e => patch(row.key, { qty: e.target.value })} />
               </label>
               <Select
+                // Dipasang ulang saat item berganti, supaya satuan bawaannya ikut terpilih.
+                key={`${row.key}-${row.item}`}
                 label="Satuan"
                 name={`uom-${row.key}-${row.item}`}
                 defaultValue={row.uom}

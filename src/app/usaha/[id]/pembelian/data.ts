@@ -54,7 +54,7 @@ export async function loadOrder(supabase: Client, business: string, order: strin
   const [lines, vendor, outlet, company] = await Promise.all([
     supabase.from('purchase_order_lines').select('id, item_id, uom_id, qty, price').eq('order_id', po.data.id).order('position'),
     supabase.from('vendors').select('name, contact_name, whatsapp').eq('id', po.data.vendor_id).maybeSingle(),
-    supabase.from('outlets').select('name').eq('id', po.data.outlet_id).maybeSingle(),
+    supabase.from('outlets').select('name, timezone').eq('id', po.data.outlet_id).maybeSingle(),
     supabase.from('businesses').select('name').eq('id', business).maybeSingle(),
   ])
   if (lines.error || !vendor.data || !outlet.data || !company.data) throw new Error('Data tidak bisa dimuat')
@@ -69,6 +69,7 @@ export async function loadOrder(supabase: Client, business: string, order: strin
     ...po.data,
     vendor: vendor.data,
     outlet: outlet.data.name as string,
+    timezone: outlet.data.timezone as string,
     business: company.data.name as string,
     lines: lines.data.map(l => ({
       id: l.id as string,
