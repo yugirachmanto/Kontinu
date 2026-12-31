@@ -18,17 +18,21 @@ interface Props {
   items: ItemChoice[]
   /** Item yang sudah punya harga beli di outlet ini. */
   purchased: string[]
-  initial: { vendor: string; reason: string; note: string; rows: ReceiptRow[] }
+  initial: { vendor: string; reason: string; note: string; rows: ReceiptRow[]; documentDate?: string | null; lateReason?: string | null }
+  /** Hari bisnis outlet sekarang. */
+  today: string
 }
 
 /** Isi GR: jumlah diterima dan ditolak, tanpa harga kecuali item yang belum pernah dibeli (tanpa PO). */
-export function ReceiptForm({ business, outlet, receipt, order, vendors, items, purchased, initial }: Props) {
+export function ReceiptForm({ business, outlet, receipt, order, vendors, items, purchased, initial, today }: Props) {
   const router = useRouter()
   const [vendor, setVendor] = useState(initial.vendor)
   const [reason, setReason] = useState(initial.reason)
   const [note, setNote] = useState(initial.note)
   const [rows, setRows] = useState(initial.rows)
   const [added, setAdded] = useState(0)
+  const [date, setDate] = useState(initial.documentDate ?? today)
+  const [lateReason, setLateReason] = useState(initial.lateReason ?? '')
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [busy, start] = useTransition()
@@ -68,7 +72,7 @@ export function ReceiptForm({ business, outlet, receipt, order, vendors, items, 
     }
     if (lines.length === 0) return setError('Isi jumlah diterima atau ditolak minimal satu barang.')
     start(async () => {
-      const result = await saveReceipt(business, { outlet, receipt, order, vendor: vendor || null, reason, note, lines }, send)
+      const result = await saveReceipt(business, { outlet, receipt, order, vendor: vendor || null, reason, note, lines, documentDate: date && date !== today ? date : null, lateReason }, send)
       const id = result.id
       if (!result.ok) setError(result.message)
       else setSaved(true)
@@ -181,6 +185,19 @@ export function ReceiptForm({ business, outlet, receipt, order, vendors, items, 
           <Plus className="size-4" />
           Tambah Bonus
         </button>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          Tanggal Penerimaan
+          <input className="field" type="date" max={today} value={date} onChange={e => (setSaved(false), setDate(e.target.value))} />
+        </label>
+        {date < today && (
+          <label className="block">
+            Alasan Dicatat Terlambat
+            <input className="field" value={lateReason} maxLength={280} onChange={e => (setSaved(false), setLateReason(e.target.value))} />
+            <span className="hint">Wajib bila barangnya sudah dihitung opname sesudah tanggal itu.</span>
+          </label>
+        )}
       </div>
       <label className="block">
         Catatan

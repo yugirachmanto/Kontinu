@@ -36,7 +36,7 @@ export default async function StockCardPage({ params }: { params: Promise<{ id: 
   const uom = (await supabase.from('uoms').select('name').eq('id', found.data.stock_uom_id).maybeSingle()).data?.name ?? ''
   const costs = rows.some(r => r.average !== null)
   const source = (r: Row) => {
-    if (r.kind === 'receipt' || r.kind === 'receipt_void') return `/usaha/${id}/pembelian/penerimaan/${r.ref_id}`
+    if (['receipt', 'receipt_void', 'receipt_late', 'late_correction'].includes(r.kind)) return `/usaha/${id}/pembelian/penerimaan/${r.ref_id}`
     if (r.kind === 'revalue') return `/usaha/${id}/pembelian/invoice/${r.ref_id}`
     return null
   }

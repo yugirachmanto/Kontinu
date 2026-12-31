@@ -2,6 +2,7 @@ import { ArrowLeft, ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { PageTitle } from '@/components/page-title'
+import { businessDateAt } from '@/lib/outbox'
 import { amountText, blankRow, type ReceiptRow } from '@/lib/receiving'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { chosenOutlet } from '@/lib/supabase/outlet'
@@ -24,7 +25,7 @@ export default async function NewReceiptPage({
   await requireInventory(supabase, id)
   const [can, outlets, chosen, query] = await Promise.all([
     supabase.rpc('can_i', { target_business: id, target_permission: 'receive_goods' }),
-    supabase.from('outlets').select('id, code, name').eq('business_id', id).eq('active', true).order('code'),
+    supabase.from('outlets').select('id, code, name, timezone, day_cutoff_minutes').eq('business_id', id).eq('active', true).order('code'),
     chosenOutlet(id),
     searchParams,
   ])
@@ -109,6 +110,7 @@ export default async function NewReceiptPage({
         items={items}
         purchased={(purchased.data ?? []) as string[]}
         initial={{ vendor: '', reason: '', note: '', rows }}
+        today={businessDateAt(new Date(), outlet.timezone, outlet.day_cutoff_minutes)}
       />
     </div>
   )

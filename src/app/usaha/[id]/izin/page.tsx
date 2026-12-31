@@ -65,6 +65,8 @@ const permissionHelp: Record<Permission, string> = {
     'Mencatat barang yang datang (GR) beserta foto buktinya di outlet yang boleh diakses, tanpa melihat harga PO. Berikan kepada Store Keeper atau penerima barang. Hanya bila Inventory aktif.',
   verify_invoice:
     'Mencocokkan invoice vendor dengan barang yang diterima, membatalkan invoice, dan membatalkan GR sesudah tutup hari. Hanya bila Inventory aktif.',
+  pay_vendor:
+    'Mencatat pembayaran ke vendor, pengembalian lebih bayar, dan membatalkan catatan yang salah di outlet yang boleh diakses. Aplikasi hanya mencatat; transfernya tetap di bank. Hanya bila Inventory aktif.',
   reopen_day:
     'Membuka lagi hari terakhir yang sudah di-Settlement (paling lama 7 hari) untuk koreksi, dengan alasan. Settlement berikutnya menyimpan ringkasan versi baru.',
 }

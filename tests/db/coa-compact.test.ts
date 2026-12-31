@@ -64,7 +64,7 @@ describe('template dan akun sistem', () => {
       count(*) filter (where code ~ '^[1-9]\\.[1-9]\\.00\\.000$')::int as l2,
       count(*) filter (where system_role is not null)::int as roles,
       count(*) filter (where system_role is not null and system_product is null)::int as no_product from app.coa_template`))[0]!
-    expect(t).toEqual({ l1: 9, l2: 25, roles: 79, no_product: 0 })
+    expect(t).toEqual({ l1: 9, l2: 25, roles: 80, no_product: 0 })
     const noParent = await sys(`select t.code from app.coa_template t where t.system_role is not null
       and not exists (select 1 from app.coa_template p where p.code = substr(t.code, 1, 3) || '.00.000')`)
     expect(noParent).toEqual([])
@@ -100,7 +100,7 @@ describe('template dan akun sistem', () => {
 
   it('menambah Inventory membuat akun sistemnya dan memetakan kategori item bawaan', async () => {
     await product(business, 'purchasing_inventory')
-    expect(await roleCount()).toBe(59)
+    expect(await roleCount()).toBe(60)
     expect(await roleAccount('inv_dry_goods')).toMatchObject({ code: '1.3.01.001' })
     expect(await roleAccount('cogs_food')).toMatchObject({ code: '5.1.01.001' })
     const mapped = await sys(`select c.name, a.template_code from item_categories c join coa_accounts a on a.id = c.inventory_account_id
@@ -109,9 +109,9 @@ describe('template dan akun sistem', () => {
     expect(mapped[0]).toEqual({ name: 'Bahan Kering', template_code: '1.3.01.001' })
   })
 
-  it('menambah Accounting melengkapi 79 peran; menjalankan ulang tidak menggandakan', async () => {
+  it('menambah Accounting melengkapi 80 peran; menjalankan ulang tidak menggandakan', async () => {
     await product(business, 'accounting')
-    expect(await roleCount()).toBe(79)
+    expect(await roleCount()).toBe(80)
     const before = await counts()
     await db.exec(`select app.ensure_system_accounts('${business}')`)
     await product(business, 'accounting')
@@ -129,13 +129,13 @@ describe('template dan akun sistem', () => {
     expect((await account('2.1.02.002')).active).toBe(true)
   })
 
-  it('usaha dengan tata letak lama tetap menyalin 257 akun', async () => {
+  it('usaha dengan tata letak lama tetap menyalin 258 akun', async () => {
     const legacy = (await sys(`insert into businesses (name, coa_layout) values ('Usaha Lama', 'legacy') returning id`))[0]!.id as string
     const n = (await sys(`select count(*) filter (where template_code is not null)::int as template,
       count(*) filter (where level = 4)::int as l4 from coa_accounts where business_id = '${legacy}'`))[0]!
-    expect(n.template).toBe(257)
+    expect(n.template).toBe(258)
     expect(n.l4).toBeGreaterThan(100)
-    expect(await roleCount(legacy)).toBe(79)
+    expect(await roleCount(legacy)).toBe(80)
   })
 
   it('pemilik tidak bisa mengubah tata letak atau level akun', async () => {
