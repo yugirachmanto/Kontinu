@@ -1,10 +1,10 @@
 import { OutletPicker, pickOutlet, type PickerOutlet } from '@/components/outlet-picker'
-import { todayIn } from '@/lib/dashboard'
+import { businessDateAt } from '@/lib/outbox'
 import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
 import type { DiningTable, TableArea } from '@/lib/table-order'
 import { waiterMenu, type RawMenu } from '@/lib/waiter-order'
-import { loadPriceChanges, priceTimezone } from '../menu/jadwal'
+import { loadPriceChanges } from '../menu/jadwal'
 import { OrderPad } from './order-pad'
 
 /** Pesanan dari HP: pelayan memilih meja dan menu, lalu mengirimnya ke tablet kasir. */
@@ -13,13 +13,13 @@ export default async function WaiterOrderPage({ params }: { params: Promise<{ id
   const { supabase, user } = await requireUser()
   const chosen = await chosenOutlet(id)
   const [outlets, can] = await Promise.all([
-    supabase.from('outlets').select('id, code, name, active, timezone, pos_mode').eq('business_id', id).eq('active', true).order('code'),
+    supabase.from('outlets').select('id, code, name, active, timezone, pos_mode, day_cutoff_minutes').eq('business_id', id).eq('active', true).order('code'),
     supabase.rpc('can_i', { target_business: id, target_permission: 'take_order' }),
   ])
   if (outlets.error) throw new Error('Data tidak bisa dimuat')
   const heading = <h1 className="title">Pesanan dari HP</h1>
   // Tahap M1: hanya outlet Mode Lengkap yang punya Pesanan dari HP.
-  const fullOutlets = (outlets.data as (PickerOutlet & { timezone: string; pos_mode: string })[]).filter(o => o.pos_mode !== 'simple')
+  const fullOutlets = (outlets.data as (PickerOutlet & { timezone: string; pos_mode: string; day_cutoff_minutes: number })[]).filter(o => o.pos_mode !== 'simple')
   const outlet = pickOutlet(fullOutlets, chosen)
   if (!outlet && outlets.data.length > 0) {
     return (
@@ -52,9 +52,14 @@ export default async function WaiterOrderPage({ params }: { params: Promise<{ id
     supabase.from('table_areas').select('id, name').eq('outlet_id', o).order('name'),
     supabase.from('dining_tables').select('id, name, area_id').eq('outlet_id', o).eq('active', true),
   ])
-  // Tahap H1: harga yang berlaku hari ini (server menghitung ulang harga saat pesanan masuk).
-  const schedule = await loadPriceChanges(supabase, id)
-  if (r.some(x => x.error) || !schedule.data) throw new Error('Data tidak bisa dimuat')
+  // Tahap H1: harga menurut hari bisnis, sama dengan kasir: hari yang masih terbuka, atau tanggal
+  // bisnis menurut jam outlet (server menghitung ulang harga saat pesanan masuk).
+  const [schedule, openDay] = await Promise.all([
+    loadPriceChanges(supabase, id),
+    supabase.from('business_days').select('business_date').eq('outlet_id', o).is('closed_at', null).maybeSingle(),
+  ])
+  if (r.some(x => x.error) || !schedule.data || openDay.error) throw new Error('Data tidak bisa dimuat')
+  const priceDay: string = openDay.data?.business_date ?? businessDateAt(new Date(), outlet.timezone, outlet.day_cutoff_minutes)
   const [categories, items, outletItems, groups, modifiers, links, areas, tables] = r.map(x => x.data)
   const menu = waiterMenu({
     categories,
@@ -63,7 +68,7 @@ export default async function WaiterOrderPage({ params }: { params: Promise<{ id
     groups,
     modifiers,
     links,
-    pricing: { changes: schedule.data, outletId: o, date: todayIn(priceTimezone) },
+    pricing: { changes: schedule.data, outletId: o, date: priceDay },
   } as RawMenu)
   const sorted = (tables as DiningTable[]).sort((a, b) => a.name.localeCompare(b.name, 'id', { numeric: true }))
   return (
