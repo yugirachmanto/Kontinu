@@ -466,7 +466,7 @@ Keputusan pemilik 30 Desember 2026: hanya untuk outlet **Mode Lengkap** (tablet)
 
 ---
 
-## Tahap P: Purchasing (rancangan, belum dibangun)
+## Tahap P: Purchasing (P1 dan P2a sudah dibangun; sisanya rancangan)
 
 Rancangan 30 Desember 2026. Bila berbeda dengan bagian lain dokumen ini atau dengan diagram `alur/03-inventory-purchasing.mmd` (yang masih menyebut FIFO), bagian ini yang berlaku.
 
@@ -514,8 +514,8 @@ Sebelum P2b: penyedia AI dan biaya per dokumen dicek dan disetujui pemilik, kare
 
 ### Belanja mendadak dan pengeluaran uang
 
-24. Satu layar **Terima dan Bayar**: alasan wajib, tanpa persetujuan di depan, ditinjau Manager sesudahnya. Batas nominal per transaksi dan per hari per outlet, diatur per usaha. Di atas batas: stok tetap masuk, penyelesaian pembayarannya ditahan sampai disetujui.
-25. Petty cash: saldo per outlet, isi ulang, pengeluaran, hitung fisik.
+24. Satu layar **Terima dan Bayar**: alasan wajib, tanpa persetujuan di depan, ditinjau Manager sesudahnya. Batas nominal per transaksi dan per hari per outlet, diatur per usaha. Di atas batas: stok tetap masuk, pembayarannya menunggu persetujuan. Diperinci dan diperbarui di butir 61–63.
+25. Petty cash: saldo per outlet, isi ulang, pengeluaran, hitung fisik (rinci di butir 53–58).
 26. Pembayaran dan Disbursement digabung dalam satu menu **Pengeluaran Uang**. Disbursement tidak boleh memakai akun persediaan.
 27. Uang muka ke vendor dicatat sebagai uang muka, dipotong saat invoice diverifikasi.
 
@@ -547,7 +547,8 @@ Keputusan kecil saat membangun, bisa diubah:
 | P1 | Vendor, SR, PO |
 | P2a | GR (termasuk jumlah ditolak), invoice manual, Moving Average dengan harga sementara, Saldo Awal, kartu stok (butir 40–47) |
 | P2b | Ekstraksi AI invoice, pasangan nama vendor, cek invoice ganda, riwayat harga |
-| P2c | Jurnal (termasuk untuk GR dan invoice yang tercatat sejak P2a), pembayaran invoice dasar, Terima dan Bayar, petty cash |
+| P2c-1 | Jurnal GR, invoice, dan selisih harga (termasuk susulan sejak P2a); butir 64–67; pemeriksaan otomatis saldo Persediaan di buku = jumlah × Moving Average per outlet; bayar invoice dari bank; butir 49–52 |
+| P2c-2 | Petty cash (butir 53–58), petty cash sebagai sumber pembayaran invoice (butir 48), biaya tambahan dari petty cash (butir 59–60), Terima dan Bayar (butir 61–63) |
 | P3 | Disbursement, uang muka vendor, nota kredit retur, transfer antar outlet |
 | P4 | Laporan hutang dan biaya pembelian |
 
@@ -578,3 +579,52 @@ Menggantikan `keputusan-alur.md` soal SR yang ditahan.
 45. **Kartu stok** per barang: masuk, keluar, saldo, harga rata-rata; tiap baris bisa dibuka ke asalnya.
 46. **Stok Masuk manual dihilangkan.** Barang beli lewat GR, koreksi jumlah lewat opname. Stok awal outlet diisi lewat opname pertama dengan jumlah dan harga per barang, ditandai **Saldo Awal**; harganya menjadi Moving Average awal. Hanya sekali per outlet, sebelum ada GR atau pemakaian.
 47. **Outlet yang sudah punya stok atau pemakaian** tidak bisa mengisi Saldo Awal: Moving Average dimulai dari Harga Awal yang sudah ada. Di P2a, HPP, nilai stok, dan draf jurnal beralih ke Moving Average.
+
+### Rincian P2c (dibahas pemilik, 31 Desember 2026; belum dibangun)
+
+#### Pembayaran
+
+48. Satu pembayaran bisa dari beberapa sumber (misalnya Rp500.000 dari BCA dan Rp500.000 dari Petty Cash). Sumber petty cash tersedia mulai P2c-2.
+49. Pembayaran vendor hanya dibuat dari invoice yang tercatat dan belum lunas (untuk Terima dan Bayar lihat butir 61). Ada peringatan bila ke vendor yang sama sudah ada pembayaran bernominal sama dalam 30 hari terakhir.
+50. **Lebih Bayar Vendor:** transfer yang terlanjur dobel atau melebihi tagihan dicatat Dr Lebih Bayar Vendor / Cr Bank, dengan bukti transfer dan alasan wajib. Saldonya tampil per vendor dan bisa dipakai sebagai sumber pembayaran invoice vendor itu berikutnya.
+51. **Terima Pengembalian Vendor:** pilih vendor yang punya saldo Lebih Bayar, rekening penerima (bawaan: rekening sumber pembayaran yang lebih, bisa diganti), nominal (boleh sebagian, paling banyak sebesar saldo), bukti wajib. Jurnal: Dr rekening penerima / Cr Lebih Bayar Vendor.
+52. Invoice yang sudah dibayar, sebagian atau penuh, tidak bisa dibatalkan selama pembayarannya masih ada. Batal pembayaran hanya untuk salah catat: alasan wajib, jurnal dibalik, tidak dihapus. Urutan batal: pembayaran, invoice, GR. Retur barang yang sudah dibayar menunggu nota kredit (P3); sebelum itu sistem menolak dengan pesan bahwa retur belum tersedia.
+
+#### Petty cash
+
+53. Satu akun Petty Cash per outlet, mencakup uang tunai dan rekening digital khusus petty cash. Sumbernya tidak perlu dipilih saat mencatat pengeluaran.
+54. Pengeluaran melebihi saldo: Petty Cash dikredit sampai nol, sisanya ke **AP - PC** (reimbursement). Saldo Petty Cash di buku tidak pernah minus. Layar menampilkan saldo Petty Cash, saldo AP - PC, dan saldo bersih (Petty Cash − AP - PC) yang boleh minus. Nama penalang tidak dicatat.
+55. **Batas AP - PC** per outlet, diatur per usaha (bawaan: sama dengan modal petty cash outlet itu). Pengeluaran yang melewatinya tetap dicatat dengan status **Menunggu Persetujuan** finance atau pemilik. Status itu hanya untuk pembayarannya; barang stok tetap masuk persediaan dan Moving Average saat dicatat. Pengeluaran yang masih menunggu ikut diganti saat isi ulang (uangnya sudah keluar) dan ditandai di layar persetujuan isi ulang.
+56. **Isi ulang** berupa pengajuan dan mengembalikan saldo ke modal tetap. Nominal = saldo AP - PC + (modal − saldo Petty Cash di buku), dikunci saat diajukan. Jurnal otomatis: Dr AP - PC (sebesar saldo saat diajukan), Dr Petty Cash (modal − saldo saat diajukan) / Cr Bank. Pengeluaran sesudah pengajuan ikut pengajuan berikutnya. Hitung fisik tidak wajib saat pengajuan.
+57. **Hitung fisik** minimal sebulan sekali per outlet: uang tunai di laci + saldo rekening digital (foto saldo wajib). Selisih dijurnal ke **Selisih Kas** (kurang: Dr Selisih Kas / Cr Petty Cash; lebih: sebaliknya). Tidak menahan penguncian bulan, karena bulan lalu terkunci otomatis tanggal 4; sebagai gantinya ada pengingat dan daftar outlet yang belum hitung fisik bulan itu.
+58. **Riwayat Petty Cash** per outlet, seperti mutasi rekening: tanggal, jenis (pengeluaran, isi ulang, hitung fisik, selisih kas), keterangan, keluar, masuk, saldo Petty Cash berjalan, saldo AP - PC berjalan. Baris bisa dibuka untuk foto nota, status persetujuan, dan pencatat. Pemegang petty cash melihat outletnya; finance dan pemilik melihat semua outlet dengan filter outlet dan periode. Bisa diunduh ke Excel.
+
+#### Biaya tambahan (parkir, ongkir)
+
+59. Masuk harga barang (lihat butir 10). Bisa dibayar dari Petty Cash walau tagihan vendornya masuk hutang.
+60. Batal GR yang biaya tambahannya sudah dibayar: stok keluar senilai GR termasuk biaya tambahan (butir 44). Jurnal: Dr Barang Diterima Belum Ditagih (nilai barang), Dr Beban Ongkir Pembelian (biaya tambahan) / Cr Persediaan (total). Pembayaran biaya tambahan tidak dibatalkan.
+
+#### Terima dan Bayar (beli langsung)
+
+61. Satu layar, alasan wajib, batas per transaksi dan per hari per outlet. Dua jalur: **Sudah Dibayar** (invoice dibuat otomatis dari penerimaan itu, lalu tercatat lunas) dan **Belum Dibayar** (menjadi hutang, mengikuti jalur invoice dan pembayaran biasa).
+62. Sudah dibayar di atas batas: tetap dicatat dengan status **Menunggu Persetujuan**. Bila ditolak: jurnal dan stok tidak berubah, ditandai **Ditolak** dengan alasan wajib dari yang menolak, tidak menjadi piutang staf.
+63. **Laporan Pengecualian Pembelian** untuk pemilik, per bulan, per outlet, dan per staf: jumlah dan nilai transaksi di atas batas, berapa disetujui, berapa ditolak.
+
+#### Tanggal jurnal dan bulan Final
+
+64. Setiap jurnal punya tanggal dokumen dan tanggal posting. Bulan tanggal dokumen masih terbuka: tanggal posting = tanggal dokumen. Sudah Final: tanggal posting = tanggal 1 bulan terbuka berikutnya, ditandai **Susulan**. Jurnal susulan tidak mengubah bulan Final; koreksi bulan Final tetap lewat Adjusting Journal (butir 19). Ada laporan Jurnal Susulan per bulan per outlet.
+65. Tanggal GR bawaan = hari dicatat. "Opname terakhir" di butir ini dan butir 66 berarti opname terakhir outlet itu **yang menghitung item tersebut**, karena opname bisa hanya sebagian item; dinilai per baris GR. Tanggal dokumen setelahnya: stok masuk pada tanggal dicatat, sejarah tidak diubah; bila stok sedang minus, Moving Average = harga GR.
+66. Tanggal dokumen sebelum atau sama dengan opname terakhir hanya lewat **GR Susulan** (alasan wajib). Di kartu stok, pada tanggal dicatat, dua baris: masuk sejumlah GR dengan harga GR, lalu **Koreksi GR Susulan** keluar dengan jumlah dan harga yang sama, merujuk opname yang menyerapnya. Saldo dan Moving Average tidak berubah. Jurnal: Dr Persediaan / Cr Barang Diterima Belum Ditagih, lalu Dr Selisih Persediaan / Cr Persediaan. Saat invoicenya diverifikasi, seluruh selisih harga ke Selisih Persediaan. GR tetap bisa ditagih dan dibayar seperti biasa. Laporan pembelian dan food cost menghitung baris GR Susulan sebagai pembelian.
+67. Akun **Selisih Persediaan** berada di kelompok HPP pada Bagan Akun bawaan.
+
+#### Usulan, belum dikonfirmasi
+
+Tanyakan ke pemilik sebelum dibangun.
+
+- Pemegang petty cash mengajukan isi ulang, finance atau pemilik menyetujui; pengaju tidak boleh menyetujui sendiri, kecuali pemilik.
+- Satu pembayaran bisa untuk beberapa invoice satu vendor, boleh sebagian.
+- Izin **Bayar Vendor** terpisah; porsi bank wajib bukti transfer.
+- Pengeluaran petty cash non-stok memakai kategori awam dan "Lain-lain" (keterangan wajib), tanpa persetujuan per transaksi. Kategori dipetakan ke akun oleh finance, bukan dipilih staf. Foto nota boleh kosong asal keterangan diisi, hanya sampai batas nominal per usaha.
+- Ongkos yang notanya menyusul: porsi stok tersisa ke Persediaan, porsi terpakai ke Selisih Harga Beli (rumus butir 14).
+
+Di luar P2c: retur, nota kredit, uang muka vendor, transfer antar outlet, Disbursement (P3).
