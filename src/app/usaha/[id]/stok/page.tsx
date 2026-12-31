@@ -17,7 +17,7 @@ export default async function StockOutletsPage({ params }: { params: Promise<{ i
   return (
     <div className="space-y-6">
       <PageTitle title="Stok dan Opname">
-        Stok dihitung per outlet. Pilih outlet untuk melihat stok, mencatat stok masuk, atau menghitung stok.
+        Stok dihitung per outlet. Pilih outlet untuk melihat stok, membuka kartu stok, atau menghitung stok.
       </PageTitle>
       {outlets.data.length === 0 ? (
         <p className="small text-ink-muted">Belum ada outlet aktif yang bisa Anda akses.</p>

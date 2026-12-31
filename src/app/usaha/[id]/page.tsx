@@ -191,6 +191,18 @@ export default async function OverviewPage({ params, searchParams }: { params: P
   })
   const data = dash?.data as DashboardData | undefined
 
+  // Draf penerimaan barang lebih dari satu hari; aturan database membatasi ke yang boleh melihatnya.
+  const draftReceipts = scope.length
+    ? ((
+        await supabase
+          .from('goods_receipts')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'draft')
+          .lt('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+          .in('outlet_id', scope.map(o => o.id))
+      ).count ?? 0)
+    : 0
+
   // Menu Engineering (tahap I4): satu outlet, Inventory aktif, dan sudah ada HPP. Mode Sederhana tidak punya HPP, jadi kartunya tidak tampil.
   const inventoryActive = (subscriptions.data ?? []).some(
     sub => sub.product === 'purchasing_inventory' && (!sub.active_until || sub.active_until >= today),
@@ -253,6 +265,14 @@ export default async function OverviewPage({ params, searchParams }: { params: P
 
       {count && outlet && <CountSection count={count} outlet={outlet} />}
 
+      {draftReceipts > 0 && (
+        <p role="status" className="small rounded-md border border-amber/40 bg-amber/10 p-3">
+          {draftReceipts} penerimaan barang masih Draf lebih dari sehari, jadi stoknya belum masuk.{' '}
+          <Link href={`${base}/pembelian/penerimaan`} className="font-semibold text-brand">
+            Lihat Penerimaan
+          </Link>
+        </p>
+      )}
       {staleDays.length > 0 && !empty && (
         <div role="status" className="space-y-2 rounded-lg border border-amber/40 bg-amber/10 px-3 py-3">
           {staleDays.map(d => (

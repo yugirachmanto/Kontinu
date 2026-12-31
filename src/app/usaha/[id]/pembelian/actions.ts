@@ -93,6 +93,7 @@ export async function createOrder(
   lines: OrderLineInput[],
   needDate: string,
   note: string,
+  includeTax: boolean,
 ): Promise<PurchaseOutcome> {
   const { supabase } = await requireUser()
   const { data, error } = await supabase.rpc('create_purchase_order', {
@@ -101,6 +102,7 @@ export async function createOrder(
     lines,
     need_date: needDate || null,
     note: note.trim() || null,
+    include_tax: includeTax,
   })
   if (error) return { ok: false, message: explain(error) }
   refresh(business)

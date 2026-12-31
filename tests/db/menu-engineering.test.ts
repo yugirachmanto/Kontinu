@@ -32,8 +32,6 @@ const fails = async (fn: () => Promise<unknown>) => {
 }
 const balance = async (target: string) =>
   Number((await db.query<{ b: string }>(`select app.stock_balance('${outlet}', '${target}') as b`)).rows[0]!.b)
-const stockIn = (user: string, lines: unknown[], note: string | null = null) =>
-  as(user, `select record_stock_in('${outlet}', ${q(lines)}, ${note ? `'${note}'` : 'null'})`)
 const saveCount = async (user: string, lines: unknown[], target: string | null = null) =>
   (await one(user, `select save_stock_count('${outlet}', ${target ? `'${target}'` : 'null'}, ${q(lines)}, null) as id`)).id as string
 

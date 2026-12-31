@@ -32,8 +32,12 @@ const fails = async (fn: () => Promise<unknown>) => {
 }
 const balance = async (target: string) =>
   Number((await db.query<{ b: string }>(`select app.stock_balance('${outlet}', '${target}') as b`)).rows[0]!.b)
-const stockIn = (user: string, lines: unknown[], note: string | null = null) =>
-  as(user, `select record_stock_in('${outlet}', ${q(lines)}, ${note ? `'${note}'` : 'null'})`)
+/** Pergerakan masuk langsung dalam satuan stok, pengganti penerimaan barang (diuji di receipts.test.ts). */
+const stockIn = async (lines: { item_id: string; qty: number }[]) => {
+  for (const l of lines) {
+    await db.exec(`insert into stock_movements (business_id, outlet_id, item_id, kind, qty, occurred_on) values ('${business}', '${outlet}', '${l.item_id}', 'in', ${l.qty}, app.business_date_now('${outlet}'))`)
+  }
+}
 const saveCount = async (user: string, lines: unknown[], target: string | null = null) =>
   (await one(user, `select save_stock_count('${outlet}', ${target ? `'${target}'` : 'null'}, ${q(lines)}, null) as id`)).id as string
 
@@ -107,30 +111,12 @@ describe('izin', () => {
   })
 })
 
-describe('stok masuk manual', () => {
-  it('mencatat dalam satuan stok, dengan konversi satuan beli', async () => {
-    await stockIn(users.manager, [
-      { item_id: item.kopi, qty: 2, uom_id: await uom('KG') },
-      { item_id: item.susu, qty: 500 },
-    ], 'belanja pagi')
+describe('pergerakan stok', () => {
+  it('saldo adalah jumlah pergerakan; fungsi stok masuk manual sudah tidak ada', async () => {
+    await stockIn([{ item_id: item.kopi, qty: 2000 }, { item_id: item.susu, qty: 500 }])
     expect(await balance(item.kopi)).toBe(2000)
     expect(await balance(item.susu)).toBe(500)
-  })
-
-  it('semua atau tidak sama sekali; pesan menyebut nomor baris', async () => {
-    const msg = await fails(() => stockIn(users.manager, [{ item_id: item.kopi, qty: 5 }, { item_id: item.susu, qty: 0 }]))
-    expect(msg).toMatch(/Baris 2.*jumlah lebih dari nol/)
-    expect(await balance(item.kopi)).toBe(2000)
-  })
-
-  it('item langsung dibebankan tidak distok; item ganda ditolak', async () => {
-    expect(await fails(() => stockIn(users.manager, [{ item_id: item.sayur, qty: 5 }]))).toMatch(/langsung dibebankan/)
-    expect(await fails(() => stockIn(users.manager, [{ item_id: item.kopi, qty: 1 }, { item_id: item.kopi, qty: 1 }]))).toMatch(/dua kali/)
-  })
-
-  it('kasir dan usaha lain ditolak', async () => {
-    expect(await fails(() => stockIn(users.cashier, [{ item_id: item.kopi, qty: 1 }]))).toMatch(/izin untuk stok/)
-    expect(await fails(() => stockIn(users.otherOwner, [{ item_id: item.kopi, qty: 1 }]))).toMatch(/izin untuk stok/)
+    expect(await fails(() => as(users.owner, `select record_stock_in('${outlet}', '[]'::jsonb, null)`))).toMatch(/does not exist/)
   })
 
   it('stok tidak bisa ditulis langsung', async () => {
@@ -271,7 +257,7 @@ describe('pemakaian dari BoM saat Settlement', () => {
 
 describe('ringkasan stok', () => {
   it('memuat stok, tanda negatif, dan nilai bagi yang boleh melihat biaya', async () => {
-    await stockIn(users.owner, [{ item_id: item.susu, qty: 10 }])
+    await stockIn([{ item_id: item.susu, qty: 10 }])
     await db.exec(`insert into stock_movements (business_id, outlet_id, item_id, kind, qty, occurred_on) values ('${business}', '${outlet}', '${item.susu}', 'count', -5000, current_date)`)
     const o = (await one(users.owner, `select stock_overview('${outlet}') as o`)).o as {
       opening_done: boolean

@@ -46,7 +46,7 @@ export async function memberNames(supabase: Client, ids: (string | null)[]): Pro
 export async function loadOrder(supabase: Client, business: string, order: string) {
   const po = await supabase
     .from('purchase_orders')
-    .select('id, number, outlet_id, vendor_id, status, need_date, note, total, reason, created_by, approved_by, created_at, sent_at')
+    .select('id, number, outlet_id, vendor_id, status, need_date, note, total, reason, created_by, approved_by, created_at, sent_at, prices_include_tax, closed_at, closed_reason')
     .eq('business_id', business)
     .eq('id', order)
     .maybeSingle()

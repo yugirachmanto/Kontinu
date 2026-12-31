@@ -15,12 +15,16 @@ interface Props {
   note: string
   /** Draf milik orang lain: tidak bisa diubah di sini. */
   resumable: boolean
+  /** Saldo Awal: harga per satuan stok bisa diisi (hanya sebelum ada GR atau pemakaian). */
+  priced: boolean
+  initialPrices: Record<string, string>
 }
 
 /** Isi hasil hitung per item (stok sistem sengaja tidak ditampilkan), simpan sebagai draf, lalu ajukan. */
-export function CountForm({ business, outlet, count, opening, items, initial, note: initialNote, resumable }: Props) {
+export function CountForm({ business, outlet, count, opening, items, initial, note: initialNote, resumable, priced, initialPrices }: Props) {
   const router = useRouter()
   const [values, setValues] = useState<Record<string, string>>(initial)
+  const [prices, setPrices] = useState<Record<string, string>>(initialPrices)
   const [note, setNote] = useState(initialNote)
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
@@ -28,7 +32,7 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
   const label = opening ? 'Stock Awal' : 'Opname'
 
   function lines() {
-    const out: { item_id: string; qty: number }[] = []
+    const out: { item_id: string; qty: number; price?: number }[] = []
     for (const item of items) {
       const raw = (values[item.id] ?? '').trim()
       if (raw === '') continue
@@ -37,7 +41,13 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
         setError(`${item.label}: isi jumlah hitung, nol atau lebih.`)
         return null
       }
-      out.push({ item_id: item.id, qty })
+      const rawPrice = priced ? (prices[item.id] ?? '').trim() : ''
+      const price = rawPrice ? Number(rawPrice.replace(',', '.')) : undefined
+      if (price !== undefined && !(price > 0)) {
+        setError(`${item.label}: harga harus lebih dari nol, atau dikosongkan.`)
+        return null
+      }
+      out.push({ item_id: item.id, qty, price })
     }
     return out
   }
@@ -51,6 +61,7 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
         const r = await decideCount(business, outlet, count, 'cancel')
         if (!r.ok) return setError(r.message)
         setValues({})
+        setPrices({})
         setNote('')
         return router.refresh()
       }
@@ -82,6 +93,9 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
     <section className="space-y-4 rounded-md border border-line bg-surface-200 p-4">
       <h2 className="heading">{count ? `Draf ${label}` : `${label} Baru`}</h2>
       <p className="small text-ink-muted">Isi jumlah yang Anda hitung. Item yang dikosongkan tidak ikut dihitung dan stoknya tidak berubah.</p>
+      {priced && (
+        <p className="small text-ink-muted">Harga menjadi Saldo Awal harga rata-rata. Bila dikosongkan, dipakai harga awal item.</p>
+      )}
       <div className="overflow-x-auto rounded-md border border-line">
         <table className="data-table w-full">
           <thead>
@@ -89,6 +103,7 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
               <th>Item</th>
               <th className="w-40">Hitung</th>
               <th>Satuan</th>
+              {priced && <th className="w-48">Harga per Satuan (Rp)</th>}
             </tr>
           </thead>
           <tbody>
@@ -105,6 +120,17 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
                   />
                 </td>
                 <td>{item.uom}</td>
+                {priced && (
+                  <td>
+                    <input
+                      className="field mt-0"
+                      inputMode="decimal"
+                      aria-label={`Harga ${item.label}`}
+                      value={prices[item.id] ?? ''}
+                      onChange={e => setPrices(v => ({ ...v, [item.id]: e.target.value }))}
+                    />
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

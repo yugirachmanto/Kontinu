@@ -28,7 +28,7 @@ export default async function BusinessLayout({ children, params }: { children: R
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
     // Produk aktif menentukan grup sidebar; database tetap menolak fungsi produk yang tidak aktif.
     supabase.from('subscriptions').select('product, active_until').eq('business_id', id),
-    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'take_order', 'view_sales', 'view_revenue', 'manage_items', 'manage_stock', 'approve_count', 'create_request', 'approve_request', 'manage_purchasing', ...outletPermissions]),
+    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'take_order', 'view_sales', 'view_revenue', 'manage_items', 'manage_stock', 'approve_count', 'create_request', 'approve_request', 'manage_purchasing', 'receive_goods', 'verify_invoice', ...outletPermissions]),
     ...approvalPermissions.map(p => supabase.rpc('can_i', { target_business: id, target_permission: p })),
   ])
   const canApprove = approve.some(r => r.data === true)
@@ -89,7 +89,7 @@ export default async function BusinessLayout({ children, params }: { children: R
       label: productGroup.purchasing_inventory,
       collapsible: true,
       icon: 'stock',
-      // Store Request, PO, dan Vendor sejak tahap P1; Penerimaan menyusul; Stok dan Opname sejak tahap I3b.
+      // Store Request, PO, dan Vendor sejak tahap P1; Penerimaan dan Invoice sejak P2a; Stok dan Opname sejak tahap I3b.
       items: inventory
         ? [
             ...(can.has('create_request') || can.has('approve_request') || can.has('manage_purchasing')
@@ -97,6 +97,12 @@ export default async function BusinessLayout({ children, params }: { children: R
               : []),
             ...(can.has('manage_purchasing') || can.has('view_revenue')
               ? [{ href: `${base}/pembelian/po`, label: 'Purchase Order', icon: 'report' as const, short: 'PO', match: { prefix: `${base}/pembelian/po` } }]
+              : []),
+            ...(can.has('receive_goods') || can.has('verify_invoice') || can.has('manage_purchasing') || can.has('view_revenue')
+              ? [{ href: `${base}/pembelian/penerimaan`, label: 'Penerimaan Barang', icon: 'stock' as const, short: 'Terima', match: { prefix: `${base}/pembelian/penerimaan` } }]
+              : []),
+            ...(can.has('verify_invoice') || can.has('manage_purchasing') || can.has('view_revenue')
+              ? [{ href: `${base}/pembelian/invoice`, label: 'Invoice Pembelian', icon: 'report' as const, short: 'Invoice', match: { prefix: `${base}/pembelian/invoice` } }]
               : []),
             ...(can.has('manage_purchasing')
               ? [{ href: `${base}/pembelian/vendor`, label: 'Vendor', icon: 'outlet' as const, match: { prefix: `${base}/pembelian/vendor` } }]

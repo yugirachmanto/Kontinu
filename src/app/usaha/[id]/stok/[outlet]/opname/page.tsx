@@ -56,11 +56,11 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
       </div>
     )
   }
-  const data = overview.data as { opening_done: boolean; items: StockItem[] }
+  const data = overview.data as { opening_done: boolean; price_allowed: boolean; items: StockItem[] }
   const list = (counts.data ?? []) as Count[]
   const open = list.find(c => c.status === 'draft' || c.status === 'submitted') ?? null
   const mine = open?.created_by === user.id
-  const lines = open ? ((await supabase.from('stock_count_lines').select('item_id, counted_qty').eq('count_id', open.id)).data ?? []) : []
+  const lines = open ? ((await supabase.from('stock_count_lines').select('item_id, counted_qty, unit_price').eq('count_id', open.id)).data ?? []) : []
   const title = data.opening_done ? 'Opname' : 'Stock Awal'
 
   return (
@@ -123,6 +123,8 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
           initial={Object.fromEntries(lines.map(l => [l.item_id, String(Number(l.counted_qty))]))}
           note={open?.note ?? ''}
           resumable={Boolean(open && !mine)}
+          priced={data.price_allowed}
+          initialPrices={Object.fromEntries(lines.filter(l => l.unit_price !== null).map(l => [l.item_id, String(Number(l.unit_price)).replace('.', ',')]))}
         />
       ) : (
         <p className="small text-ink-muted">Anda tidak punya izin Kelola Stok, jadi tidak bisa menghitung stok. Riwayat opname tetap bisa dilihat.</p>
