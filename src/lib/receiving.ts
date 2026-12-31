@@ -22,6 +22,8 @@ export const movementLabel: Record<string, string> = {
   count: 'Opname',
   receipt: 'Penerimaan',
   receipt_void: 'Batal Penerimaan',
+  receipt_late: 'Penerimaan (GR Susulan)',
+  late_correction: 'Koreksi GR Susulan',
   revalue: 'Selisih Harga Invoice',
 }
 

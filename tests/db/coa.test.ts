@@ -56,10 +56,10 @@ afterAll(async () => {
 })
 
 describe('CoA bawaan', () => {
-  it('disalin saat usaha dibuat: 257 akun template dan 3 piutang kanal', async () => {
+  it('disalin saat usaha dibuat: 258 akun template dan 3 piutang kanal', async () => {
     const counts = (await sys(`select count(*) filter (where template_code is not null)::int as template,
       count(*) filter (where sales_channel_id is not null)::int as channels from coa_accounts where business_id = '${business}'`))[0]!
-    expect(counts).toEqual({ template: 257, channels: 3 })
+    expect(counts).toEqual({ template: 258, channels: 3 })
     const roles = (await sys(`select count(*)::int as n from coa_roles where business_id = '${business}'`))[0]!.n
     expect(roles).toBe((await sys(`select count(*)::int as n from app.coa_template where system_role is not null`))[0]!.n)
     expect(await roleAccount('cash_drawer')).toMatchObject({ code: '1.1.01.001' })
@@ -103,7 +103,7 @@ describe('CoA bawaan', () => {
 
   it('seed_coa tidak menyalin dua kali', async () => {
     await db.exec(`select app.seed_coa('${business}')`)
-    expect((await sys(`select count(*)::int as n from coa_accounts where business_id = '${business}' and template_code is not null`))[0]!.n).toBe(257)
+    expect((await sys(`select count(*)::int as n from coa_accounts where business_id = '${business}' and template_code is not null`))[0]!.n).toBe(258)
   })
 })
 

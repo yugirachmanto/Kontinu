@@ -590,6 +590,18 @@ Menggantikan `keputusan-alur.md` soal SR yang ditahan.
 51. **Terima Pengembalian Vendor:** pilih vendor yang punya saldo Lebih Bayar, rekening penerima (bawaan: rekening sumber pembayaran yang lebih, bisa diganti), nominal (boleh sebagian, paling banyak sebesar saldo), bukti wajib. Jurnal: Dr rekening penerima / Cr Lebih Bayar Vendor.
 52. Invoice yang sudah dibayar, sebagian atau penuh, tidak bisa dibatalkan selama pembayarannya masih ada. Batal pembayaran hanya untuk salah catat: alasan wajib, jurnal dibalik, tidak dihapus. Urutan batal: pembayaran, invoice, GR. Retur barang yang sudah dibayar menunggu nota kredit (P3); sebelum itu sistem menolak dengan pesan bahwa retur belum tersedia.
 
+Dikonfirmasi pemilik sesudahnya:
+
+- Satu pembayaran bisa untuk beberapa invoice satu vendor, boleh sebagian.
+- Izin **Bayar Vendor** terpisah (bawaan hanya pemilik); porsi bank wajib bukti transfer.
+
+Catatan P2c-1 (keputusan teknis, boleh diubah pemilik):
+
+- Pembayaran dicatat per outlet; satu transfer untuk beberapa outlet dicatat satu per outlet.
+- GR bertanggal hari ini tidak pernah dianggap Susulan, juga bila opname sudah disetujui lebih dulu di hari itu.
+- Kategori yang langsung dibebankan tetapi belum punya akun beban dijurnal ke HPP Makanan.
+- Stock Awal, opname, dan pemakaian belum otomatis dijurnal oleh tahap ini, sehingga laporan Cek Buku Pembelian menampilkan selisihnya dan tidak memblokir apa pun.
+
 #### Petty cash
 
 53. Satu akun Petty Cash per outlet, mencakup uang tunai dan rekening digital khusus petty cash. Sumbernya tidak perlu dipilih saat mencatat pengeluaran.
@@ -622,8 +634,6 @@ Menggantikan `keputusan-alur.md` soal SR yang ditahan.
 Tanyakan ke pemilik sebelum dibangun.
 
 - Pemegang petty cash mengajukan isi ulang, finance atau pemilik menyetujui; pengaju tidak boleh menyetujui sendiri, kecuali pemilik.
-- Satu pembayaran bisa untuk beberapa invoice satu vendor, boleh sebagian.
-- Izin **Bayar Vendor** terpisah; porsi bank wajib bukti transfer.
 - Pengeluaran petty cash non-stok memakai kategori awam dan "Lain-lain" (keterangan wajib), tanpa persetujuan per transaksi. Kategori dipetakan ke akun oleh finance, bukan dipilih staf. Foto nota boleh kosong asal keterangan diisi, hanya sampai batas nominal per usaha.
 - Ongkos yang notanya menyusul: porsi stok tersisa ke Persediaan, porsi terpakai ke Selisih Harga Beli (rumus butir 14).
 

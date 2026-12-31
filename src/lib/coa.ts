@@ -90,6 +90,7 @@ export const roleName: Record<string, string> = {
   inv_consumables: 'Perlengkapan operasional',
   vat_input: 'PPN masukan',
   supplier_advance: 'Uang muka pemasok',
+  vendor_overpayment: 'Lebih bayar vendor',
   accdep_building: 'Akumulasi penyusutan bangunan',
   accdep_ffe: 'Akumulasi penyusutan peralatan',
   accdep_ose: 'Akumulasi penyusutan perlengkapan',
@@ -161,6 +162,7 @@ export const roleGroups: { label: string; roles: string[] }[] = [
       'ar_employee',
       'ic_receivable',
       'supplier_advance',
+      'vendor_overpayment',
     ],
   },
   {

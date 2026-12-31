@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { PageTitle } from '@/components/page-title'
+import { businessDateAt } from '@/lib/outbox'
 import { formatDay } from '@/lib/purchasing'
 import { amountText, photoKindLabel, PURCHASE_BUCKET, receiptStatusLabel, type PhotoKind, type ReceiptStatus, blankRow, type ReceiptRow } from '@/lib/receiving'
 import { formatQty } from '@/lib/stock'
@@ -19,7 +20,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   await requireInventory(supabase, id)
   const found = await supabase
     .from('goods_receipts')
-    .select('id, number, outlet_id, vendor_id, order_id, status, reason, note, no_document, received_on, created_by, cancel_reason')
+    .select('id, number, outlet_id, vendor_id, order_id, status, reason, note, no_document, received_on, created_by, cancel_reason, document_date, late_reason')
     .eq('business_id', id)
     .eq('id', gr)
     .maybeSingle()
@@ -32,7 +33,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
       .eq('receipt_id', receipt.id)
       .order('position'),
     supabase.from('goods_receipt_photos').select('id, kind, item_id, path').eq('receipt_id', receipt.id).order('created_at'),
-    supabase.from('outlets').select('name').eq('id', receipt.outlet_id).maybeSingle(),
+    supabase.from('outlets').select('name, timezone, day_cutoff_minutes').eq('id', receipt.outlet_id).maybeSingle(),
     supabase.from('vendors').select('name').eq('id', receipt.vendor_id).maybeSingle(),
     supabase.from('items').select('id, name').eq('business_id', id),
     supabase.from('uoms').select('id, name').eq('business_id', id),
@@ -102,7 +103,8 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         vendors={(vendors.data ?? []).map(v => ({ value: v.id, label: v.name }))}
         items={choices}
         purchased={(purchased.data ?? []) as string[]}
-        initial={{ vendor: receipt.vendor_id, reason: receipt.reason ?? '', note: receipt.note ?? '', rows: [...fromOrder, ...free] }}
+        initial={{ vendor: receipt.vendor_id, reason: receipt.reason ?? '', note: receipt.note ?? '', rows: [...fromOrder, ...free], documentDate: receipt.document_date, lateReason: receipt.late_reason }}
+        today={businessDateAt(new Date(), outlet.data!.timezone, outlet.data!.day_cutoff_minutes)}
       />
     )
   }
@@ -116,6 +118,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
       <PageTitle title={receipt.number}>
         {vendor.data?.name} · {outlet.data?.name} · {receiptStatusLabel[status]}
         {receipt.received_on && ` ${formatDay(receipt.received_on)}`} · dicatat oleh {names.get(receipt.created_by) ?? '—'}
+        {receipt.late_reason && ` · tanggal penerimaan ${formatDay(receipt.document_date!)}, susulan: ${receipt.late_reason}`}
       </PageTitle>
       <div className="flex flex-wrap gap-2">
         {!receipt.order_id && <span className="tag">Tanpa PO</span>}

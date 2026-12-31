@@ -16,7 +16,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   await requireInventory(supabase, id)
   const found = await supabase
     .from('purchase_invoices')
-    .select('id, number, outlet_id, vendor_id, status, invoice_date, prices_include_tax, tax, discount, freight, other_cost, total, file_path, created_by, approved_by, cancel_reason')
+    .select('id, number, outlet_id, vendor_id, status, invoice_date, prices_include_tax, tax, discount, freight, other_cost, total, payable, file_path, created_by, approved_by, cancel_reason')
     .eq('business_id', id)
     .eq('id', invoice)
     .maybeSingle()
@@ -43,6 +43,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     supabase.from('uoms').select('id, name').eq('business_id', id),
   ])
   const status = v.status as InvoiceStatus
+  // Hanya terisi bagi yang boleh membaca pembayaran (RLS).
+  const paid = await supabase.from('vendor_payment_allocations').select('amount, vendor_payments!inner(status)').eq('invoice_id', v.id).eq('vendor_payments.status', 'posted')
+  const paidTotal = (paid.data ?? []).reduce((total, a) => total + Number(a.amount), 0)
   const gr = new Map(grLines.data.map(l => [l.id, l]))
   const receiptNumber = new Map((receipts.data ?? []).map(r => [r.id, r.number as string]))
   const itemName = new Map((items.data ?? []).map(i => [i.id, i.name as string]))
@@ -122,6 +125,13 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       {status === 'verified' && (sum('to_stock') !== 0 || sum('to_variance') !== 0) && (
         <p className="small text-ink-muted">
           Selisih harga: {rupiah(sum('to_stock'))} masuk nilai stok, {rupiah(sum('to_variance'))} ke Selisih Harga Beli.
+        </p>
+      )}
+      {status === 'verified' && (
+        <p className="small text-ink-muted">
+          Hutang {rupiah(v.payable)}
+          {paidTotal > 0 && ` · sudah dibayar ${rupiah(paidTotal)}`}
+          {paidTotal >= Number(v.payable) && Number(v.payable) > 0 && <span className="tag tag-ok ml-2">Lunas</span>}
         </p>
       )}
       {file.data?.signedUrl && (

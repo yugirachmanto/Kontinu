@@ -28,7 +28,7 @@ export default async function BusinessLayout({ children, params }: { children: R
     supabase.from('memberships').select('role, active').eq('business_id', id).eq('user_id', user.id).maybeSingle(),
     // Produk aktif menentukan grup sidebar; database tetap menolak fungsi produk yang tidak aktif.
     supabase.from('subscriptions').select('product, active_until').eq('business_id', id),
-    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'take_order', 'view_sales', 'view_revenue', 'manage_items', 'manage_stock', 'approve_count', 'create_request', 'approve_request', 'manage_purchasing', 'receive_goods', 'verify_invoice', ...outletPermissions]),
+    myPermissions(supabase, id, ['close_day', 'take_payment', 'run_shift', 'manage_seating', 'take_order', 'view_sales', 'view_revenue', 'manage_items', 'manage_stock', 'approve_count', 'create_request', 'approve_request', 'manage_purchasing', 'receive_goods', 'verify_invoice', 'pay_vendor', 'manage_accounting', ...outletPermissions]),
     ...approvalPermissions.map(p => supabase.rpc('can_i', { target_business: id, target_permission: p })),
   ])
   const canApprove = approve.some(r => r.data === true)
@@ -103,6 +103,12 @@ export default async function BusinessLayout({ children, params }: { children: R
               : []),
             ...(can.has('verify_invoice') || can.has('manage_purchasing') || can.has('view_revenue')
               ? [{ href: `${base}/pembelian/invoice`, label: 'Invoice Pembelian', icon: 'report' as const, short: 'Invoice', match: { prefix: `${base}/pembelian/invoice` } }]
+              : []),
+            ...(can.has('pay_vendor') || can.has('view_revenue')
+              ? [{ href: `${base}/pembelian/pembayaran`, label: 'Pembayaran Vendor', icon: 'report' as const, short: 'Bayar', match: { prefix: `${base}/pembelian/pembayaran` } }]
+              : []),
+            ...(can.has('manage_accounting') && active.has('accounting')
+              ? [{ href: `${base}/pembelian/cek-buku`, label: 'Cek Buku Pembelian', icon: 'report' as const, short: 'Cek Buku' }]
               : []),
             ...(can.has('manage_purchasing')
               ? [{ href: `${base}/pembelian/vendor`, label: 'Vendor', icon: 'outlet' as const, match: { prefix: `${base}/pembelian/vendor` } }]
