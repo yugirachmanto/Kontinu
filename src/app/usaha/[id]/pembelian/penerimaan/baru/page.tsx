@@ -2,14 +2,14 @@ import { ArrowLeft, ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { PageTitle } from '@/components/page-title'
-import { amountText } from '@/lib/receiving'
+import { amountText, blankRow, type ReceiptRow } from '@/lib/receiving'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
 import { itemChoices } from '../../data'
 import { OutletLinks } from '../../outlet-links'
 import { loadReceivable } from '../data'
-import { blankRow, ReceiptForm, type ReceiptRow } from '../receipt-form'
+import { ReceiptForm } from '../receipt-form'
 
 /** GR baru: pilih outlet, lalu PO yang datang atau tanpa PO. */
 export default async function NewReceiptPage({

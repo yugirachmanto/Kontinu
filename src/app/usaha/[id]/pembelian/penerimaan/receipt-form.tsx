@@ -4,40 +4,10 @@ import { Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { Select } from '@/components/select'
-import { parseAmount } from '@/lib/receiving'
+import { blankRow, parseAmount, type ReceiptRow } from '@/lib/receiving'
 import { formatQty } from '@/lib/stock'
 import type { ItemChoice } from '../data'
 import { saveReceipt, type ReceiptLineInput } from '../receiving-actions'
-
-export interface ReceiptRow {
-  key: string
-  order_line_id: string | null
-  item_id: string
-  uom_id: string
-  /** Baris PO: nama, satuan, dan sisa yang belum datang. */
-  name?: string
-  uom?: string
-  remaining?: number
-  qty: string
-  rejected: string
-  rejectReason: string
-  overReason: string
-  total: string
-  bonus: boolean
-}
-
-export const blankRow = (key: string, bonus = false): ReceiptRow => ({
-  key,
-  order_line_id: null,
-  item_id: '',
-  uom_id: '',
-  qty: '',
-  rejected: '',
-  rejectReason: '',
-  overReason: '',
-  total: '',
-  bonus,
-})
 
 interface Props {
   business: string

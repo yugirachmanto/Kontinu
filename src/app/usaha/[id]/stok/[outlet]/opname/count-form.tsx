@@ -3,6 +3,7 @@
 import { CheckCircle2, TriangleAlert } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
+import { parseAmount } from '@/lib/receiving'
 import { decideCount, saveCount } from '../../actions'
 
 interface Props {
@@ -36,13 +37,13 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
     for (const item of items) {
       const raw = (values[item.id] ?? '').trim()
       if (raw === '') continue
-      const qty = Number(raw.replace(',', '.'))
+      const qty = parseAmount(raw)
       if (!Number.isFinite(qty) || qty < 0) {
         setError(`${item.label}: isi jumlah hitung, nol atau lebih.`)
         return null
       }
       const rawPrice = priced ? (prices[item.id] ?? '').trim() : ''
-      const price = rawPrice ? Number(rawPrice.replace(',', '.')) : undefined
+      const price = rawPrice ? parseAmount(rawPrice) : undefined
       if (price !== undefined && !(price > 0)) {
         setError(`${item.label}: harga harus lebih dari nol, atau dikosongkan.`)
         return null

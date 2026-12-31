@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { PageTitle } from '@/components/page-title'
 import { formatBusinessDate } from '@/lib/shifts'
+import { amountText } from '@/lib/receiving'
 import { countStatusLabel, formatQty, type CountStatus, type StockItem } from '@/lib/stock'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { requireUser } from '@/lib/supabase/server'
@@ -120,11 +121,11 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
           count={open?.id ?? null}
           opening={!data.opening_done}
           items={data.items.map(i => ({ id: i.id, label: `${i.code} · ${i.name}`, uom: i.uom }))}
-          initial={Object.fromEntries(lines.map(l => [l.item_id, String(Number(l.counted_qty))]))}
+          initial={Object.fromEntries(lines.map(l => [l.item_id, amountText(l.counted_qty)]))}
           note={open?.note ?? ''}
           resumable={Boolean(open && !mine)}
           priced={data.price_allowed}
-          initialPrices={Object.fromEntries(lines.filter(l => l.unit_price !== null).map(l => [l.item_id, String(Number(l.unit_price)).replace('.', ',')]))}
+          initialPrices={Object.fromEntries(lines.filter(l => l.unit_price !== null).map(l => [l.item_id, amountText(l.unit_price)]))}
         />
       ) : (
         <p className="small text-ink-muted">Anda tidak punya izin Kelola Stok, jadi tidak bisa menghitung stok. Riwayat opname tetap bisa dilihat.</p>

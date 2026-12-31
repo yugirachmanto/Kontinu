@@ -12,7 +12,7 @@ let business: string
 let outlet: string
 let vendor: string
 let kering: string
-const item = {} as Record<'kopi' | 'susu' | 'gula' | 'teh' | 'sirup' | 'tepung', string>
+const item = {} as Record<'kopi' | 'susu' | 'gula' | 'teh' | 'sirup' | 'tepung' | 'madu' | 'cuka' | 'garam', string>
 const uoms = {} as Record<'GRAM' | 'KG', string>
 
 const rows = async (user: string | null, sql: string) => (await as(user, sql)).rows
@@ -131,6 +131,9 @@ beforeAll(async () => {
     ['teh', 'TEH-01'],
     ['sirup', 'SIR-01'],
     ['tepung', 'TEP-01'],
+    ['madu', 'MAD-01'],
+    ['cuka', 'CUK-01'],
+    ['garam', 'GRM-01'],
   ] as const) {
     item[key] = (
       await one(users.owner, `insert into items (business_id, code, name, category_id, stock_uom_id) values ('${business}', '${code}', '${key}', '${kering}', '${uoms.GRAM}') returning id`)
@@ -330,5 +333,44 @@ describe('Saldo Awal', () => {
     await as(users.checker, `select approve_stock_count('${opening}')`)
     const v = (await db.query<{ v: string }>(`select app.item_cost('${other}', '${item.kopi}', current_date + 1) as v`)).rows[0]!.v
     expect(Number(v)).toBe(45)
+  })
+})
+
+describe('batal GR yang menghabiskan stok', () => {
+  /** Rata-rata apa adanya: null berarti belum ada harga. */
+  const price = async (key: keyof typeof item) => {
+    const v = (await db.query<{ v: string | null }>(`select app.item_cost('${outlet}', '${item[key]}', current_date + 1) as v`)).rows[0]!.v
+    return v === null ? null : Number(v)
+  }
+  const paid = (key: keyof typeof item, qty: number, total: number) => ({ item_id: item[key], uom_id: uoms.KG, qty, total_price: total })
+  const bonus = (key: keyof typeof item, qty: number) => ({ item_id: item[key], uom_id: uoms.KG, qty, bonus: true })
+  const order = { reason: 'mendadak' }
+  const card = async (key: keyof typeof item) => ((await one(users.owner, `select stock_card('${outlet}', '${item[key]}') as c`)).c as { average: number | null }[])[0]!.average
+
+  it('tanpa riwayat sebelumnya: kembali tanpa harga, bukan Rp0 dan bukan harga yang batal', async () => {
+    const receipt = await received([paid('madu', 2, 34000), bonus('madu', 5)], order)
+    await cancel(receipt)
+    expect(await balance('madu')).toBe(0)
+    expect(await price('madu')).toBeNull()
+    expect(await card('madu')).toBeNull()
+  })
+
+  it('kembali ke rata-rata sebelum GR itu', async () => {
+    await received([paid('cuka', 1, 15000)], order)
+    await move('cuka', -1000)
+    const second = await received([paid('cuka', 2, 40000), bonus('cuka', 1)], order)
+    await cancel(second)
+    expect(await price('cuka')).toBe(15)
+    expect(await card('cuka')).toBe(15)
+  })
+
+  it('memakai harga GR sah sesudahnya bila ada', async () => {
+    const first = await received([paid('garam', 10, 100000)], order)
+    const po = await purchase([{ key: 'garam', qty: 10, price: 30000 }])
+    await received([{ order_line_id: po.line('garam'), qty: 10 }], { po: po.po })
+    await move('garam', -10000)
+    await cancel(first)
+    expect(await balance('garam')).toBe(0)
+    expect(await price('garam')).toBe(30)
   })
 })
