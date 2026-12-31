@@ -1,4 +1,4 @@
-import { ArrowLeft, ClipboardCheck, PackagePlus } from 'lucide-react'
+import { ArrowLeft, ClipboardCheck } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { PageTitle } from '@/components/page-title'
@@ -7,15 +7,14 @@ import { formatQty, type StockItem } from '@/lib/stock'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { requireUser } from '@/lib/supabase/server'
 
-/** Stok satu outlet: jumlah per item, nilai (harga awal), dan tanda stok negatif. */
+/** Stok satu outlet: jumlah per item, nilai (harga rata-rata), dan tanda stok negatif. */
 export default async function OutletStockPage({ params }: { params: Promise<{ id: string; outlet: string }> }) {
   const { id, outlet } = await params
   const { supabase } = await requireUser()
   await requireInventory(supabase, id)
-  const [info, overview, stockPerm] = await Promise.all([
+  const [info, overview] = await Promise.all([
     supabase.from('outlets').select('id, name').eq('business_id', id).eq('id', outlet).maybeSingle(),
     supabase.rpc('stock_overview', { target_outlet: outlet }),
-    supabase.rpc('can_i', { target_business: id, target_permission: 'manage_stock' }),
   ])
   if (!info.data) notFound()
   if (overview.error) {
@@ -26,7 +25,6 @@ export default async function OutletStockPage({ params }: { params: Promise<{ id
     )
   }
   const data = overview.data as { opening_done: boolean; items: StockItem[] }
-  const canEdit = stockPerm.data === true
   const negative = data.items.filter(i => i.negative).length
   const total = data.items.reduce((sum, i) => sum + (i.value ?? 0), 0)
   const hasValue = data.items.some(i => i.value !== null)
@@ -39,15 +37,9 @@ export default async function OutletStockPage({ params }: { params: Promise<{ id
         Stok dan Opname
       </Link>
       <PageTitle title={`Stok ${info.data.name}`}>
-        Stok bertambah dari stok masuk dan berkurang saat Settlement sesuai BoM. Opname mencocokkan stok dengan hitungan di rak.
+        Stok bertambah dari Penerimaan Barang dan berkurang saat Settlement sesuai BoM. Opname mencocokkan stok dengan hitungan di rak.
       </PageTitle>
       <div className="flex flex-wrap gap-2">
-        {canEdit && (
-          <Link href={`${base}/masuk`} className="btn">
-            <PackagePlus className="size-4" />
-            Stok Masuk
-          </Link>
-        )}
         <Link href={`${base}/opname`} className="btn">
           <ClipboardCheck className="size-4" />
           {data.opening_done ? 'Opname' : 'Stock Awal'}
@@ -55,13 +47,13 @@ export default async function OutletStockPage({ params }: { params: Promise<{ id
       </div>
       {!data.opening_done && (
         <p className="small rounded-md border border-line bg-surface-200 p-3 text-ink-muted">
-          Stok awal outlet ini belum dihitung. Opname pertama yang disetujui menjadi Stock Awal; sampai saat itu stok hanya mengikuti stok masuk dan
+          Stok awal outlet ini belum dihitung. Opname pertama yang disetujui menjadi Stock Awal; sampai saat itu stok hanya mengikuti penerimaan barang dan
           pemakaian.
         </p>
       )}
       {negative > 0 && (
         <p role="status" className="small rounded-md border border-amber/40 bg-amber/10 p-3">
-          {negative} item stoknya negatif: pemakaian lebih besar dari stok yang tercatat. Catat stok masuk yang terlewat, atau lakukan opname.
+          {negative} item stoknya negatif: pemakaian lebih besar dari stok yang tercatat. Catat penerimaan yang terlewat, atau lakukan opname.
         </p>
       )}
       {data.items.length === 0 ? (
@@ -83,7 +75,9 @@ export default async function OutletStockPage({ params }: { params: Promise<{ id
                 <tr key={i.id}>
                   <td>{i.code}</td>
                   <td>
-                    {i.name}
+                    <Link href={`${base}/kartu/${i.id}`} className="font-semibold text-brand">
+                      {i.name}
+                    </Link>
                     {i.negative && <span className="tag tag-warn ml-2">Negatif</span>}
                   </td>
                   <td className={`text-right tabular-nums ${i.negative ? 'text-error' : ''}`}>{formatQty(i.qty)}</td>
@@ -105,7 +99,7 @@ export default async function OutletStockPage({ params }: { params: Promise<{ id
           </table>
         </div>
       )}
-      {hasValue && <p className="hint text-ink-muted">Nilai memakai harga awal item. Item tanpa harga awal tampil —.</p>}
+      {hasValue && <p className="hint text-ink-muted">Nilai memakai harga rata-rata, atau harga awal bila belum ada penerimaan. Item tanpa harga tampil —.</p>}
     </div>
   )
 }

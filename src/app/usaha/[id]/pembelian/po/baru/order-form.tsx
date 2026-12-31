@@ -32,6 +32,7 @@ export function OrderForm({ business, outlet, vendors, queue }: { business: stri
   const [rows, setRows] = useState(() => queue.map(l => ({ id: l.id, picked: false, uom: l.uom, qty: l.qty, price: priceText(l.prices[l.uom]) })))
   const [needDate, setNeedDate] = useState('')
   const [note, setNote] = useState('')
+  const [includeTax, setIncludeTax] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, save] = useTransition()
   const patch = (id: string, change: Partial<(typeof rows)[number]>) => setRows(list => list.map(r => (r.id === id ? { ...r, ...change } : r)))
@@ -46,7 +47,7 @@ export function OrderForm({ business, outlet, vendors, queue }: { business: stri
     const bad = lines.findIndex(l => !(l.qty > 0) || !(l.price > 0))
     if (bad >= 0) return setError(`Barang ke-${bad + 1} yang dicentang: isi jumlah dan harga lebih dari nol.`)
     save(async () => {
-      const result = await createOrder(business, outlet, vendor, lines, needDate, note)
+      const result = await createOrder(business, outlet, vendor, lines, needDate, note, includeTax)
       if (!result.ok) return setError(result.message)
       router.push(`/usaha/${business}/pembelian/po/${result.id}`)
       router.refresh()
@@ -106,6 +107,10 @@ export function OrderForm({ business, outlet, vendors, queue }: { business: stri
             <input className="field" value={note} maxLength={280} onChange={e => setNote(e.target.value)} />
           </label>
         </div>
+        <label className="flex cursor-pointer items-center gap-3">
+          <input type="checkbox" className="check" checked={includeTax} onChange={e => setIncludeTax(e.target.checked)} />
+          Harga Termasuk PPN
+        </label>
         <p className="text-right font-semibold">
           Total <span className="font-mono">{rupiah(Math.round(total * 100) / 100)}</span>
         </p>

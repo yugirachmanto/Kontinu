@@ -1,6 +1,6 @@
 import type { Role } from './roles'
 
-export const permissions = ['manage_menu', 'manage_tables', 'manage_charges', 'manage_devices', 'run_shift', 'close_day', 'take_payment', 'view_sales', 'view_revenue', 'give_discount', 'give_compliment', 'void_sale', 'reopen_day', 'manage_receipt', 'manage_seating', 'take_order', 'manage_items', 'manage_stock', 'approve_count', 'manage_accounting', 'create_request', 'approve_request', 'manage_purchasing'] as const
+export const permissions = ['manage_menu', 'manage_tables', 'manage_charges', 'manage_devices', 'run_shift', 'close_day', 'take_payment', 'view_sales', 'view_revenue', 'give_discount', 'give_compliment', 'void_sale', 'reopen_day', 'manage_receipt', 'manage_seating', 'take_order', 'manage_items', 'manage_stock', 'approve_count', 'manage_accounting', 'create_request', 'approve_request', 'manage_purchasing', 'receive_goods', 'verify_invoice'] as const
 export type Permission = (typeof permissions)[number]
 
 export const permissionName: Record<Permission, string> = {
@@ -27,6 +27,8 @@ export const permissionName: Record<Permission, string> = {
   create_request: 'Buat Store Request',
   approve_request: 'Setujui Store Request',
   manage_purchasing: 'Kelola Purchasing',
+  receive_goods: 'Terima Barang',
+  verify_invoice: 'Verifikasi Invoice',
 }
 
 /** Peran yang izinnya bisa diatur. Pemilik selalu boleh semuanya. */
@@ -58,6 +60,8 @@ export const defaultPermission: Record<Permission, Record<ConfigurableRole, bool
   create_request: { manager: true, cashier: false, waiter: false },
   approve_request: { manager: true, cashier: false, waiter: false },
   manage_purchasing: { manager: false, cashier: false, waiter: false },
+  receive_goods: { manager: true, cashier: false, waiter: false },
+  verify_invoice: { manager: false, cashier: false, waiter: false },
 }
 
 export const isPermission = (value: string): value is Permission => (permissions as readonly string[]).includes(value)

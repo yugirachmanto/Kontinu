@@ -14,32 +14,12 @@ function refresh(business: string, outlet: string) {
 
 const fail = (error: { code?: string; message: string }): StockOutcome => ({ ok: false, message: error.code === '42501' ? denied : error.message })
 
-export interface StockInLine {
-  item_id: string
-  qty: number
-  /** Kosong: satuan stok. */
-  uom_id: string
-}
-
-/** Catat stok masuk manual (sampai Purchasing ada); semua baris atau tidak sama sekali. */
-export async function recordStockIn(business: string, outlet: string, lines: StockInLine[], note: string): Promise<StockOutcome> {
-  const { supabase } = await requireUser()
-  const { error } = await supabase.rpc('record_stock_in', {
-    target_outlet: outlet,
-    lines: lines.map(l => ({ item_id: l.item_id, qty: l.qty, uom_id: l.uom_id || null })),
-    note: note.trim() || null,
-  })
-  if (error) return fail(error)
-  refresh(business, outlet)
-  return { ok: true }
-}
-
 /** Simpan draf opname (membuat bila belum ada). Mengembalikan id opname. */
 export async function saveCount(
   business: string,
   outlet: string,
   count: string | null,
-  lines: { item_id: string; qty: number }[],
+  lines: { item_id: string; qty: number; price?: number }[],
   note: string,
 ): Promise<StockOutcome> {
   const { supabase } = await requireUser()

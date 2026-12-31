@@ -23,6 +23,7 @@ export default async function NewRequestPage({ params, searchParams }: { params:
   const wanted = (await searchParams).outlet ?? chosen ?? (outlets.data.length === 1 ? outlets.data[0]!.id : null)
   const outlet = outlets.data.find(o => o.id === wanted)
   const base = `/usaha/${id}/pembelian/permintaan`
+  const stale = outlet ? Number((await supabase.rpc('stale_receipt_drafts', { target_outlet: outlet.id, older_than_days: 7 })).data ?? 0) : 0
   return (
     <div className="space-y-6">
       <Link href={base} className="small inline-flex items-center gap-1 font-semibold text-brand">
@@ -30,6 +31,14 @@ export default async function NewRequestPage({ params, searchParams }: { params:
         Store Request
       </Link>
       <PageTitle title="Buat Store Request">{outlet ? `Permintaan barang untuk ${outlet.name}.` : 'Pilih outlet yang meminta barang.'}</PageTitle>
+      {stale > 0 && (
+        <p role="status" className="small rounded-md border border-amber/40 bg-amber/10 p-3">
+          {stale} penerimaan barang di outlet ini masih Draf lebih dari 7 hari, jadi stoknya belum masuk. Periksa dulu agar tidak memesan dua kali.{' '}
+          <Link href={`/usaha/${id}/pembelian/penerimaan`} className="font-semibold text-brand">
+            Lihat Penerimaan
+          </Link>
+        </p>
+      )}
       {outlet ? (
         <RequestForm business={id} outlet={outlet.id} request={null} items={await itemChoices(supabase, id, outlet.id)} />
       ) : (

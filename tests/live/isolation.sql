@@ -521,10 +521,10 @@ begin
     format('with x as (insert into public.journals (business_id, journal_date, memo) values (%L, current_date, %L) returning 1) select count(*) from x', a, 'x'), 'deny:permission denied');
   perform pg_temp.check('pemilik A menghapus baris jurnal langsung: ditolak', owner_a,
     format('with x as (delete from public.journal_lines where business_id = %L returning 1) select count(*) from x', a), 'deny:permission denied');
-  perform pg_temp.check('pemilik B mencatat stok masuk di outlet usaha A: ditolak', owner_b,
-    format('select count(*) from (select public.record_stock_in(%L, %L::jsonb, null)) s', a1, '[]'), 'deny');
-  perform pg_temp.check('pemilik A tanpa Inventory mencatat stok masuk: ditolak', owner_a,
-    format('select count(*) from (select public.record_stock_in(%L, %L::jsonb, null)) s', a1, '[]'), 'deny');
+  perform pg_temp.check('pemilik B menerima barang di outlet usaha A: ditolak', owner_b,
+    format('select count(*) from (select public.save_goods_receipt(%L, null, null, gen_random_uuid(), null, null, %L::jsonb)) s', a1, '[]'), 'deny');
+  perform pg_temp.check('pemilik A tanpa Inventory menerima barang: ditolak', owner_a,
+    format('select count(*) from (select public.save_goods_receipt(%L, null, null, gen_random_uuid(), null, null, %L::jsonb)) s', a1, '[]'), 'deny');
   perform pg_temp.check('pemilik B membuat opname di outlet usaha A: ditolak', owner_b,
     format('select count(*) from (select public.save_stock_count(%L, null, %L::jsonb, null)) s', a1, '[]'), 'deny');
   perform pg_temp.check('pemilik B menyetujui opname usaha A: ditolak', owner_b,

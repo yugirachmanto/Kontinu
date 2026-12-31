@@ -50,7 +50,7 @@ const permissionHelp: Record<Permission, string> = {
   manage_items:
     'Menambah dan mengubah Item Master, satuan, kategori item beserta akun persediaannya, satuan beli, dan item aktif per outlet, termasuk impor dari Excel. Hanya bila Inventory aktif.',
   manage_stock:
-    'Mencatat stok masuk dan menghitung stok (opname) di outlet yang boleh diakses, lalu mengajukan hasil hitungnya. Hanya bila Inventory aktif.',
+    'Menghitung stok (opname) di outlet yang boleh diakses, lalu mengajukan hasil hitungnya. Hanya bila Inventory aktif.',
   approve_count:
     'Menyetujui atau menolak opname yang diajukan orang lain. Penghitung tidak bisa menyetujui opname miliknya sendiri, termasuk pemilik. Opname pertama di sebuah outlet menjadi Stock Awal. Hanya bila Inventory aktif.',
   manage_accounting:
@@ -60,7 +60,11 @@ const permissionHelp: Record<Permission, string> = {
   approve_request:
     'Menyetujui atau menolak Store Request. Orang yang punya izin Buat dan Setujui boleh menyetujui permintaannya sendiri. Hanya bila Inventory aktif.',
   manage_purchasing:
-    'Mengelola vendor, membuat dan mengirim Purchase Order, serta melihat harga beli. Hanya bila Inventory aktif.',
+    'Mengelola vendor, membuat dan mengirim Purchase Order, melihat harga beli, menutup sisa PO, dan menyetujui selisih harga invoice di atas toleransi. Hanya bila Inventory aktif.',
+  receive_goods:
+    'Mencatat barang yang datang (GR) beserta foto buktinya di outlet yang boleh diakses, tanpa melihat harga PO. Berikan kepada Store Keeper atau penerima barang. Hanya bila Inventory aktif.',
+  verify_invoice:
+    'Mencocokkan invoice vendor dengan barang yang diterima, membatalkan invoice, dan membatalkan GR sesudah tutup hari. Hanya bila Inventory aktif.',
   reopen_day:
     'Membuka lagi hari terakhir yang sudah di-Settlement (paling lama 7 hari) untuk koreksi, dengan alasan. Settlement berikutnya menyimpan ringkasan versi baru.',
 }
@@ -83,7 +87,7 @@ export default async function PermissionsPage({ params }: { params: Promise<{ id
   const inventory = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta')).has('purchasing_inventory')
   const accounting = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta')).has('accounting')
   const shown = permissions.filter(
-    p => (!['manage_items', 'manage_stock', 'approve_count', 'create_request', 'approve_request', 'manage_purchasing'].includes(p) || inventory) && (p !== 'manage_accounting' || accounting),
+    p => (!['manage_items', 'manage_stock', 'approve_count', 'create_request', 'approve_request', 'manage_purchasing', 'receive_goods', 'verify_invoice'].includes(p) || inventory) && (p !== 'manage_accounting' || accounting),
   )
 
   const others = members.data.filter(m => m.role !== 'owner' && m.active)
