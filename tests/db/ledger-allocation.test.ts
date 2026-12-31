@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDatabase, id } from './harness'
 
+// Tanggal hari ini menurut aplikasi (WIB). current_date database uji memakai UTC, berbeda pada 00.00-07.00 WIB.
+const today = "(now() at time zone 'Asia/Jakarta')::date"
+
 // Tahap A2d: pembagian biaya Pusat ke outlet (aturan persen dan bagi), draf, posting, dan Neraca Saldo
 // Sebelum/Sesudah pembagian.
 
@@ -201,7 +204,7 @@ describe('penolakan dan syarat', () => {
   })
 
   it('bulan berjalan dan bulan tanpa Revenue ditolak', async () => {
-    expect(await fails(users.owner, `select generate_allocation('${business}', current_date)`)).toMatch(/sudah lewat/)
+    expect(await fails(users.owner, `select generate_allocation('${business}', ${today})`)).toMatch(/sudah lewat/)
     expect(await fails(users.owner, `select generate_allocation('${business}', '2026-08-01'::date)`)).toMatch(/Belum ada Revenue/)
   })
 

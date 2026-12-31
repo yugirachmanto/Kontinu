@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDatabase, id } from './harness'
 
+// Tanggal hari ini menurut aplikasi (WIB). current_date database uji memakai UTC, berbeda pada 00.00-07.00 WIB.
+const today = "(now() at time zone 'Asia/Jakarta')::date"
+
 // Tahap A2b: unit buku (outlet dan Pusat), jurnal tak berubah, Hutang dan Piutang antar outlet otomatis,
 // pembatasan akun per outlet, Neraca Saldo per outlet, dan reklasifikasi ke anak "- Umum".
 
@@ -30,7 +33,7 @@ const fails = async (user: string, sql: string) => {
   return 'berhasil'
 }
 const line = (unit: string, account: string, side: 'debit' | 'credit', amount: number) => ({ unit_id: unit, account_id: account, [side]: amount })
-const post = (user: string, lines: unknown[], date = 'current_date', memo = 'Uji', target = business) =>
+const post = (user: string, lines: unknown[], date = today, memo = 'Uji', target = business) =>
   as(user, `select post_journal('${target}', ${date}, '${memo}', '${JSON.stringify(lines)}'::jsonb) as id`)
 const tb = async (unit: string | null = null) =>
   (await one(users.owner, `select trial_balance('${business}', ${unit ? `'${unit}'` : 'null'}) as r`)).r as {
@@ -94,7 +97,7 @@ describe('akses', () => {
     expect((await as(users.owner, `select 1 from ledger_units where business_id = '${business}'`)).rows).toHaveLength(0)
     cash = (await sys(`select a.id from coa_roles r join coa_accounts a on a.id = r.account_id where r.business_id = '${business}' and r.role = 'cash_drawer'`))[0]!.id as string
     sales = (await sys(`select a.id from coa_roles r join coa_accounts a on a.id = r.account_id where r.business_id = '${business}' and r.role = 'sales_food'`))[0]!.id as string
-    expect(await fails(users.owner, `select post_journal('${business}', current_date, 'x', '[]'::jsonb)`)).toMatch(/Accounting aktif/)
+    expect(await fails(users.owner, `select post_journal('${business}', ${today}, 'x', '[]'::jsonb)`)).toMatch(/Accounting aktif/)
     expect(await fails(users.owner, `select trial_balance('${business}')`)).toMatch(/Accounting aktif/)
   })
 
@@ -105,8 +108,8 @@ describe('akses', () => {
     expect((await as(users.stranger, `select 1 from ledger_units where business_id = '${business}'`)).rows).toHaveLength(0)
     expect((await as(users.ownerB, `select 1 from ledger_units where business_id = '${business}'`)).rows).toHaveLength(0)
     const lines = [line(unit1, cash, 'debit', 1000), line(unit1, sales, 'credit', 1000)]
-    expect(await fails(users.manager, `select post_journal('${business}', current_date, 'x', '${JSON.stringify(lines)}'::jsonb)`)).toMatch(/pemilik/)
-    expect(await fails(users.ownerB, `select post_journal('${business}', current_date, 'x', '${JSON.stringify(lines)}'::jsonb)`)).toMatch(/pemilik/)
+    expect(await fails(users.manager, `select post_journal('${business}', ${today}, 'x', '${JSON.stringify(lines)}'::jsonb)`)).toMatch(/pemilik/)
+    expect(await fails(users.ownerB, `select post_journal('${business}', ${today}, 'x', '${JSON.stringify(lines)}'::jsonb)`)).toMatch(/pemilik/)
     expect(await fails(users.ownerB, `select trial_balance('${business}')`)).toMatch(/pemilik/)
     rent = await leaf('expense', 0)
     supplies = await leaf('expense', 1)
@@ -114,7 +117,7 @@ describe('akses', () => {
 
   it('tidak ada tulis langsung ke jurnal, baris jurnal, unit, atau pembatasan akun', async () => {
     for (const sql of [
-      `insert into journals (business_id, journal_date, memo) values ('${business}', current_date, 'x')`,
+      `insert into journals (business_id, journal_date, memo) values ('${business}', ${today}, 'x')`,
       `update journal_lines set memo = 'x'`,
       `delete from journals`,
       `insert into ledger_units (business_id, kind) values ('${business}', 'hq')`,
@@ -127,7 +130,7 @@ describe('akses', () => {
 
 describe('menjurnal', () => {
   it('jurnal seimbang dalam satu outlet masuk ke Neraca Saldo outlet itu', async () => {
-    await post(users.owner, [line(unit1, cash, 'debit', 150000), line(unit1, sales, 'credit', 150000)], 'current_date', 'Penjualan uji')
+    await post(users.owner, [line(unit1, cash, 'debit', 150000), line(unit1, sales, 'credit', 150000)], today, 'Penjualan uji')
     const all = await tb()
     expect(net(all.rows, cash, unit1)).toBe(150000)
     expect(net(all.rows, sales, unit1)).toBe(-150000)
@@ -140,13 +143,13 @@ describe('menjurnal', () => {
 
   it('menolak jurnal tidak seimbang, akun judul, unit asing, debit dan kredit sekaligus, dan tanggal depan', async () => {
     const header = (await sys(`select id from coa_accounts where business_id = '${business}' and is_header limit 1`))[0]!.id as string
-    expect(await fails(users.owner, `select post_journal('${business}', current_date, 'x', '${JSON.stringify([line(unit1, cash, 'debit', 100), line(unit1, sales, 'credit', 90)])}'::jsonb)`)).toMatch(/tidak seimbang/)
-    expect(await fails(users.owner, `select post_journal('${business}', current_date, 'x', '${JSON.stringify([line(unit1, header, 'debit', 100), line(unit1, sales, 'credit', 100)])}'::jsonb)`)).toMatch(/tidak bisa dijurnal/)
+    expect(await fails(users.owner, `select post_journal('${business}', ${today}, 'x', '${JSON.stringify([line(unit1, cash, 'debit', 100), line(unit1, sales, 'credit', 90)])}'::jsonb)`)).toMatch(/tidak seimbang/)
+    expect(await fails(users.owner, `select post_journal('${business}', ${today}, 'x', '${JSON.stringify([line(unit1, header, 'debit', 100), line(unit1, sales, 'credit', 100)])}'::jsonb)`)).toMatch(/tidak bisa dijurnal/)
     const foreignUnit = (await sys(`select id from ledger_units where business_id <> '${business}' limit 1`))[0]!.id as string
-    expect(await fails(users.owner, `select post_journal('${business}', current_date, 'x', '${JSON.stringify([line(foreignUnit, cash, 'debit', 100), line(unit1, sales, 'credit', 100)])}'::jsonb)`)).toMatch(/pilih outlet/)
-    expect(await fails(users.owner, `select post_journal('${business}', current_date, 'x', '${JSON.stringify([{ unit_id: unit1, account_id: cash, debit: 100, credit: 100 }, line(unit1, sales, 'credit', 100)])}'::jsonb)`)).toMatch(/debit atau kredit saja/)
-    expect(await fails(users.owner, `select post_journal('${business}', current_date + 1, 'x', '${JSON.stringify([line(unit1, cash, 'debit', 100), line(unit1, sales, 'credit', 100)])}'::jsonb)`)).toMatch(/tanggal jurnal/)
-    expect(await fails(users.owner, `select post_journal('${business}', current_date, ' ', '${JSON.stringify([line(unit1, cash, 'debit', 100), line(unit1, sales, 'credit', 100)])}'::jsonb)`)).toMatch(/keterangan/)
+    expect(await fails(users.owner, `select post_journal('${business}', ${today}, 'x', '${JSON.stringify([line(foreignUnit, cash, 'debit', 100), line(unit1, sales, 'credit', 100)])}'::jsonb)`)).toMatch(/pilih outlet/)
+    expect(await fails(users.owner, `select post_journal('${business}', ${today}, 'x', '${JSON.stringify([{ unit_id: unit1, account_id: cash, debit: 100, credit: 100 }, line(unit1, sales, 'credit', 100)])}'::jsonb)`)).toMatch(/debit atau kredit saja/)
+    expect(await fails(users.owner, `select post_journal('${business}', ${today} + 1, 'x', '${JSON.stringify([line(unit1, cash, 'debit', 100), line(unit1, sales, 'credit', 100)])}'::jsonb)`)).toMatch(/tanggal jurnal/)
+    expect(await fails(users.owner, `select post_journal('${business}', ${today}, ' ', '${JSON.stringify([line(unit1, cash, 'debit', 100), line(unit1, sales, 'credit', 100)])}'::jsonb)`)).toMatch(/keterangan/)
   })
 
   it('jurnal tidak bisa diubah atau dihapus siapa pun, termasuk sistem', async () => {
@@ -158,7 +161,7 @@ describe('menjurnal', () => {
 describe('Hutang dan Piutang antar outlet', () => {
   it('rekening Pusat membayar sewa outlet: unit tetap seimbang dan Hutang sama dengan Piutang', async () => {
     const bank = await leaf('asset', 0)
-    const j = (await post(users.owner, [line(unit1, rent, 'debit', 500000), line(hq, bank, 'credit', 500000)], 'current_date', 'Sewa dibayar Pusat')).rows[0]!.id as string
+    const j = (await post(users.owner, [line(unit1, rent, 'debit', 500000), line(hq, bank, 'credit', 500000)], today, 'Sewa dibayar Pusat')).rows[0]!.id as string
     const lines = await sys(`select unit_id, account_id, debit::float8 as debit, credit::float8 as credit, counterpart_unit_id, auto from journal_lines where journal_id = '${j}'`)
     expect(lines).toHaveLength(4)
     const byUnit = (unit: string) => lines.filter(l => l.unit_id === unit).reduce((n, l) => n + (l.debit as number) - (l.credit as number), 0)
@@ -179,7 +182,7 @@ describe('Hutang dan Piutang antar outlet', () => {
     const bank = await leaf('asset', 0)
     const j = (await post(users.owner, [
       line(unit1, supplies, 'debit', 300000), line(unit2, supplies, 'debit', 200000), line(hq, bank, 'credit', 500000),
-    ], 'current_date', 'Perlengkapan dibayar Pusat')).rows[0]!.id as string
+    ], today, 'Perlengkapan dibayar Pusat')).rows[0]!.id as string
     const sums = await sys(`select unit_id, sum(debit - credit)::float8 as net from journal_lines where journal_id = '${j}' group by unit_id`)
     expect(sums.every(s => s.net === 0)).toBe(true)
     const pairs = await sys(`select unit_id, counterpart_unit_id, debit::float8 as debit, credit::float8 as credit from journal_lines where journal_id = '${j}' and auto order by unit_id, debit`)
@@ -203,7 +206,7 @@ describe('akun dibatasi ke outlet', () => {
   it('akun yang dibatasi ke satu outlet ditolak di outlet lain', async () => {
     const petty = await leaf('asset', 1)
     await as(users.owner, `select set_account_units('${petty}', array['${unit1}']::uuid[])`)
-    expect(await fails(users.owner, `select post_journal('${business}', current_date, 'x', '${JSON.stringify([line(unit2, petty, 'debit', 10), line(unit2, sales, 'credit', 10)])}'::jsonb)`)).toMatch(/dibatasi/)
+    expect(await fails(users.owner, `select post_journal('${business}', ${today}, 'x', '${JSON.stringify([line(unit2, petty, 'debit', 10), line(unit2, sales, 'credit', 10)])}'::jsonb)`)).toMatch(/dibatasi/)
     await post(users.owner, [line(unit1, petty, 'debit', 10), line(unit1, sales, 'credit', 10)])
     // Sudah ada jurnal di outlet 1, jadi tidak bisa dipindah ke outlet 2 saja.
     expect(await fails(users.owner, `select set_account_units('${petty}', array['${unit2}']::uuid[])`)).toMatch(/sudah punya jurnal/)
@@ -246,7 +249,7 @@ describe('reklasifikasi ke anak "- Umum"', () => {
     const reclass = await sys(`select source, journal_date::text as d, memo from journals where source = 'reclass'`)
     expect(reclass).toHaveLength(1)
     expect(reclass[0]!.memo).toContain(parent.code as string)
-    expect(await fails(users.owner, `select post_journal('${business}', current_date, 'x', '${JSON.stringify([line(unit1, supplies, 'debit', 5), line(unit1, sales, 'credit', 5)])}'::jsonb)`)).toMatch(/tidak bisa dijurnal/)
+    expect(await fails(users.owner, `select post_journal('${business}', ${today}, 'x', '${JSON.stringify([line(unit1, supplies, 'debit', 5), line(unit1, sales, 'credit', 5)])}'::jsonb)`)).toMatch(/tidak bisa dijurnal/)
   })
 
   it('akun yang pernah dijurnal tetap mendapat anak "- Umum" walau tanpa peran', async () => {

@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDatabase, id } from './harness'
 
+// Tanggal hari ini menurut aplikasi (WIB). current_date database uji memakai UTC, berbeda pada 00.00-07.00 WIB.
+const today = "(now() at time zone 'Asia/Jakarta')::date"
+
 // Tahap A2c: kunci bulan Final (otomatis tanggal 4, atau Tutup Bulan), Adjusting Journal dengan versi bulan,
 // dan izin Kelola Accounting untuk manager.
 
@@ -94,7 +97,7 @@ describe('aturan kunci', () => {
   })
 
   it('Adjusting Journal untuk bulan terbuka ditolak', async () => {
-    expect(await fails(users.owner, `select post_adjusting_journal('${business}', current_date, 'x', '${lines()}'::jsonb, 'alasan')`)).toMatch(/masih terbuka/)
+    expect(await fails(users.owner, `select post_adjusting_journal('${business}', ${today}, 'x', '${lines()}'::jsonb, 'alasan')`)).toMatch(/masih terbuka/)
   })
 
   it('reklasifikasi bertanggal hari ini tidak pernah terkunci', async () => {
@@ -170,7 +173,7 @@ describe('draf Settlement dan pembalik di bulan terkunci', () => {
 
 describe('Tutup Bulan', () => {
   it('bulan berjalan tidak bisa ditutup', async () => {
-    expect(await fails(users.owner, `select close_period('${business}', current_date)`)).toMatch(/sudah lewat/)
+    expect(await fails(users.owner, `select close_period('${business}', ${today})`)).toMatch(/sudah lewat/)
   })
 
   it('bulan yang sudah terkunci tidak bisa ditutup lagi', async () => {
