@@ -17,7 +17,7 @@ export function ProofField({
   business: string
   outlet: string
   onUploaded: (path: string) => void
-  folder?: 'pay' | 'petty'
+  folder?: 'pay' | 'petty' | 'direct'
   label?: string
 }) {
   const [name, setName] = useState<string | null>(null)
