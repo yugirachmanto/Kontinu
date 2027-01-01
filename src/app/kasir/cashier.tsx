@@ -8,6 +8,7 @@ import type { IdentityMode } from '@/lib/customer'
 import { deviceNumber, formatTime, pairedDeviceKey, type PairedDevice } from '@/lib/devices'
 import { formatAmount, formatRupiah, parsePrice } from '@/lib/menu'
 import { getValue, setValue } from '@/lib/offline-db'
+import { serverOrSaved } from '@/lib/saved-first'
 import {
   businessDateAt,
   currentShift,
@@ -102,43 +103,43 @@ function withTimeout<T>(promise: PromiseLike<T>, ms = 8_000): Promise<T> {
 }
 
 /** Ambil keadaan outlet dan perangkat dari server; gagal bila tidak tersambung. */
-async function fetchInfo(device: PairedDevice, userId: string) {
+async function fetchInfo(device: PairedDevice, userId: string, retry: boolean) {
   const supabase = browserClient()
   const [me, outlet, settings, day, lastDay, shifts, canDiscount, canCompliment, canVoid, canOffice, canClose, canReopen, business, identity, profile, receipt, printer] = await withTimeout(
     Promise.all([
-      supabase.from('devices').select('revoked_at, is_primary').eq('id', device.device_id).maybeSingle(),
-      supabase.from('outlets').select('timezone, day_cutoff_minutes, pos_mode').eq('id', device.outlet_id).maybeSingle(),
-      supabase.from('charge_settings').select('opening_cash, cash_enabled').eq('outlet_id', device.outlet_id).maybeSingle(),
-      supabase.from('business_days').select('business_date').eq('outlet_id', device.outlet_id).is('closed_at', null).maybeSingle(),
+      supabase.from('devices').select('revoked_at, is_primary').eq('id', device.device_id).maybeSingle().retry(retry),
+      supabase.from('outlets').select('timezone, day_cutoff_minutes, pos_mode').eq('id', device.outlet_id).maybeSingle().retry(retry),
+      supabase.from('charge_settings').select('opening_cash, cash_enabled').eq('outlet_id', device.outlet_id).maybeSingle().retry(retry),
+      supabase.from('business_days').select('business_date').eq('outlet_id', device.outlet_id).is('closed_at', null).maybeSingle().retry(retry),
       supabase
         .from('business_days')
         .select('business_date, closed_at')
         .eq('outlet_id', device.outlet_id)
         .order('business_date', { ascending: false })
         .limit(1)
-        .maybeSingle(),
+        .maybeSingle().retry(retry),
       supabase
         .from('shifts')
         .select('id, number, device_id, opened_at, opening_cash, conflict, business_days(business_date), devices(number, revoked_at)')
         .eq('outlet_id', device.outlet_id)
-        .is('closed_at', null),
-      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'give_discount' }),
-      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'give_compliment' }),
-      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'void_sale' }),
-      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'manage_devices' }),
-      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'close_day' }),
-      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'reopen_day' }),
-      supabase.from('businesses').select('name').eq('id', device.business_id).maybeSingle(),
+        .is('closed_at', null).retry(retry),
+      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'give_discount' }).retry(retry),
+      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'give_compliment' }).retry(retry),
+      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'void_sale' }).retry(retry),
+      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'manage_devices' }).retry(retry),
+      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'close_day' }).retry(retry),
+      supabase.rpc('can_i', { target_business: device.business_id, target_permission: 'reopen_day' }).retry(retry),
+      supabase.from('businesses').select('name').eq('id', device.business_id).maybeSingle().retry(retry),
       // Terpisah dari nama usaha: bila gagal dibaca, isian identitas disembunyikan saja.
-      supabase.from('businesses').select('customer_identity_mode').eq('id', device.business_id).maybeSingle(),
-      supabase.from('profiles').select('full_name').eq('user_id', userId).maybeSingle(),
+      supabase.from('businesses').select('customer_identity_mode').eq('id', device.business_id).maybeSingle().retry(retry),
+      supabase.from('profiles').select('full_name').eq('user_id', userId).maybeSingle().retry(retry),
       supabase
         .from('receipt_settings')
         .select('address, phone, tax_id, footer, logo, logo_width, logo_height')
         .eq('outlet_id', device.outlet_id)
-        .maybeSingle(),
+        .maybeSingle().retry(retry),
       // Terpisah: bila gagal dibaca, cetak tetap lewat RawBT.
-      supabase.from('outlets').select('receipt_printer_ip, receipt_paper_mm').eq('id', device.outlet_id).maybeSingle(),
+      supabase.from('outlets').select('receipt_printer_ip, receipt_paper_mm').eq('id', device.outlet_id).maybeSingle().retry(retry),
     ]),
   )
   const failed = [me, outlet, settings, day, shifts].find(r => r.error)
@@ -226,15 +227,16 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
       const cached = await getValue<CashierInfo>(infoKey(d)).catch(() => undefined)
       let server: Awaited<ReturnType<typeof fetchInfo>>
       try {
-        server = await fetchInfo(d, userId)
-      } catch {
-        // Tidak tersambung: pakai salinan terakhir.
-        if (cached) {
-          setState({ kind: 'ready', info: cached, online: false })
+        const result = await serverOrSaved(cached, retry => fetchInfo(d, userId, retry))
+        if ('saved' in result) {
+          // Tidak tersambung: pakai salinan terakhir.
+          setState({ kind: 'ready', info: result.saved, online: false })
           outbox.setReachable(false)
-        } else {
-          setState({ kind: 'failed', message: 'Tidak tersambung ke server, dan kasir ini belum pernah dibuka di tablet ini. Sambungkan internet sekali dulu.' })
+          return
         }
+        server = result.fresh
+      } catch {
+        setState({ kind: 'failed', message: 'Tidak tersambung ke server, dan kasir ini belum pernah dibuka di tablet ini. Sambungkan internet sekali dulu.' })
         return
       }
       // Tidak terlihat berarti dicabut, dihapus, atau akun ini tidak punya akses ke outletnya.

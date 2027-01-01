@@ -1,5 +1,8 @@
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Pencil } from 'lucide-react'
 import Link from 'next/link'
+import { Fragment } from 'react'
+import { ActionForm } from '@/components/action-form'
+import { CancelLink, Confirm } from '@/components/overlay'
 import { PageTitle } from '@/components/page-title'
 import { ShiftRecapButton } from '@/components/shift-recap'
 import { OutletPicker, pickOutlet, type PickerOutlet } from '@/components/outlet-picker'
@@ -10,7 +13,17 @@ import { cashDifference, formatBusinessDate, type ShiftRow } from '@/lib/shifts'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
-import { shiftRecap } from './actions'
+import { correctShiftCash, shiftRecap } from './actions'
+
+interface Correction {
+  id: string
+  shift_id: string
+  old_counted: number
+  new_counted: number
+  reason: string
+  corrected_by: string
+  corrected_at: string
+}
 
 /** Shift: hari bisnis yang sedang terbuka dan riwayat shift per outlet. Shift dibuka dan ditutup dari perangkat kasir. */
 export default async function ShiftPage({
@@ -18,7 +31,7 @@ export default async function ShiftPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ outlet?: string }>
+  searchParams: Promise<{ outlet?: string; koreksi?: string }>
 }) {
   const { id } = await params
   const search = await searchParams
@@ -50,7 +63,7 @@ export default async function ShiftPage({
   const [days, shifts, devices, canClose, canView] = await Promise.all([
     supabase
       .from('business_days')
-      .select('id, business_date, opened_at, closed_at, late_data')
+      .select('id, business_date, opened_at, closed_at, reopened_at, late_data')
       .eq('outlet_id', outletId)
       .order('business_date', { ascending: false })
       .limit(14),
@@ -74,7 +87,16 @@ export default async function ShiftPage({
 
   const tz = outlet.timezone
   const all = shifts.data as ShiftRow[]
-  const people = [...new Set(all.flatMap(s => [s.opened_by, s.closed_by]).filter((u): u is string => !!u))]
+  const corrections = all.length
+    ? await supabase
+        .from('shift_cash_corrections')
+        .select('id, shift_id, old_counted, new_counted, reason, corrected_by, corrected_at')
+        .in('shift_id', all.map(s => s.id))
+        .order('corrected_at')
+    : { data: [], error: null }
+  if (corrections.error) throw new Error('Data tidak bisa dimuat')
+  const fixes = corrections.data as Correction[]
+  const people = [...new Set([...all.flatMap(s => [s.opened_by, s.closed_by]), ...fixes.map(f => f.corrected_by)].filter((u): u is string => !!u))]
   const profiles = people.length ? await supabase.from('profiles').select('user_id, full_name').in('user_id', people) : { data: [] }
   const nameOf = new Map((profiles.data ?? []).map(p => [p.user_id as string, (p.full_name as string | null) ?? '—']))
   const deviceOf = new Map(devices.data.map(d => [d.id as string, d.number as number]))
@@ -86,6 +108,26 @@ export default async function ShiftPage({
   const canSettle = canClose.data === true
   // Rekap chat butuh data penjualan shift, jadi hanya untuk yang boleh Lihat Penjualan.
   const canRecap = canView.data === true
+  // Hitungan kas bisa dikoreksi selama hari bisnisnya belum di-Settlement (atau sudah dibuka ulang).
+  const unsettled = new Set(days.data.filter(d => !d.closed_at || d.reopened_at).map(d => d.id as string))
+  const canCorrect = (shift: ShiftRow) => canSettle && !!shift.closed_at && unsettled.has(shift.business_day_id)
+  const pageHref = `/usaha/${id}/shift?outlet=${outletId}`
+  const correcting = all.find(s => s.id === search.koreksi && canCorrect(s))
+  const showActions = canRecap || all.some(canCorrect)
+  const history = (shiftId: string) => {
+    const list = fixes.filter(f => f.shift_id === shiftId)
+    return list.length === 0 ? null : (
+      <ul className="small space-y-1 font-sans whitespace-normal text-ink-muted" aria-label="Riwayat Koreksi Kas">
+        {list.map(f => (
+          <li key={f.id}>
+            Dikoreksi dari <span className="font-mono">{formatRupiah(Number(f.old_counted))}</span> ke{' '}
+            <span className="font-mono">{formatRupiah(Number(f.new_counted))}</span>: {f.reason} ({nameOf.get(f.corrected_by) ?? '—'},{' '}
+            {formatDateTime(f.corrected_at, tz)})
+          </li>
+        ))}
+      </ul>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -176,6 +218,15 @@ export default async function ShiftPage({
                     </>
                   )}
                 </dl>
+                {fixes.some(f => f.shift_id === shift.id) && <div className="border-t border-line p-3">{history(shift.id)}</div>}
+                {canCorrect(shift) && (
+                  <div className="border-t border-line p-3">
+                    <Link href={`${pageHref}&koreksi=${shift.id}`} scroll={false} className="btn w-full">
+                      <Pencil className="size-4" aria-hidden="true" />
+                      Koreksi Hitungan Kas
+                    </Link>
+                  </div>
+                )}
                 {canRecap && shift.closed_at && (
                   <div className="border-t border-line p-3 [&>.btn]:w-full">
                     <ShiftRecapButton load={shiftRecap.bind(null, id, shift.id)} />
@@ -204,9 +255,9 @@ export default async function ShiftPage({
               <th scope="col" className="text-right">Kas Seharusnya</th>
               <th scope="col" className="text-right">Kas Dihitung</th>
               <th scope="col" className="text-right">Selisih</th>
-              {canRecap && (
+              {showActions && (
                 <th scope="col">
-                  <span className="sr-only">Rekap</span>
+                  <span className="sr-only">Tindakan</span>
                 </th>
               )}
             </tr>
@@ -216,56 +267,78 @@ export default async function ShiftPage({
               const diff = cashDifference(shift)
               const date = dateOf.get(shift.business_day_id)
               return (
-                <tr key={shift.id}>
-                  <td className="whitespace-nowrap">
-                    {date ? formatBusinessDate(date) : '—'}
-                    {lateDays.has(shift.business_day_id) && (
-                      <span className="tag mt-1 block w-fit" title="Ada shift atau penjualan yang masuk setelah hari ini di-Settlement.">
-                        Ada Data Susulan
-                      </span>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap">
-                    <span className="font-semibold">Shift {shift.number}</span>
-                    <span className="small block font-mono text-ink-muted">{deviceNumber(deviceOf.get(shift.device_id) ?? 0)}</span>
-                    {(shift.offline || shift.conflict) && (
-                      <span className="mt-1 flex gap-1">
-                        {shift.offline && <span className="tag">Offline</span>}
-                        {shift.conflict && (
-                          <span className="tag border-error text-error" title="Dibuka offline saat shift lain sudah terbuka di outlet ini.">
-                            Bentrok
-                          </span>
+                <Fragment key={shift.id}>
+                  <tr>
+                    <td className="whitespace-nowrap">
+                      {date ? formatBusinessDate(date) : '—'}
+                      {lateDays.has(shift.business_day_id) && (
+                        <span className="tag mt-1 block w-fit" title="Ada shift atau penjualan yang masuk setelah hari ini di-Settlement.">
+                          Ada Data Susulan
+                        </span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap">
+                      <span className="font-semibold">Shift {shift.number}</span>
+                      <span className="small block font-mono text-ink-muted">{deviceNumber(deviceOf.get(shift.device_id) ?? 0)}</span>
+                      {(shift.offline || shift.conflict) && (
+                        <span className="mt-1 flex gap-1">
+                          {shift.offline && <span className="tag">Offline</span>}
+                          {shift.conflict && (
+                            <span className="tag border-error text-error" title="Dibuka offline saat shift lain sudah terbuka di outlet ini.">
+                              Bentrok
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <span className="font-mono">{formatTime(shift.opened_at, tz)}</span>
+                      <span className="small block text-ink-muted">{nameOf.get(shift.opened_by) ?? '—'}</span>
+                    </td>
+                    <td>
+                      {shift.closed_at ? (
+                        <>
+                          <span className="font-mono">{formatTime(shift.closed_at, tz)}</span>
+                          <span className="small block text-ink-muted">{nameOf.get(shift.closed_by ?? '') ?? '—'}</span>
+                        </>
+                      ) : (
+                        <span className="tag tag-ok">Terbuka</span>
+                      )}
+                    </td>
+                    <td className="text-right font-mono">{formatRupiah(shift.opening_cash)}</td>
+                    <td className="text-right font-mono">{shift.expected_cash === null ? '—' : formatRupiah(shift.expected_cash)}</td>
+                    <td className="text-right font-mono">{shift.counted_cash === null ? '—' : formatRupiah(shift.counted_cash)}</td>
+                    <td className={`text-right font-mono ${diff ? 'text-error' : ''}`}>
+                      {diff === null ? '—' : diff > 0 ? `+${formatRupiah(diff)}` : diff < 0 ? `−${formatRupiah(-diff)}` : formatRupiah(0)}
+                    </td>
+                    {showActions && (
+                      <td className="text-right whitespace-nowrap">
+                        {canCorrect(shift) && (
+                          <Link
+                            href={`${pageHref}&koreksi=${shift.id}`}
+                            scroll={false}
+                            className="btn btn-ghost btn-icon tip tip-left"
+                            aria-label={`Koreksi Hitungan Kas Shift ${shift.number}`}
+                            data-tip="Koreksi Hitungan Kas"
+                          >
+                            <Pencil className="size-4" aria-hidden="true" />
+                          </Link>
                         )}
-                      </span>
+                        {canRecap && shift.closed_at && <ShiftRecapButton load={shiftRecap.bind(null, id, shift.id)} icon />}
+                      </td>
                     )}
-                  </td>
-                  <td>
-                    <span className="font-mono">{formatTime(shift.opened_at, tz)}</span>
-                    <span className="small block text-ink-muted">{nameOf.get(shift.opened_by) ?? '—'}</span>
-                  </td>
-                  <td>
-                    {shift.closed_at ? (
-                      <>
-                        <span className="font-mono">{formatTime(shift.closed_at, tz)}</span>
-                        <span className="small block text-ink-muted">{nameOf.get(shift.closed_by ?? '') ?? '—'}</span>
-                      </>
-                    ) : (
-                      <span className="tag tag-ok">Terbuka</span>
-                    )}
-                  </td>
-                  <td className="text-right font-mono">{formatRupiah(shift.opening_cash)}</td>
-                  <td className="text-right font-mono">{shift.expected_cash === null ? '—' : formatRupiah(shift.expected_cash)}</td>
-                  <td className="text-right font-mono">{shift.counted_cash === null ? '—' : formatRupiah(shift.counted_cash)}</td>
-                  <td className={`text-right font-mono ${diff ? 'text-error' : ''}`}>
-                    {diff === null ? '—' : diff > 0 ? `+${formatRupiah(diff)}` : diff < 0 ? `−${formatRupiah(-diff)}` : formatRupiah(0)}
-                  </td>
-                  {canRecap && <td className="w-12 text-right">{shift.closed_at && <ShiftRecapButton load={shiftRecap.bind(null, id, shift.id)} icon />}</td>}
-                </tr>
+                  </tr>
+                  {fixes.some(f => f.shift_id === shift.id) && (
+                    <tr>
+                      <td colSpan={showActions ? 9 : 8}>{history(shift.id)}</td>
+                    </tr>
+                  )}
+                </Fragment>
               )
             })}
             {all.length === 0 && (
               <tr>
-                <td colSpan={canRecap ? 9 : 8} className="small py-6 text-center text-ink-muted">
+                <td colSpan={showActions ? 9 : 8} className="small py-6 text-center text-ink-muted">
                   Belum ada shift. Shift dibuka dari perangkat kasir yang terpasang di outlet ini.
                 </td>
               </tr>
@@ -274,6 +347,29 @@ export default async function ShiftPage({
         </table>
       </div>
 
+      {correcting && (
+        <Confirm title="Koreksi Hitungan Kas" closeHref={pageHref}>
+          <p className="small text-ink-muted">
+            Shift {correcting.number}. Tersimpan sekarang: <span className="font-mono text-ink">{formatRupiah(correcting.counted_cash ?? 0)}</span>,
+            kas seharusnya <span className="font-mono text-ink">{formatRupiah(correcting.expected_cash ?? 0)}</span>. Angka lama, alasan, dan nama Anda
+            tetap tercatat.
+          </p>
+          <ActionForm action={correctShiftCash} submit="Simpan Koreksi" extra={<CancelLink href={pageHref} />}>
+            <input type="hidden" name="business" value={id} />
+            <input type="hidden" name="outlet" value={outletId} />
+            <input type="hidden" name="shift" value={correcting.id} />
+            <label className="block">
+              Kas Dihitung yang Benar
+              <input name="counted" className="field font-mono" inputMode="numeric" autoComplete="off" required />
+              <span className="hint">Dalam rupiah. Isi 0 bila laci kosong.</span>
+            </label>
+            <label className="block">
+              Alasan
+              <textarea name="reason" className="field" rows={2} maxLength={280} required />
+            </label>
+          </ActionForm>
+        </Confirm>
+      )}
     </div>
   )
 }
