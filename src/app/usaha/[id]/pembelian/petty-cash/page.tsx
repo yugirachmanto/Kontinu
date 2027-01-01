@@ -2,7 +2,7 @@ import { Download, Paperclip, Settings, TriangleAlert } from 'lucide-react'
 import Link from 'next/link'
 import { PageTitle } from '@/components/page-title'
 import { cents } from '@/lib/payments'
-import { entryFlow, entryKindLabel, entryStatusLabel, topupStatusLabel } from '@/lib/petty'
+import { entryFlow, entryKindLabel, expenseTitle, entryStatusLabel, topupStatusLabel } from '@/lib/petty'
 import { formatDay, rupiah } from '@/lib/purchasing'
 import { PURCHASE_BUCKET } from '@/lib/receiving'
 import { OutletLinks } from '../outlet-links'
@@ -113,7 +113,7 @@ export default async function PettyCashPage({
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="min-w-0 flex-1 basis-full sm:basis-0">
                     <span className="block font-semibold">
-                      {p.category ?? 'Bayar Vendor'} <span className="small font-mono font-normal">{p.number}</span>
+                      {expenseTitle(p) ?? 'Bayar Vendor'} <span className="small font-mono font-normal">{p.number}</span>
                     </span>
                     <span className="small text-ink-muted">
                       {formatDay(p.date)} · {p.note ?? 'tanpa keterangan'} · masuk AP - PC {rupiah(p.ap)} · {p.by}
@@ -193,7 +193,7 @@ export default async function PettyCashPage({
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="min-w-0 flex-1 basis-full sm:basis-0">
                       <span className="block font-semibold">
-                        {e.category && e.kind === 'expense' ? e.category : entryKindLabel[e.kind]}{' '}
+                        {(e.kind === 'expense' && expenseTitle(e)) || entryKindLabel[e.kind]}{' '}
                         <span className="small font-mono font-normal">{e.number}</span>{' '}
                         {entryStatusLabel[e.status] && <span className="tag">{entryStatusLabel[e.status]}</span>}
                       </span>

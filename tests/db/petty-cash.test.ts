@@ -238,6 +238,86 @@ describe('sumber pembayaran vendor (butir 48)', () => {
   })
 })
 
+describe('biaya tambahan pembelian (butir 44, 59-60, 70)', () => {
+  let n = 0
+  /** GR 1 KG senilai Rp100.000 untuk item baru: Rp100 per gram. */
+  const received = async () => {
+    n += 1
+    const uom = (await one(users.owner, `select id from uoms where business_id = '${business}' and name = 'KG'`)).id as string
+    const gram = (await one(users.owner, `select id from uoms where business_id = '${business}' and name = 'GRAM'`)).id as string
+    const kering = (await one(users.owner, `select id from item_categories where business_id = '${business}' and name = 'Bahan Kering'`)).id as string
+    const item = (await one(users.owner, `insert into items (business_id, code, name, category_id, stock_uom_id) values ('${business}', 'BT-${n}', 'Barang ${n}', '${kering}', '${gram}') returning id`)).id as string
+    await as(users.owner, `insert into item_purchase_uoms (business_id, item_id, uom_id, factor, valid_from) values ('${business}', '${item}', '${uom}', 1000, '2026-01-01')`)
+    const vendor = (await one(users.owner, `insert into vendors (business_id, name) values ('${business}', 'Vendor BT ${n}') returning id`)).id as string
+    const receipt = (
+      await one(users.owner, `select save_goods_receipt('${outlet}', null, null, '${vendor}', 'beli langsung', null, ${q([{ item_id: item, uom_id: uom, qty: 1, total_price: 100000 }])}) as id`)
+    ).id as string
+    const nota = `${business}/${outlet}/gr/${receipt}/foto-uji-nota.jpg`
+    await as(users.owner, `insert into storage.objects (bucket_id, name) values ('purchase-docs', '${nota}')`)
+    await as(users.owner, `select add_receipt_photo('${receipt}', 'nota', '${nota}', null)`)
+    await as(users.owner, `select submit_goods_receipt('${receipt}')`)
+    return { item, receipt }
+  }
+  const extra = async (receipt: string, amount: number, user = users.manager) => {
+    const header = { receipt_id: receipt, amount, note: 'parkir', photo_path: await upload(user) }
+    return (await one(user, `select record_petty_expense('${outlet}', ${q(header)}) as id`)).id as string
+  }
+  const scalar = async (sql: string) => Number((await db.query<{ v: string }>(`select (${sql}) as v`)).rows[0]!.v)
+  const average = (item: string) => scalar(`select app.item_cost('${outlet}', '${item}', app.today() + 1)`)
+  const stockValue = (item: string) =>
+    scalar(`select coalesce(sum(debit - credit), 0) from journal_lines where account_id = app.item_purchase_account('${item}')`)
+
+  it('stok utuh: seluruhnya menaikkan Moving Average; stok terpakai ke Selisih Harga Beli', async () => {
+    const { item, receipt } = await received()
+    const start = await stockValue(item)
+    await extra(receipt, 20000)
+    expect(await average(item)).toBeCloseTo(120, 4)
+    expect((await stockValue(item)) - start).toBe(20000)
+    expect(await account('ppv')).toBe(0)
+
+    await db.exec(`insert into stock_movements (business_id, outlet_id, item_id, kind, qty, occurred_on, created_by)
+      values ('${business}', '${outlet}', '${item}', 'usage', -500, app.today(), '${users.owner}')`)
+    const before = await state()
+    const late = await extra(receipt, 10000)
+    expect(await average(item)).toBeCloseTo(130, 4)
+    expect((await stockValue(item)) - start).toBe(25000)
+    expect(await account('ppv')).toBe(5000)
+    const seen = await view()
+    expect(seen.entries[0]).toMatchObject({ kind: 'expense', category: null, amount: 10000 })
+    expect(seen.entries[0].receipt).toMatch(/^GR-/)
+    expect(seen.receipts.map((r: { id: string }) => r.id)).toContain(receipt)
+
+    await as(users.manager, `select cancel_petty_expense('${late}', 'salah catat')`)
+    expect(await average(item)).toBeCloseTo(120, 4)
+    expect((await stockValue(item)) - start).toBe(20000)
+    expect(await account('ppv')).toBe(0)
+    expect(await state()).toEqual(before)
+  })
+
+  it('batal GR: stok keluar senilai barang dan biaya; biayanya jadi Beban Ongkir', async () => {
+    const { item, receipt } = await received()
+    // Akunnya dipakai bersama: ukur selisih terhadap saldo sebelum GR ini.
+    const start = (await stockValue(item)) - 100000
+    const paid = await extra(receipt, 8000)
+    const before = await state()
+    await as(users.owner, `select cancel_goods_receipt('${receipt}', 'salah barang')`)
+    expect(await stockValue(item)).toBe(start)
+    expect(await scalar(`select app.stock_balance('${outlet}', '${item}')`)).toBe(0)
+    expect(await account('freight_expense')).toBe(8000)
+    // Pembayarannya tetap.
+    expect(await state()).toEqual(before)
+    expect(await fails(() => as(users.manager, `select cancel_petty_expense('${paid}', 'x')`))).toMatch(/tidak dibatalkan/)
+    expect(await fails(() => extra(receipt, 1000))).toMatch(/tidak tersedia/)
+  })
+
+  it('kasir dan usaha lain tidak bisa', async () => {
+    const { receipt } = await received()
+    expect(await fails(() => extra(receipt, 1000, users.cashier))).toMatch(/izin|security/)
+    expect(await rows(users.otherOwner, 'select * from goods_receipt_extra_costs')).toHaveLength(0)
+    expect(await fails(() => rows(null, 'select * from goods_receipt_extra_costs'))).toMatch(/permission denied/)
+  })
+})
+
 describe('isolasi', () => {
   it('usaha lain, kasir, dan anon tidak melihat atau menulis', async () => {
     for (const user of [users.otherOwner, users.cashier]) {

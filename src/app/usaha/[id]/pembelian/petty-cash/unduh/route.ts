@@ -1,4 +1,4 @@
-import { entryFlow, entryKindLabel, entryStatusLabel, type PettyView } from '@/lib/petty'
+import { entryFlow, entryKindLabel, entryStatusLabel, expenseTitle, type PettyView } from '@/lib/petty'
 import { createClient } from '@/lib/supabase/server'
 import { buildXlsx, type Cell, type Sheet } from '@/lib/xlsx'
 
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
       e.date,
       e.number,
       entryKindLabel[e.kind],
-      [e.category, e.note, e.reason && `Alasan: ${e.reason}`].filter(Boolean).join(' · '),
+      [expenseTitle(e), e.note, e.reason && `Alasan: ${e.reason}`].filter(Boolean).join(' · '),
       number(flow.out),
       number(flow.in),
       e.cash,

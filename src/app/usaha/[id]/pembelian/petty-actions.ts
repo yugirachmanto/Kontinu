@@ -18,7 +18,7 @@ async function call(business: string, name: string, args: Record<string, unknown
 export async function recordExpense(
   business: string,
   outlet: string,
-  header: { date: string; category_id: string; amount: number; note: string; photo_path: string | null },
+  header: { date: string; category_id: string; receipt_id: string; amount: number; note: string; photo_path: string | null },
 ) {
   return call(business, 'record_petty_expense', { target_outlet: outlet, header })
 }
