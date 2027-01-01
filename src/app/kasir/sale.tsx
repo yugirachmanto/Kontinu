@@ -1,7 +1,7 @@
 'use client'
 
 import { ArrowRightLeft, ChefHat, Gift, LayoutGrid, Minus, Pencil, Percent, Plus, Printer, ShoppingBag, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { cashierError } from '@/lib/cashier'
 import { checkIdentity, clampPax, type IdentityMode } from '@/lib/customer'
 import type { ChargeRow } from '@/lib/charges'
@@ -23,6 +23,7 @@ import {
   orderTypeName,
   quickCash,
   replaceLine,
+  searchItems,
   settle,
   type CartLine,
   type DiscountInput,
@@ -352,6 +353,20 @@ const tablesKey = (device: PairedDevice) => `tables:${device.device_id}`
 /** ID aksi meja dari HP pelayan yang sudah diterapkan di tablet ini. */
 const actionsKey = (device: PairedDevice) => `waiter-actions:${device.device_id}`
 
+/** Layar lebar (tablet mendatar, monitor): keranjang tampil di samping menu, bukan di panel. */
+const wideQuery = '(min-width: 1024px)'
+function useWide() {
+  return useSyncExternalStore(
+    change => {
+      const query = window.matchMedia(wideQuery)
+      query.addEventListener('change', change)
+      return () => query.removeEventListener('change', change)
+    },
+    () => window.matchMedia(wideQuery).matches,
+    () => false,
+  )
+}
+
 /** Panel bawah layar untuk pilihan tambahan, keranjang, dan bayar. */
 function Qty({ value, onChange, min = 1 }: { value: number; onChange: (n: number) => void; min?: number }) {
   return (
@@ -403,6 +418,8 @@ export function SaleScreen({
   const [server, setServer] = useState({ seq: 1, queue: 1 })
   const [loadError, setLoadError] = useState('')
   const [category, setCategory] = useState('')
+  const [query, setQuery] = useState('')
+  const wide = useWide()
   const [orderType, setOrderType] = useState<OrderType>('dine_in')
   const [channelId, setChannelId] = useState('')
   const [channelRef, setChannelRef] = useState('')
@@ -1436,6 +1453,7 @@ export function SaleScreen({
       }
       setOrderDiscount(null)
       setNotice('')
+      setQuery('')
       setChannelRef('')
       setCustomer('')
       setWalkPax(1)
@@ -1728,8 +1746,264 @@ export function SaleScreen({
     )
   }
 
+  const searching = query.trim() !== ''
+  const shown = searching ? searchItems(items, query) : items.filter(i => i.category_id === category)
+  const cartTitle = order ? `Meja ${order.table_name}` : `Pesanan · ${orderTypeName[kind]}${channel ? ` ${channel.name}` : ''}`
+  const cartFooter = totals && (
+      <div className="space-y-2">
+        {totals.problem && (
+          <p role="alert" className="small text-error">
+            {totals.problem}
+          </p>
+        )}
+        {online && adjusted && (
+          <div role="alert" className="small space-y-2 text-error">
+            <p>Pesanan online tidak bisa diberi diskon atau compliment.</p>
+            <button type="button" className="btn btn-block" onClick={clearAdjustments}>
+              Hapus Diskon dan Compliment
+            </button>
+          </div>
+        )}
+        {order && message && (
+          <p role="alert" className="small text-error">
+            {message}
+          </p>
+        )}
+        {order && drafts.length > 0 ? (
+          <>
+            <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => void sendKitchen()} disabled={busy}>
+              <ChefHat className="size-5" />
+              {busy ? 'Mengirim…' : `Kirim ke Dapur · ${drafts.reduce((sum, l) => sum + l.qty, 0)} Item`}
+            </button>
+            <p className="small text-center text-ink-muted">Bayar setelah semua item dikirim ke dapur.</p>
+          </>
+        ) : order && tableRejected.length > 0 ? (
+          <p className="small text-error">Ada kiriman ke dapur yang ditolak server. Bereskan di antrean sebelum meja dibayar.</p>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary btn-block btn-lg"
+            onClick={openPay}
+            disabled={Boolean(totals.problem) || (online && adjusted)}
+          >
+            {totals.total === 0 ? 'Lanjut, Tanpa Bayar' : `Bayar ${formatRupiah(totals.total)}`}
+          </button>
+        )}
+      </div>
+  )
+  const cartBody = totals && (
+    <>
+      {notice && (
+        <p role="status" className="small rounded-md border border-line bg-surface-200 px-3 py-2">
+          {notice}
+        </p>
+      )}
+      {!order && kind === 'dine_in' && seatOn && data.tables.length > 0 && (
+        <div className="space-y-2">
+          <p className="font-semibold">
+            Meja <span className="font-normal text-ink-muted">(opsional)</span>
+          </p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Meja">
+            {data.tables.map(t => {
+              const state = stateOf(t)
+              const picked = seatPick?.table.id === t.id
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={picked}
+                  disabled={state === 'cleaning'}
+                  className={`btn ${picked ? 'btn-primary' : ''} ${state !== 'free' && !picked ? 'border-dashed' : ''}`}
+                  onClick={() => {
+                    setSeatConfirm(null)
+                    if (picked) setSeatPick(null)
+                    else if (state === 'free') setSeatPick({ table: t, join: false })
+                    else setSeatConfirm(t)
+                  }}
+                >
+                  {t.name}
+                  {state === 'cleaning' ? ' · Dibersihkan' : state !== 'free' ? ' · Terisi' : ''}
+                </button>
+              )
+            })}
+          </div>
+          {seatConfirm && (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-surface-200 px-3 py-2">
+              <p className="small">Meja {seatConfirm.name} sedang terisi. Gabung ke meja ini?</p>
+              <div className="flex shrink-0 gap-2">
+                <button type="button" className="btn" onClick={() => setSeatConfirm(null)}>
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setSeatPick({ table: seatConfirm, join: true })
+                    setSeatConfirm(null)
+                  }}
+                >
+                  Gabung
+                </button>
+              </div>
+            </div>
+          )}
+          <span className="hint">Kosongkan bila belum tahu; pesanan masuk Belum Dapat Meja dan dipasangkan saat diantar.</span>
+        </div>
+      )}
+      {!order && (
+        <label className="block">
+          {seatOn ? 'Nama Pelanggan' : 'Nama Pelanggan / No. Meja'} <span className="font-normal text-ink-muted">(opsional)</span>
+          <input
+            className="field"
+            value={customer}
+            onChange={e => setCustomer(e.target.value)}
+            maxLength={40}
+            placeholder={seatOn ? 'Misalnya Budi' : 'Misalnya Budi atau Meja 5'}
+            autoComplete="off"
+          />
+          <span className="hint">Dicetak besar di tiket dapur supaya pengantar tahu tujuan pesanan.</span>
+        </label>
+      )}
+      {/* Panel sempit (HP): nama dan harga satu baris penuh, tombol di bawahnya. */}
+      <ul className="@container divide-y divide-line">
+        {cart.map(l => {
+          const item = data.items.get(l.itemId)
+          if (!item && !l.locked) return null
+          const name = lineName(item, l)
+          const mods = lineModifiers(item, l)
+          const line = totals.lines[l.key]
+          const locked = isAdjusted(l)
+          const fixedQty = locked || Boolean(l.locked)
+          return (
+            <li key={l.key} className="flex flex-col gap-2 py-3 @md:flex-row @md:items-start @md:gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">
+                  {name}
+                  {fixedQty && <span className="font-normal text-ink-muted"> ×{l.qty}</span>}
+                  {order && (l.locked ? <span className="tag ml-2 font-normal">Terkirim</span> : <span className="tag ml-2 font-normal">Belum Dikirim</span>)}
+                </p>
+                {mods.length > 0 && <p className="small text-ink-muted">{mods.map(m => m.name).join(', ')}</p>}
+                {l.note && <p className="small italic text-ink-muted">{l.note}</p>}
+                <p className="small font-mono">
+                  {l.compliment || (line?.discount ?? 0) > 0 ? (
+                    <>
+                      <s className="text-ink-muted">{formatRupiah(line?.value ?? 0)}</s>{' '}
+                      {formatRupiah(l.compliment ? 0 : (line?.value ?? 0) - (line?.discount ?? 0))}
+                    </>
+                  ) : (
+                    formatRupiah(linePrice(item, l, channel) * l.qty)
+                  )}
+                </p>
+                {l.discount && (
+                  <p className="small mt-1">
+                    <span className="tag">Diskon {discountLabel(l.discount)}</span>{' '}
+                    <span className="text-ink-muted">{l.discount.reason}</span>
+                  </p>
+                )}
+                {l.compliment && (
+                  <p className="small mt-1">
+                    <span className="tag">{l.compliment.type_name}</span>{' '}
+                    <span className="text-ink-muted">{l.compliment.reason}</span>
+                  </p>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center justify-end gap-1">
+                {item && !l.locked && !locked && (
+                  <button
+                    type="button"
+                    className="btn btn-icon tip tip-left"
+                    data-tip="Ubah Pilihan"
+                    aria-label={`Ubah pilihan ${name}`}
+                    onClick={() => editLine(l)}
+                  >
+                    <Pencil className="size-4" />
+                  </button>
+                )}
+                {!online && (!order || l.locked) && (
+                  <button
+                    type="button"
+                    className={`btn btn-icon tip tip-left ${locked ? 'btn-primary' : ''}`}
+                    data-tip={locked ? 'Ubah Diskon atau Compliment' : 'Diskon atau Compliment'}
+                    aria-label={`Diskon atau compliment ${name}`}
+                    onClick={() => setAdjusting({ line: l.key })}
+                  >
+                    <Percent className="size-4" />
+                  </button>
+                )}
+                {!l.locked && (l.qty === 1 || locked) ? (
+                  <button
+                    type="button"
+                    className="btn btn-icon tip tip-left text-error"
+                    data-tip="Hapus Item"
+                    onClick={() => setQty(l.key, 0)}
+                    aria-label={`Hapus ${name}`}
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                ) : null}
+                {!fixedQty && <Qty value={l.qty} onChange={qty => setQty(l.key, qty)} min={1} />}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      {cart.some(isAdjusted) && (
+        <p className="small text-ink-muted">Jumlah item yang sudah diberi diskon atau compliment dikunci. Hapus potongannya untuk mengubah jumlah.</p>
+      )}
+      {order && sent.length > 0 && (
+        <p className="small text-ink-muted">Item yang sudah dikirim ke dapur tidak bisa dihapus atau diubah jumlahnya.</p>
+      )}
+      {!online && (
+        <button type="button" className="btn btn-block" onClick={() => setAdjusting('order')}>
+          {orderDiscount ? <Percent className="size-4" /> : <Gift className="size-4" />}
+          {orderDiscount ? `Diskon Pesanan ${discountLabel(orderDiscount)} · Ubah` : 'Diskon atau Compliment Pesanan'}
+        </button>
+      )}
+      <dl className="space-y-1 border-t border-line pt-3">
+        {(
+          [
+            ['Subtotal', totals.gross],
+            ...(totals.discount ? [['Diskon', -totals.discount] as const] : []),
+            ...(totals.service ? [['Service', totals.service] as const] : []),
+            ...(totals.tax ? [['Pajak', totals.tax] as const] : []),
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label} className="flex justify-between">
+            <dt className="text-ink-muted">{label}</dt>
+            <dd className="font-mono">{value < 0 ? `−${formatRupiah(-value)}` : formatRupiah(value)}</dd>
+          </div>
+        ))}
+        <div className="flex justify-between font-semibold">
+          <dt>{order && drafts.length > 0 ? 'Total Sementara' : 'Total'}</dt>
+          <dd className="font-mono">{formatRupiah(totals.total)}</dd>
+        </div>
+        {totals.complimentValue > 0 && (
+          <div className="small flex justify-between text-ink-muted">
+            <dt>Compliment (Tidak Ditagih)</dt>
+            <dd className="font-mono">{formatRupiah(totals.complimentValue)}</dd>
+          </div>
+        )}
+      </dl>
+      {order && (
+        <KitchenList
+          entries={tableKitchen.concat(tableRejected)}
+          timezone={timezone}
+          onPrint={(e, key) => void printTickets(e, key)}
+          onRawbt={(e, key) => (hasLanBridge() && stationIp(key) ? () => printKitchen(e, timezone, stationPaper, key) : undefined)}
+          onMarkPrinted={(e, key) => {
+            const meta = e.meta as KitchenMeta
+            const next = markStationPrinted(meta, stationGroups(ticketLines(e)).map(g => g.key), key)
+            if (next.printed && meta.waiter_order_id) inbox.markPrinted(meta.waiter_order_id)
+            void outbox.annotate(e, next)
+          }}
+        />
+      )}
+    </>
+  )
+
   return (
-    <main className="page space-y-4 pb-28 md:max-w-6xl">
+    // Selama mengirim seluruh layar dikunci: item yang ditambah saat itu akan ikut terhapus.
+    <main className={`page space-y-4 md:max-w-6xl lg:max-w-[90rem] ${wide ? '' : 'pb-28'}`} inert={busy}>
       {header}
       {cachedNote}
       {waiterBar}
@@ -1775,6 +2049,8 @@ export function SaleScreen({
       </div>
       )}
 
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-4">
+      <div className="min-w-0 space-y-4">
       {kind === 'online' && (
         <div className="card space-y-3">
           {data.channels.length === 0 ? (
@@ -1801,14 +2077,30 @@ export function SaleScreen({
         </div>
       )}
 
+      {items.length > 0 && (
+        <input
+          type="search"
+          className="field mt-0"
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder="Cari menu…"
+          aria-label="Cari Menu"
+          autoComplete="off"
+          enterKeyHint="search"
+        />
+      )}
+
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
         {data.categories.map(c => (
           <button
             key={c.id}
             type="button"
-            className={`btn shrink-0 ${category === c.id ? 'btn-primary' : ''}`}
-            onClick={() => setCategory(c.id)}
-            aria-pressed={category === c.id}
+            className={`btn shrink-0 ${!searching && category === c.id ? 'btn-primary' : ''}`}
+            onClick={() => {
+              setCategory(c.id)
+              setQuery('')
+            }}
+            aria-pressed={!searching && category === c.id}
           >
             {c.name}
           </button>
@@ -1817,11 +2109,11 @@ export function SaleScreen({
 
       {items.length === 0 ? (
         <EmptyMenu hidden={data.hidden} />
+      ) : shown.length === 0 ? (
+        <p className="small text-ink-muted">Tidak ada menu yang cocok.</p>
       ) : (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {items
-            .filter(i => i.category_id === category)
-            .map(item => {
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+          {shown.map(item => {
               const qty = unsent.get(item.id) ?? 0
               return (
                 <button
@@ -1849,7 +2141,33 @@ export function SaleScreen({
         </div>
       )}
 
-      {count > 0 && totals && (
+      </div>
+
+      {wide && (
+        <aside aria-label="Keranjang" className="card sticky top-4 flex max-h-[calc(100dvh-13rem)] min-h-80 flex-col p-0">
+          {cartBody && count > 0 ? (
+            <>
+              <h2 className="heading border-b border-line px-4 py-3">{cartTitle}</h2>
+              {/* Nama pelanggan di bawah daftar, supaya item pesanan terlihat lebih banyak. */}
+              <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 [&>*]:shrink-0 [&>label]:order-1">{cartBody}</div>
+              <div className="border-t border-line p-4">{cartFooter}</div>
+            </>
+          ) : (
+            <div className="space-y-3 p-4">
+              <h2 className="heading">{cartTitle}</h2>
+              {notice && (
+                <p role="status" className="small rounded-md border border-line bg-surface-200 px-3 py-2">
+                  {notice}
+                </p>
+              )}
+              <p className="small text-ink-muted">Belum ada item. Ketuk menu untuk menambah.</p>
+            </div>
+          )}
+        </aside>
+      )}
+      </div>
+
+      {!wide && count > 0 && totals && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface-100 p-3">
           <button type="button" className="btn btn-primary btn-lg mx-auto flex w-full max-w-md justify-between" onClick={() => setView('cart')}>
             <span className="flex items-center gap-2">
@@ -1922,263 +2240,13 @@ export function SaleScreen({
         </Sheet>
       )}
 
-      {view === 'cart' && totals && !adjusting && !picking && (
-        <Sheet
-          title={order ? `Meja ${order.table_name}` : `Pesanan · ${orderTypeName[kind]}${channel ? ` ${channel.name}` : ''}`}
-          onClose={() => setView('menu')}
-          locked={busy}
-          footer={
-            <div className="space-y-2">
-              {totals.problem && (
-                <p role="alert" className="small text-error">
-                  {totals.problem}
-                </p>
-              )}
-              {online && adjusted && (
-                <div role="alert" className="small space-y-2 text-error">
-                  <p>Pesanan online tidak bisa diberi diskon atau compliment.</p>
-                  <button type="button" className="btn btn-block" onClick={clearAdjustments}>
-                    Hapus Diskon dan Compliment
-                  </button>
-                </div>
-              )}
-              {order && message && (
-                <p role="alert" className="small text-error">
-                  {message}
-                </p>
-              )}
-              {order && drafts.length > 0 ? (
-                <>
-                  <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => void sendKitchen()} disabled={busy}>
-                    <ChefHat className="size-5" />
-                    {busy ? 'Mengirim…' : `Kirim ke Dapur · ${drafts.reduce((sum, l) => sum + l.qty, 0)} Item`}
-                  </button>
-                  <p className="small text-center text-ink-muted">Bayar setelah semua item dikirim ke dapur.</p>
-                </>
-              ) : order && tableRejected.length > 0 ? (
-                <p className="small text-error">Ada kiriman ke dapur yang ditolak server. Bereskan di antrean sebelum meja dibayar.</p>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-block btn-lg"
-                  onClick={openPay}
-                  disabled={Boolean(totals.problem) || (online && adjusted)}
-                >
-                  {totals.total === 0 ? 'Lanjut, Tanpa Bayar' : `Bayar ${formatRupiah(totals.total)}`}
-                </button>
-              )}
-            </div>
-          }
-        >
-          {notice && (
-            <p role="status" className="small rounded-md border border-line bg-surface-200 px-3 py-2">
-              {notice}
-            </p>
-          )}
-          {!order && kind === 'dine_in' && seatOn && data.tables.length > 0 && (
-            <div className="space-y-2">
-              <p className="font-semibold">
-                Meja <span className="font-normal text-ink-muted">(opsional)</span>
-              </p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Meja">
-                {data.tables.map(t => {
-                  const state = stateOf(t)
-                  const picked = seatPick?.table.id === t.id
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      aria-pressed={picked}
-                      disabled={state === 'cleaning'}
-                      className={`btn ${picked ? 'btn-primary' : ''} ${state !== 'free' && !picked ? 'border-dashed' : ''}`}
-                      onClick={() => {
-                        setSeatConfirm(null)
-                        if (picked) setSeatPick(null)
-                        else if (state === 'free') setSeatPick({ table: t, join: false })
-                        else setSeatConfirm(t)
-                      }}
-                    >
-                      {t.name}
-                      {state === 'cleaning' ? ' · Dibersihkan' : state !== 'free' ? ' · Terisi' : ''}
-                    </button>
-                  )
-                })}
-              </div>
-              {seatConfirm && (
-                <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-surface-200 px-3 py-2">
-                  <p className="small">Meja {seatConfirm.name} sedang terisi. Gabung ke meja ini?</p>
-                  <div className="flex shrink-0 gap-2">
-                    <button type="button" className="btn" onClick={() => setSeatConfirm(null)}>
-                      Batal
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => {
-                        setSeatPick({ table: seatConfirm, join: true })
-                        setSeatConfirm(null)
-                      }}
-                    >
-                      Gabung
-                    </button>
-                  </div>
-                </div>
-              )}
-              <span className="hint">Kosongkan bila belum tahu; pesanan masuk Belum Dapat Meja dan dipasangkan saat diantar.</span>
-            </div>
-          )}
-          {!order && (
-            <label className="block">
-              {seatOn ? 'Nama Pelanggan' : 'Nama Pelanggan / No. Meja'} <span className="font-normal text-ink-muted">(opsional)</span>
-              <input
-                className="field"
-                value={customer}
-                onChange={e => setCustomer(e.target.value)}
-                maxLength={40}
-                placeholder={seatOn ? 'Misalnya Budi' : 'Misalnya Budi atau Meja 5'}
-                autoComplete="off"
-              />
-              <span className="hint">Dicetak besar di tiket dapur supaya pengantar tahu tujuan pesanan.</span>
-            </label>
-          )}
-          {/* Panel sempit (HP): nama dan harga satu baris penuh, tombol di bawahnya. */}
-          <ul className="@container divide-y divide-line">
-            {cart.map(l => {
-              const item = data.items.get(l.itemId)
-              if (!item && !l.locked) return null
-              const name = lineName(item, l)
-              const mods = lineModifiers(item, l)
-              const line = totals.lines[l.key]
-              const locked = isAdjusted(l)
-              const fixedQty = locked || Boolean(l.locked)
-              return (
-                <li key={l.key} className="flex flex-col gap-2 py-3 @md:flex-row @md:items-start @md:gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold">
-                      {name}
-                      {fixedQty && <span className="font-normal text-ink-muted"> ×{l.qty}</span>}
-                      {order && (l.locked ? <span className="tag ml-2 font-normal">Terkirim</span> : <span className="tag ml-2 font-normal">Belum Dikirim</span>)}
-                    </p>
-                    {mods.length > 0 && <p className="small text-ink-muted">{mods.map(m => m.name).join(', ')}</p>}
-                    {l.note && <p className="small italic text-ink-muted">{l.note}</p>}
-                    <p className="small font-mono">
-                      {l.compliment || (line?.discount ?? 0) > 0 ? (
-                        <>
-                          <s className="text-ink-muted">{formatRupiah(line?.value ?? 0)}</s>{' '}
-                          {formatRupiah(l.compliment ? 0 : (line?.value ?? 0) - (line?.discount ?? 0))}
-                        </>
-                      ) : (
-                        formatRupiah(linePrice(item, l, channel) * l.qty)
-                      )}
-                    </p>
-                    {l.discount && (
-                      <p className="small mt-1">
-                        <span className="tag">Diskon {discountLabel(l.discount)}</span>{' '}
-                        <span className="text-ink-muted">{l.discount.reason}</span>
-                      </p>
-                    )}
-                    {l.compliment && (
-                      <p className="small mt-1">
-                        <span className="tag">{l.compliment.type_name}</span>{' '}
-                        <span className="text-ink-muted">{l.compliment.reason}</span>
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 items-center justify-end gap-1">
-                    {item && !l.locked && !locked && (
-                      <button
-                        type="button"
-                        className="btn btn-icon tip tip-left"
-                        data-tip="Ubah Pilihan"
-                        aria-label={`Ubah pilihan ${name}`}
-                        onClick={() => editLine(l)}
-                      >
-                        <Pencil className="size-4" />
-                      </button>
-                    )}
-                    {!online && (!order || l.locked) && (
-                      <button
-                        type="button"
-                        className={`btn btn-icon tip tip-left ${locked ? 'btn-primary' : ''}`}
-                        data-tip={locked ? 'Ubah Diskon atau Compliment' : 'Diskon atau Compliment'}
-                        aria-label={`Diskon atau compliment ${name}`}
-                        onClick={() => setAdjusting({ line: l.key })}
-                      >
-                        <Percent className="size-4" />
-                      </button>
-                    )}
-                    {!l.locked && (l.qty === 1 || locked) ? (
-                      <button
-                        type="button"
-                        className="btn btn-icon tip tip-left text-error"
-                        data-tip="Hapus Item"
-                        onClick={() => setQty(l.key, 0)}
-                        aria-label={`Hapus ${name}`}
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    ) : null}
-                    {!fixedQty && <Qty value={l.qty} onChange={qty => setQty(l.key, qty)} min={1} />}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-          {cart.some(isAdjusted) && (
-            <p className="small text-ink-muted">Jumlah item yang sudah diberi diskon atau compliment dikunci. Hapus potongannya untuk mengubah jumlah.</p>
-          )}
-          {order && sent.length > 0 && (
-            <p className="small text-ink-muted">Item yang sudah dikirim ke dapur tidak bisa dihapus atau diubah jumlahnya.</p>
-          )}
-          {!online && (
-            <button type="button" className="btn btn-block" onClick={() => setAdjusting('order')}>
-              {orderDiscount ? <Percent className="size-4" /> : <Gift className="size-4" />}
-              {orderDiscount ? `Diskon Pesanan ${discountLabel(orderDiscount)} · Ubah` : 'Diskon atau Compliment Pesanan'}
-            </button>
-          )}
-          <dl className="space-y-1 border-t border-line pt-3">
-            {(
-              [
-                ['Subtotal', totals.gross],
-                ...(totals.discount ? [['Diskon', -totals.discount] as const] : []),
-                ...(totals.service ? [['Service', totals.service] as const] : []),
-                ...(totals.tax ? [['Pajak', totals.tax] as const] : []),
-              ] as const
-            ).map(([label, value]) => (
-              <div key={label} className="flex justify-between">
-                <dt className="text-ink-muted">{label}</dt>
-                <dd className="font-mono">{value < 0 ? `−${formatRupiah(-value)}` : formatRupiah(value)}</dd>
-              </div>
-            ))}
-            <div className="flex justify-between font-semibold">
-              <dt>{order && drafts.length > 0 ? 'Total Sementara' : 'Total'}</dt>
-              <dd className="font-mono">{formatRupiah(totals.total)}</dd>
-            </div>
-            {totals.complimentValue > 0 && (
-              <div className="small flex justify-between text-ink-muted">
-                <dt>Compliment (Tidak Ditagih)</dt>
-                <dd className="font-mono">{formatRupiah(totals.complimentValue)}</dd>
-              </div>
-            )}
-          </dl>
-          {order && (
-            <KitchenList
-              entries={tableKitchen.concat(tableRejected)}
-              timezone={timezone}
-              onPrint={(e, key) => void printTickets(e, key)}
-              onRawbt={(e, key) => (hasLanBridge() && stationIp(key) ? () => printKitchen(e, timezone, stationPaper, key) : undefined)}
-              onMarkPrinted={(e, key) => {
-                const meta = e.meta as KitchenMeta
-                const next = markStationPrinted(meta, stationGroups(ticketLines(e)).map(g => g.key), key)
-                if (next.printed && meta.waiter_order_id) inbox.markPrinted(meta.waiter_order_id)
-                void outbox.annotate(e, next)
-              }}
-            />
-          )}
+      {!wide && view === 'cart' && totals && !adjusting && !picking && (
+        <Sheet title={cartTitle} onClose={() => setView('menu')} locked={busy} footer={cartFooter}>
+          {cartBody}
         </Sheet>
       )}
 
-      {view === 'cart' && totals && adjusting && (() => {
+      {(view === 'cart' || wide) && totals && adjusting && (() => {
         if (adjusting === 'order') {
           return (
             <AdjustSheet

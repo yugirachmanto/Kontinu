@@ -107,6 +107,15 @@ export function discountLabel(discount: Pick<DiscountInput, 'mode' | 'value'>): 
     : `Rp${discount.value.toLocaleString('id-ID')}`
 }
 
+/** Menu yang namanya memuat semua kata pencarian, tanpa membedakan huruf besar. */
+export function searchItems<T extends { name: string }>(items: readonly T[], query: string): T[] {
+  const words = query.toLocaleLowerCase('id').split(/\s+/).filter(Boolean)
+  return items.filter(i => {
+    const name = i.name.toLocaleLowerCase('id')
+    return words.every(w => name.includes(w))
+  })
+}
+
 /** Harga satu porsi tanpa pilihan tambahan, menurut jenis pesanan. Cermin record_sale. */
 export function unitPrice(item: SellItem, channel: SaleChannel | null): number {
   if (!channel) return item.price
