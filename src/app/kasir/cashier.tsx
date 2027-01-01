@@ -31,6 +31,7 @@ import { OutboxSheet, StatusChip } from './outbox-view'
 import { SaleScreen, cachedMethods } from './sale'
 import { asPosMode, type PosMode } from '@/lib/pos-mode'
 import { asPaper, type PaperMm } from '@/lib/printing/escpos'
+import { unpaidTables, type LocalTableOrder } from '@/lib/table-order'
 import { sendCommand, useOutbox } from './use-outbox'
 
 /** Salinan data outlet di tablet, supaya kasir tetap bisa dibuka tanpa internet. */
@@ -211,6 +212,8 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
   const outbox = useOutbox(device ?? null)
   const [cash, setCash] = useState('')
   const [closing, setClosing] = useState(false)
+  // Meja yang belum dibayar saat Tutup Shift dibuka; hanya peringatan.
+  const [unpaid, setUnpaid] = useState<string[]>([])
   const [closed, setClosed] = useState<ClosedSummary | null>(null)
   const [history, setHistory] = useState(false)
   const [queueOpen, setQueueOpen] = useState(false)
@@ -516,6 +519,11 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
     setCash('')
     setMessage('')
     setClosing(true)
+    setUnpaid([])
+    if (!device) return
+    void getValue<LocalTableOrder[]>(`tables:${device.device_id}`)
+      .then(orders => setUnpaid(unpaidTables(orders ?? [], outbox.entries ?? [])))
+      .catch(() => undefined)
   }
 
   const online = outbox.reachable && state.kind === 'ready' && state.online
@@ -690,6 +698,12 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         {header}
         <form onSubmit={closeShift} className="card space-y-4">
           <h2 className="heading">{shift?.number ? `Tutup Shift ${shift.number}` : info.otherShift && !shift ? `Tutup Shift ${info.otherShift.number}` : 'Tutup Shift'}</h2>
+          {unpaid.length > 0 && (
+            <p role="alert" className="small rounded-md border border-line bg-surface-200 px-3 py-2">
+              <span className="font-semibold">Meja {unpaid.join(', ')} belum bayar.</span> Shift tetap bisa ditutup; tagihannya bisa dibayar di
+              shift berikutnya, dan Settlement baru bisa dilakukan sesudah semuanya dibayar.
+            </p>
+          )}
           {countCash ? (
             <MoneyField
               label="Kas Dihitung"

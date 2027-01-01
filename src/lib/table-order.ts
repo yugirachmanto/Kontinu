@@ -276,6 +276,14 @@ export function openOrders(orders: readonly LocalTableOrder[]): Map<string, Loca
   return new Map(orders.filter(o => o.status === 'open').map(o => [o.table_id, o]))
 }
 
+/** Nama meja yang punya pesanan belum dibayar, urut; meja yang dibuka tanpa item tidak dihitung. */
+export function unpaidTables(orders: readonly LocalTableOrder[], entries: readonly Entry[]): string[] {
+  return [...openOrders(orders).values()]
+    .filter(o => o.drafts.length > 0 || sentLines(entries, billIds(orders, o.id)).length > 0)
+    .map(o => o.table_name)
+    .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))
+}
+
 /**
  * Meja lunas boleh dibuang dari tablet setelah lewat batas; meja terbuka tidak pernah dibuang.
  */

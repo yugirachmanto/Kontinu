@@ -16,6 +16,7 @@ import {
   unsentQtyByItem,
   type SaleChannel,
   type SellItem,
+  searchItems,
 } from '../../src/lib/sale'
 
 const teh: SellItem = {
@@ -155,5 +156,17 @@ describe('angka di tombol menu kasir', () => {
     const counts = unsentQtyByItem([...cart, sent as never])
     expect(counts).toEqual(new Map([['kopi', 4], ['teh', 1]]))
     expect(unsentQtyByItem([sent as never]).size).toBe(0)
+  })
+})
+
+describe('pencarian menu', () => {
+  const menu = [{ name: 'Nasi Goreng Spesial' }, { name: 'Mie Goreng' }, { name: 'Es Teh Manis' }]
+  const found = (q: string) => searchItems(menu, q).map(i => i.name)
+
+  it('semua kata harus ada, urutan dan huruf besar bebas', () => {
+    expect(found('goreng')).toEqual(['Nasi Goreng Spesial', 'Mie Goreng'])
+    expect(found(' SPESIAL nasi ')).toEqual(['Nasi Goreng Spesial'])
+    expect(found('soto')).toEqual([])
+    expect(found('')).toHaveLength(3)
   })
 })

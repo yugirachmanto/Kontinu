@@ -13,6 +13,7 @@ import {
   sentCart,
   sentLines,
   tableCharges,
+  unpaidTables,
   type KitchenMeta,
   type LocalTableOrder,
   type SentLine,
@@ -118,5 +119,29 @@ describe('pesanan meja', () => {
     expect(text).toContain('* tanpa es')
     expect(text).toContain('- Gula Aren')
     expect(text).not.toContain('10000')
+  })
+})
+
+describe('meja belum bayar saat Tutup Shift', () => {
+  const order = (id: string, name: string, over: Partial<LocalTableOrder> = {}): LocalTableOrder => ({
+    id,
+    table_id: name,
+    table_name: name,
+    opened_at: '2026-12-09T05:00:00Z',
+    charges: {} as LocalTableOrder['charges'],
+    drafts: [],
+    status: 'open',
+    ...over,
+  })
+
+  it('memuat meja dengan item terkirim atau belum dikirim, urut nama; kosong dan lunas tidak', () => {
+    const draft = [{ key: 'k', itemId: 'teh', modifierIds: [], qty: 1, note: '' }]
+    const orders = [
+      order('a', 'A10', { drafts: draft }),
+      order('b', 'A2'),
+      order('c', 'A3'),
+      order('d', 'A4', { status: 'paid', drafts: draft }),
+    ]
+    expect(unpaidTables(orders, [kitchen('b', [line()], 'sent')])).toEqual(['A2', 'A10'])
   })
 })
