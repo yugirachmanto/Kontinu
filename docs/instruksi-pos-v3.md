@@ -599,6 +599,7 @@ Rekening vendor dan jatuh tempo (dikonfirmasi pemilik 1 Januari 2027):
 
 - Cara Bayar vendor hanya Bank atau Petty Cash. Tempo isian terpisah, berlaku untuk keduanya; kosong berarti langsung dibayar.
 - Vendor ber-Cara Bayar Bank wajib punya Nama Bank, Nomor Rekening, dan Atas Nama. Vendor lama baru diminta saat datanya diubah.
+- Nama Bank dipilih dari daftar bank di Indonesia (`src/lib/banks.ts`), dengan pilihan Bank Lain untuk diketik sendiri.
 - Jatuh tempo invoice mengikuti yang tertulis di invoice vendor; kalau tidak ada, tanggal invoice ditambah tempo vendor. Ditetapkan saat verifikasi, tidak ikut berubah bila tempo vendor diganti.
 - Keputusan teknis (boleh diubah pemilik): rekening tujuan disimpan di tiap pembayaran bank; di layar pembayaran nomor rekening hanya tampil bagi pemegang Bayar Vendor; kewajiban isi rekening diperiksa aplikasi, bukan database.
 
