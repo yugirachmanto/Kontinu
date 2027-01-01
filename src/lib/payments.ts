@@ -5,6 +5,8 @@ export interface Payables {
   invoices: { id: string; vendor_id: string; number: string; invoice_date: string; payable: number; paid: number }[]
   vendors: { id: string; name: string; credit: number }[]
   accounts: { id: string; name: string }[]
+  /** Saldo Petty Cash; kosong bila pengguna bukan pemegang atau modalnya belum diisi. */
+  petty?: { cash: number; ap: number } | null
   payments: {
     id: string
     kind: 'payment' | 'refund'

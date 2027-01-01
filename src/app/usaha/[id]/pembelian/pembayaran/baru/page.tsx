@@ -33,6 +33,7 @@ export default async function NewPaymentPage({
         today={data.today}
         credit={vendor.credit}
         accounts={data.accounts}
+        petty={data.petty}
         invoices={data.invoices.filter(i => i.vendor_id === vendor.id).map(i => ({ ...i, day: formatDay(i.invoice_date) }))}
       />
     </div>

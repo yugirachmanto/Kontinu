@@ -16,7 +16,7 @@ export interface PaymentInput {
   outlet: string
   vendor: string
   header: { paid_on: string; proof_path: string | null; note: string; excess_reason: string }
-  sources: { account_id: string | null; amount: number }[]
+  sources: { account_id: string | null; petty?: boolean; amount: number }[]
   allocations: { invoice_id: string; amount: number }[]
 }
 

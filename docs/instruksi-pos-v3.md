@@ -637,4 +637,13 @@ Catatan P2c-1 (keputusan teknis, boleh diubah pemilik):
 
 Penegasan butir 56: yang dilunasi saat dana ditransfer hanya AP - PC sebesar yang diajukan, sehingga saldo Petty Cash kembali ke modal utuh. AP - PC dari pengeluaran sesudah pengajuan tetap tercatat dan dibayar di pengajuan berikutnya.
 
+Catatan P2c-2 bagian petty cash (keputusan teknis, boleh diubah pemilik):
+
+- Izin: **Pegang Petty Cash** (bawaan pemilik dan manager), **Setujui Petty Cash** (bawaan pemilik), **Setujui Petty Cash Sendiri** (bawaan pemilik). Aturan menyetujui sendiri juga berlaku untuk pengeluaran di atas batas.
+- Modal, batas, dan saldo awal diisi pemilik; pemetaan kategori ke akun oleh pemegang Kelola Accounting.
+- Batas tanpa foto nota bawaan Rp50.000 per usaha. Foto saldo digital wajib bila saldo digitalnya lebih dari nol.
+- AP - PC memakai akun AP - Employee Reimbursement; Selisih Kas memakai Cash Over / Short.
+- Satu outlet hanya boleh punya satu pengajuan isi ulang yang menunggu. Transfer yang salah catat bisa dibatalkan selama uangnya masih ada di Petty Cash.
+- Belum termasuk: biaya tambahan (butir 59-60) serta Terima dan Bayar (butir 61-63).
+
 Di luar P2c: retur, nota kredit, uang muka vendor, transfer antar outlet, Disbursement (P3).

@@ -7,7 +7,19 @@ import { PURCHASE_BUCKET } from '@/lib/receiving'
 import { browserClient } from '@/lib/supabase/browser'
 
 /** Unggah bukti transfer (foto atau PDF) ke berkas pembelian outlet itu. */
-export function ProofField({ business, outlet, onUploaded }: { business: string; outlet: string; onUploaded: (path: string) => void }) {
+export function ProofField({
+  business,
+  outlet,
+  onUploaded,
+  folder = 'pay',
+  label = 'Unggah Bukti Transfer',
+}: {
+  business: string
+  outlet: string
+  onUploaded: (path: string) => void
+  folder?: 'pay' | 'petty'
+  label?: string
+}) {
   const [name, setName] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -19,7 +31,7 @@ export function ProofField({ business, outlet, onUploaded }: { business: string;
     try {
       const pdf = chosen.type === 'application/pdf'
       const body = pdf ? chosen : await shrink(chosen)
-      const path = `${business}/${outlet}/pay/${crypto.randomUUID()}.${pdf ? 'pdf' : 'jpg'}`
+      const path = `${business}/${outlet}/${folder}/${crypto.randomUUID()}.${pdf ? 'pdf' : 'jpg'}`
       const { error: failed } = await browserClient()
         .storage.from(PURCHASE_BUCKET)
         .upload(path, body, { contentType: pdf ? 'application/pdf' : 'image/jpeg' })
@@ -38,7 +50,7 @@ export function ProofField({ business, outlet, onUploaded }: { business: string;
       <div className="flex flex-wrap items-center gap-3">
         <label className={`btn ${uploading ? 'pointer-events-none opacity-60' : 'cursor-pointer'}`}>
           <Paperclip className="size-4" />
-          {uploading ? 'Mengunggah…' : name ? 'Ganti Bukti' : 'Unggah Bukti Transfer'}
+          {uploading ? 'Mengunggah…' : name ? 'Ganti Berkas' : label}
           <input
             type="file"
             accept="image/*,application/pdf"

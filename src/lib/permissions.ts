@@ -1,6 +1,6 @@
 import type { Role } from './roles'
 
-export const permissions = ['manage_menu', 'manage_tables', 'manage_charges', 'manage_devices', 'run_shift', 'close_day', 'take_payment', 'view_sales', 'view_revenue', 'give_discount', 'give_compliment', 'void_sale', 'reopen_day', 'manage_receipt', 'manage_seating', 'take_order', 'manage_items', 'manage_stock', 'approve_count', 'manage_accounting', 'create_request', 'approve_request', 'manage_purchasing', 'receive_goods', 'verify_invoice', 'pay_vendor'] as const
+export const permissions = ['manage_menu', 'manage_tables', 'manage_charges', 'manage_devices', 'run_shift', 'close_day', 'take_payment', 'view_sales', 'view_revenue', 'give_discount', 'give_compliment', 'void_sale', 'reopen_day', 'manage_receipt', 'manage_seating', 'take_order', 'manage_items', 'manage_stock', 'approve_count', 'manage_accounting', 'create_request', 'approve_request', 'manage_purchasing', 'receive_goods', 'verify_invoice', 'pay_vendor', 'petty_cash', 'approve_petty_cash', 'approve_own_petty_cash'] as const
 export type Permission = (typeof permissions)[number]
 
 export const permissionName: Record<Permission, string> = {
@@ -30,6 +30,9 @@ export const permissionName: Record<Permission, string> = {
   receive_goods: 'Terima Barang',
   verify_invoice: 'Verifikasi Invoice',
   pay_vendor: 'Bayar Vendor',
+  petty_cash: 'Pegang Petty Cash',
+  approve_petty_cash: 'Setujui Petty Cash',
+  approve_own_petty_cash: 'Setujui Petty Cash Sendiri',
 }
 
 /** Peran yang izinnya bisa diatur. Pemilik selalu boleh semuanya. */
@@ -64,6 +67,9 @@ export const defaultPermission: Record<Permission, Record<ConfigurableRole, bool
   receive_goods: { manager: true, cashier: false, waiter: false },
   verify_invoice: { manager: false, cashier: false, waiter: false },
   pay_vendor: { manager: false, cashier: false, waiter: false },
+  petty_cash: { manager: true, cashier: false, waiter: false },
+  approve_petty_cash: { manager: false, cashier: false, waiter: false },
+  approve_own_petty_cash: { manager: false, cashier: false, waiter: false },
 }
 
 export const isPermission = (value: string): value is Permission => (permissions as readonly string[]).includes(value)

@@ -67,6 +67,12 @@ const permissionHelp: Record<Permission, string> = {
     'Mencocokkan invoice vendor dengan barang yang diterima, membatalkan invoice, dan membatalkan GR sesudah tutup hari. Hanya bila Inventory aktif.',
   pay_vendor:
     'Mencatat pembayaran ke vendor, pengembalian lebih bayar, dan membatalkan catatan yang salah di outlet yang boleh diakses. Aplikasi hanya mencatat; transfernya tetap di bank. Hanya bila Inventory aktif.',
+  petty_cash:
+    'Mencatat pengeluaran petty cash, mengajukan isi ulang, dan hitung fisik di outlet yang boleh diakses. Hanya bila Inventory aktif.',
+  approve_petty_cash:
+    'Menyetujui isi ulang dan mencatat transfernya, serta menyetujui atau menolak pengeluaran di atas Batas AP - PC. Hanya bila Inventory aktif.',
+  approve_own_petty_cash:
+    'Boleh menyetujui pengajuan atau catatan petty cash miliknya sendiri. Diperlukan bersama Setujui Petty Cash. Pemilik selalu boleh.',
   reopen_day:
     'Membuka lagi hari terakhir yang sudah di-Settlement (paling lama 7 hari) untuk koreksi, dengan alasan. Settlement berikutnya menyimpan ringkasan versi baru.',
 }
@@ -89,7 +95,7 @@ export default async function PermissionsPage({ params }: { params: Promise<{ id
   const inventory = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta')).has('purchasing_inventory')
   const accounting = activeProducts(subs.data ?? [], todayIn('Asia/Jakarta')).has('accounting')
   const shown = permissions.filter(
-    p => (!['manage_items', 'manage_stock', 'approve_count', 'create_request', 'approve_request', 'manage_purchasing', 'receive_goods', 'verify_invoice'].includes(p) || inventory) && (p !== 'manage_accounting' || accounting),
+    p => (!['manage_items', 'manage_stock', 'approve_count', 'create_request', 'approve_request', 'manage_purchasing', 'receive_goods', 'verify_invoice', 'pay_vendor', 'petty_cash', 'approve_petty_cash', 'approve_own_petty_cash'].includes(p) || inventory) && (p !== 'manage_accounting' || accounting),
   )
 
   const others = members.data.filter(m => m.role !== 'owner' && m.active)

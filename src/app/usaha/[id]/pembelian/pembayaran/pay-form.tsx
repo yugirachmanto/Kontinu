@@ -11,6 +11,7 @@ import { payVendor } from '../payment-actions'
 import { ProofField } from './proof-field'
 
 const CREDIT = 'credit'
+const PETTY = 'petty'
 
 interface Props {
   business: string
@@ -19,13 +20,14 @@ interface Props {
   today: string
   credit: number
   accounts: Payables['accounts']
+  petty?: Payables['petty']
   invoices: (Payables['invoices'][number] & { day: string })[]
 }
 
 /** Bayar satu vendor: pilih invoice, lalu isi sumber dananya. */
-export function PayForm({ business, outlet, vendor, today, credit, accounts, invoices }: Props) {
+export function PayForm({ business, outlet, vendor, today, credit, accounts, petty, invoices }: Props) {
   const router = useRouter()
-  const options = [...accounts.map(a => ({ value: a.id, label: a.name })), ...(credit > 0 ? [{ value: CREDIT, label: `Lebih Bayar Vendor (${rupiah(credit)})` }] : [])]
+  const options = [...accounts.map(a => ({ value: a.id, label: a.name })), ...(petty ? [{ value: PETTY, label: `Petty Cash (${rupiah(petty.cash)})` }] : []), ...(credit > 0 ? [{ value: CREDIT, label: `Lebih Bayar Vendor (${rupiah(credit)})` }] : [])]
   const [rows, setRows] = useState(() => invoices.map(i => ({ picked: false, amount: amountText(cents(i.payable - i.paid)) })))
   const [sources, setSources] = useState([{ key: 0, account: options[0]?.value ?? '', amount: '' }])
   const [date, setDate] = useState(today)
@@ -40,7 +42,7 @@ export function PayForm({ business, outlet, vendor, today, credit, accounts, inv
   // Satu sumber yang dikosongkan berarti sebesar invoice yang dipilih.
   const amountOf = (s: (typeof sources)[number]) => (sources.length === 1 && !s.amount.trim() ? chosen : parseAmount(s.amount) || 0)
   const total = cents(sources.reduce((sum, s) => sum + amountOf(s), 0))
-  const fromBank = sources.some(s => s.account !== CREDIT && amountOf(s) > 0)
+  const fromBank = sources.some(s => s.account !== CREDIT && s.account !== PETTY && amountOf(s) > 0)
   const excess = cents(total - chosen)
   const patch = (key: number, change: Partial<(typeof sources)[number]>) => {
     setDuplicate(false)
@@ -51,9 +53,13 @@ export function PayForm({ business, outlet, vendor, today, credit, accounts, inv
     setError(null)
     const allocations = invoices.flatMap((i, n) => (rows[n]!.picked ? [{ invoice_id: i.id, amount: parseAmount(rows[n]!.amount) }] : []))
     if (allocations.some(a => !(a.amount > 0))) return setError('Isi nominal setiap invoice yang dicentang.')
-    const used = sources.map(s => ({ account_id: s.account === CREDIT ? null : s.account, amount: amountOf(s) }))
+    const used = sources.map(s =>
+      s.account === PETTY ? { account_id: null, petty: true, amount: amountOf(s) } : { account_id: s.account === CREDIT ? null : s.account, amount: amountOf(s) },
+    )
     if (used.some(s => !(s.amount > 0))) return setError('Isi nominal setiap sumber dana.')
     if (excess < 0) return setError('Sumber dana masih kurang dari invoice yang dipilih.')
+    const fromPetty = sources.some(s => s.account === PETTY)
+    if (excess > 0 && fromPetty) return setError('Dengan sumber Petty Cash, total sumber harus sama dengan total invoice.')
     if (excess > 0 && !reason.trim()) return setError('Isi alasan lebih bayar.')
     if (fromBank && !proof) return setError('Unggah bukti transfer dulu.')
     start(async () => {
@@ -158,6 +164,9 @@ export function PayForm({ business, outlet, vendor, today, credit, accounts, inv
           Tambah Sumber
         </button>
       </div>
+      {petty && sources.some(s => s.account === PETTY && amountOf(s) > petty.cash) && (
+        <p className="small text-ink-muted">Saldo Petty Cash tidak cukup. Sisanya tercatat di AP - PC.</p>
+      )}
       {excess > 0 && (
         <label className="block">
           Alasan Lebih Bayar
