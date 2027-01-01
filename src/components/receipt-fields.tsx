@@ -1,7 +1,7 @@
 'use client'
 
 import { ImageUp, Printer, Trash2 } from 'lucide-react'
-import { printDocs } from '@/app/kasir/print'
+import { printJobs } from '@/app/kasir/print'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { paperDots, renderPlainText, withPaper, type PaperMm, type RasterImage } from '@/lib/printing/escpos'
 import { logoSize, rasterBytes, rasterDot, toRaster } from '@/lib/printing/logo'
@@ -212,11 +212,11 @@ export function ReceiptFields({ business, outlet, initial, paper = 58 }: { busin
           {logo && <LogoCanvas image={logo} dots={paperDots(paper)} className="mx-auto mb-1 block" />}
           <pre className="overflow-hidden font-[ui-monospace,Consolas,monospace] text-[11px] leading-[15px]">{afterLogo}</pre>
         </div>
-        <button type="button" className="btn btn-block mt-3" onClick={() => printDocs([withPaper(sampleReceipt(business, outlet, header), paper)])}>
+        <button type="button" className="btn btn-block mt-3" onClick={() => void printJobs([{ doc: withPaper(sampleReceipt(business, outlet, header), paper) }])}>
           <Printer className="size-4" />
           Cetak Contoh
         </button>
-        <p className="hint">Dari tablet dengan RawBT. Belum perlu disimpan.</p>
+        <p className="hint">Dari tablet dengan RawBT atau aplikasi Kasir Windows. Belum perlu disimpan.</p>
       </figure>
     </div>
   )

@@ -1,0 +1,24 @@
+{
+  "name": "kontinu-kasir-windows",
+  "productName": "Kontinu Kasir",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aplikasi kasir Kontinu untuk Windows",
+  "author": "Kontinu",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "id.kontinu.kasir",
+    "files": ["*.js", "*.html", "*.ps1", "package.json"],
+    "win": { "target": ["nsis", "portable"] },
+    "nsis": { "artifactName": "Kontinu-Kasir-Pasang-${version}.exe" },
+    "portable": { "artifactName": "Kontinu-Kasir-${version}.exe" }
+  }
+}

@@ -55,6 +55,32 @@ describe('cetak printer LAN', () => {
   })
 })
 
+describe('cetak di aplikasi Windows', () => {
+  it('semua cetakan lewat aplikasi, dengan perannya; tidak membuka RawBT', async () => {
+    const sent: { role: string; name?: string; ip?: string }[] = []
+    const location = { href: '' }
+    vi.stubGlobal('window', {
+      location,
+      KontinuWindows: {
+        print: async (message: string) => {
+          const job = JSON.parse(message) as { role: string; name?: string; ip?: string }
+          sent.push({ role: job.role, name: job.name, ip: job.ip })
+          return job.role === 'bar' ? { ok: false, error: 'mati' } : { ok: true }
+        },
+      },
+    })
+    const result = await printJobs([{ doc: doc() }, { doc: doc(), key: 'dapur', name: 'Dapur', ip: '192.168.1.5' }, { doc: doc(), key: 'bar' }])
+    expect(sent).toEqual([
+      { role: 'struk', name: undefined, ip: undefined },
+      { role: 'dapur', name: 'Dapur', ip: '192.168.1.5' },
+      { role: 'bar', name: undefined, ip: undefined },
+    ])
+    expect(result.sent.map(j => j.key)).toEqual([undefined, 'dapur'])
+    expect(result.failed.map(j => j.key)).toEqual(['bar'])
+    expect(location.href).toBe('')
+  })
+})
+
 describe('layar Lunas sesudah cetak', () => {
   const kitchen = ['dapur', 'bar'].map(key => ({ key, doc: doc() }))
   const job = (key: string) => ({ doc: doc(), ip: '192.168.1.5', key, name: key })
