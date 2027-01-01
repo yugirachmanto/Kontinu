@@ -1,0 +1,106 @@
+/**
+ * Bank di Indonesia untuk pilihan rekening: nama lengkap, singkatan, dan kata cari lain.
+ * Yang tidak ada di daftar diketik lewat "Bank Lain".
+ */
+const list: [name: string, short?: string, also?: string][] = [
+  ['Allo Bank Indonesia'],
+  ['Bank Aceh Syariah'],
+  ['Bank Aladin Syariah'],
+  ['Bank Amar Indonesia'],
+  ['Bank Banten'],
+  ['Bank BCA Digital', 'blu'],
+  ['Bank BCA Syariah'],
+  ['Bank Bengkulu'],
+  ['Bank BJB', 'BJB', 'Jawa Barat'],
+  ['Bank BJB Syariah'],
+  ['Bank BTPN Syariah'],
+  ['Bank Bumi Arta'],
+  ['Bank Capital Indonesia'],
+  ['Bank Central Asia', 'BCA'],
+  ['Bank China Construction Bank Indonesia', 'CCB'],
+  ['Bank CIMB Niaga', 'CIMB'],
+  ['Bank Danamon Indonesia', 'Danamon'],
+  ['Bank DBS Indonesia', 'DBS'],
+  ['Bank HSBC Indonesia', 'HSBC'],
+  ['Bank ICBC Indonesia', 'ICBC'],
+  ['Bank Ina Perdana'],
+  ['Bank Jago'],
+  ['Bank Jakarta', 'Bank DKI'],
+  ['Bank Jambi'],
+  ['Bank Jateng', 'Jateng', 'Jawa Tengah'],
+  ['Bank Jatim', 'Jatim', 'Jawa Timur'],
+  ['Bank JTrust Indonesia'],
+  ['Bank Kalbar', 'Kalbar', 'Kalimantan Barat'],
+  ['Bank Kalsel', 'Kalsel', 'Kalimantan Selatan'],
+  ['Bank Kalteng', 'Kalteng', 'Kalimantan Tengah'],
+  ['Bank Kaltimtara', 'Kaltimtara', 'Kalimantan Timur Utara'],
+  ['Bank KB Indonesia', 'KB Bank', 'Bukopin'],
+  ['Bank Lampung'],
+  ['Bank Maluku Malut'],
+  ['Bank Mandiri', 'Mandiri'],
+  ['Bank Mandiri Taspen', 'Mantap'],
+  ['Bank Maspion'],
+  ['Bank Mayapada'],
+  ['Bank Maybank Indonesia', 'Maybank'],
+  ['Bank Mega'],
+  ['Bank Mega Syariah'],
+  ['Bank Mestika'],
+  ['Bank Mizuho Indonesia'],
+  ['Bank MNC Internasional', 'MNC'],
+  ['Bank Muamalat'],
+  ['Bank Nagari', 'Nagari', 'Sumatera Barat Sumbar'],
+  ['Bank Nationalnobu', 'Nobu'],
+  ['Bank Negara Indonesia', 'BNI'],
+  ['Bank Neo Commerce', 'BNC'],
+  ['Bank NTB Syariah'],
+  ['Bank NTT'],
+  ['Bank OCBC Indonesia', 'OCBC', 'NISP'],
+  ['Bank Oke Indonesia'],
+  ['Bank Panin', 'Panin'],
+  ['Bank Panin Dubai Syariah'],
+  ['Bank Papua'],
+  ['Bank Permata', 'Permata'],
+  ['Bank Rakyat Indonesia', 'BRI'],
+  ['Bank Raya Indonesia'],
+  ['Bank Riau Kepri Syariah'],
+  ['Bank Sahabat Sampoerna'],
+  ['Bank Saqu', undefined, 'Jasa Jakarta'],
+  ['Bank Shinhan Indonesia'],
+  ['Bank Sinarmas'],
+  ['Bank SMBC Indonesia', 'SMBC', 'BTPN Jenius'],
+  ['Bank Sulselbar', 'Sulselbar', 'Sulawesi Selatan Barat'],
+  ['Bank Sulteng', 'Sulteng', 'Sulawesi Tengah'],
+  ['Bank Sultra', 'Sultra', 'Sulawesi Tenggara'],
+  ['Bank SulutGo', 'SulutGo', 'Sulawesi Utara Gorontalo'],
+  ['Bank Sumsel Babel', undefined, 'Sumatera Selatan Bangka Belitung'],
+  ['Bank Sumut', 'Sumut', 'Sumatera Utara'],
+  ['Bank Syariah Indonesia', 'BSI'],
+  ['Bank Tabungan Negara', 'BTN'],
+  ['Bank UOB Indonesia', 'UOB'],
+  ['Bank Victoria Internasional'],
+  ['Bank Woori Saudara', 'BWS'],
+  ['BPD Bali'],
+  ['BPD DIY', 'DIY', 'Yogyakarta'],
+  ['Citibank'],
+  ['Krom Bank Indonesia'],
+  ['SeaBank Indonesia', 'SeaBank'],
+  ['Standard Chartered Bank'],
+  ['Superbank Indonesia'],
+]
+
+/** value = yang disimpan dan ditampilkan, misalnya "Bank Central Asia (BCA)". */
+export const banks = list.map(([name, short, also]) => ({
+  value: short && !name.endsWith(short) ? `${name} (${short})` : name,
+  short,
+  keywords: [short, also].filter(Boolean).join(' '),
+}))
+
+/** Nilai pilihan "Bank Lain" pada daftar. */
+export const otherBank = '__lain'
+
+/** Pilihan yang terpilih untuk nama bank yang sudah tersimpan; singkatan seperti "BCA" juga dikenali. */
+export const bankChoice = (saved: string | null | undefined) => {
+  if (!saved) return ''
+  const text = saved.trim().toLowerCase()
+  return banks.find(b => b.value.toLowerCase() === text || b.short?.toLowerCase() === text)?.value ?? otherBank
+}
