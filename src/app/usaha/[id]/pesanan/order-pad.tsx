@@ -12,7 +12,7 @@ import { addLine, linePrice, lineModifiers, modifierProblem, replaceLine, type M
 import type { Seating, TableState } from '@/lib/seating'
 import { browserClient } from '@/lib/supabase/browser'
 import { elapsed, type DiningTable, type LocalTableOrder, type TableArea } from '@/lib/table-order'
-import { waiterRequest, waiterStage, waiterStageName, waiterSubtotal, type WaiterDraft, type WaiterOrder } from '@/lib/waiter-order'
+import { unsentLines, waiterRequest, waiterStage, waiterStageName, waiterSubtotal, type WaiterDraft, type WaiterOrder } from '@/lib/waiter-order'
 import {
   actionStatusName,
   actionTitle,
@@ -289,7 +289,7 @@ export function OrderPad({
     setSending(draft.id)
     setMessage('')
     try {
-      const { error } = await browserClient()
+      const { data, error } = await browserClient()
         .rpc('submit_waiter_order', { request: waiterRequest(draft, outletId) })
         .abortSignal(AbortSignal.timeout(10_000))
       if (error) {
@@ -298,9 +298,30 @@ export function OrderPad({
         return
       }
       const id = draft.id
+      const saved = data as WaiterOrder & { repeated?: boolean }
+      let note = `Pesanan Meja ${draft.table_name} terkirim ke kasir.`
+      // Kiriman ulang: server menyimpan isi yang pertama, jadi perubahan sesudahnya belum terkirim.
+      if (saved.repeated) {
+        const rejected = saved.status === 'rejected'
+        const { extra, fewer } = rejected ? { extra: draft.lines, fewer: false } : unsentLines(draft.lines, saved.items)
+        const less = fewer ? ' Item yang Anda kurangi sudah telanjur terkirim; beri tahu kasir.' : ''
+        if (extra.length > 0) {
+          const next = newId()
+          saveDrafts(list => list.map(d => (d.id === id ? { ...d, id: next, lines: extra } : d)))
+          setActiveId(next)
+          setMessage(
+            rejected
+              ? 'Pesanan ini sebelumnya ditolak kasir. Periksa lalu ketuk Kirim ke Kasir lagi.'
+              : `Pesanan sebelumnya sudah sampai di kasir. Item di bawah ini belum terkirim: periksa lalu ketuk Kirim ke Kasir lagi.${less}`,
+          )
+          void refresh()
+          return
+        }
+        note += less
+      }
       saveDrafts(list => list.filter(d => d.id !== id))
       setActiveId(null)
-      setNotice(`Pesanan Meja ${draft.table_name} terkirim ke kasir.`)
+      setNotice(note)
       setTab('mine')
       void refresh()
     } catch {

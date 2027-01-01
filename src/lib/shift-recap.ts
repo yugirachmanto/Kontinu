@@ -102,9 +102,11 @@ export function localRecapNumbers(entries: readonly Entry[], shiftId: string, me
   let portions = 0
   let discount = 0
   let compliment = 0
+  const sold = new Set<unknown>()
   for (const e of sales) {
     const meta = e.meta as SaleMeta
     const payload = e.payload as SalePayload
+    sold.add(e.payload.id)
     portions += (payload.items ?? []).reduce((sum, i) => sum + i.qty, 0)
     discount += meta.discount ?? 0
     compliment += meta.compliment ?? 0
@@ -113,6 +115,11 @@ export function localRecapNumbers(entries: readonly Entry[], shiftId: string, me
     if (meta.cash) add(cashName, meta.cash)
     // Pesanan kanal online tidak punya pembayaran di kasir: masuk atas nama kanalnya.
     if (!payload.payments?.length && meta.total > 0) add(meta.payment, meta.total)
+  }
+  // Porsi terjual sesudah void, sama seperti hitungan server.
+  for (const e of voids) {
+    const meta = e.meta as { order_id?: string; lines?: Record<string, number> }
+    if (sold.has(meta.order_id)) portions -= Object.values(meta.lines ?? {}).reduce((sum, qty) => sum + qty, 0)
   }
   const order = new Map(methods.map((m, i) => [m.name, i]))
   const payments = [...byName.entries()]

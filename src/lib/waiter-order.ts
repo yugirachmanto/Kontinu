@@ -56,6 +56,28 @@ export function waiterRequest(draft: WaiterDraft, outletId: string) {
   }
 }
 
+/**
+ * Dipakai saat server menjawab pesanan ini sudah pernah diterima (kiriman ulang): bandingkan draf
+ * dengan yang tercatat. `extra` = item draf yang belum tercatat; `fewer` = yang tercatat lebih
+ * banyak daripada draf (item sudah dikurangi di HP sesudah terkirim).
+ */
+export function unsentLines(lines: readonly CartLine[], items: readonly WaiterOrderItem[]) {
+  const keyOf = (id: string, modifiers: readonly string[], note: string) => JSON.stringify([id, [...modifiers].sort(), note.trim()])
+  const recorded = new Map<string, number>()
+  for (const i of items) {
+    const key = keyOf(i.menu_item_id, i.modifiers.map(m => m.id), i.note ?? '')
+    recorded.set(key, (recorded.get(key) ?? 0) + i.qty)
+  }
+  const extra: CartLine[] = []
+  for (const l of lines) {
+    const key = keyOf(l.itemId, l.modifierIds, l.note)
+    const used = Math.min(l.qty, recorded.get(key) ?? 0)
+    recorded.set(key, (recorded.get(key) ?? 0) - used)
+    if (l.qty > used) extra.push({ ...l, qty: l.qty - used })
+  }
+  return { extra, fewer: [...recorded.values()].some(qty => qty > 0) }
+}
+
 /** Baris keranjang dari isi pesanan pelayan, untuk dikirim ke dapur dari tablet kasir. */
 export function waiterLines(items: readonly WaiterOrderItem[]): CartLine[] {
   let cart: CartLine[] = []
