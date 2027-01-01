@@ -629,12 +629,12 @@ Catatan P2c-1 (keputusan teknis, boleh diubah pemilik):
 66. Tanggal dokumen sebelum atau sama dengan opname terakhir hanya lewat **GR Susulan** (alasan wajib). Di kartu stok, pada tanggal dicatat, dua baris: masuk sejumlah GR dengan harga GR, lalu **Koreksi GR Susulan** keluar dengan jumlah dan harga yang sama, merujuk opname yang menyerapnya. Saldo dan Moving Average tidak berubah. Jurnal: Dr Persediaan / Cr Barang Diterima Belum Ditagih, lalu Dr Selisih Persediaan / Cr Persediaan. Saat invoicenya diverifikasi, seluruh selisih harga ke Selisih Persediaan. GR tetap bisa ditagih dan dibayar seperti biasa. Laporan pembelian dan food cost menghitung baris GR Susulan sebagai pembelian.
 67. Akun **Selisih Persediaan** berada di kelompok HPP pada Bagan Akun bawaan.
 
-#### Usulan, belum dikonfirmasi
+#### Dikonfirmasi pemilik (1 Januari 2027)
 
-Tanyakan ke pemilik sebelum dibangun.
+68. **Pengaju dan penyetuju isi ulang:** pemegang petty cash mengajukan, finance atau pemilik menyetujui. Pengaju tidak boleh menyetujui pengajuannya sendiri, kecuali diberi izin terpisah yang diatur pemilik (bawaan mati); pemilik selalu boleh. Riwayat menandai pengajuan yang pengaju dan penyetujunya orang yang sama.
+69. **Pengeluaran petty cash non-stok** memakai kategori awam dan "Lain-lain" (keterangan wajib), tanpa persetujuan per transaksi; Batas AP - PC (butir 55) tetap berlaku. Kategori dipetakan ke akun oleh finance, bukan dipilih staf. Foto nota boleh kosong asal keterangan diisi, hanya sampai batas nominal per usaha; di atas itu foto wajib.
+70. **Ongkos yang notanya menyusul:** porsi stok tersisa ke Persediaan (ikut Moving Average), porsi terpakai ke Selisih Harga Beli (rumus butir 14). Bila satu penerimaan berisi beberapa barang, ongkos dibagi dulu menurut nilai (butir 10). Penjualan yang sudah tercatat tidak dihitung ulang.
 
-- Pemegang petty cash mengajukan isi ulang, finance atau pemilik menyetujui; pengaju tidak boleh menyetujui sendiri, kecuali pemilik.
-- Pengeluaran petty cash non-stok memakai kategori awam dan "Lain-lain" (keterangan wajib), tanpa persetujuan per transaksi. Kategori dipetakan ke akun oleh finance, bukan dipilih staf. Foto nota boleh kosong asal keterangan diisi, hanya sampai batas nominal per usaha.
-- Ongkos yang notanya menyusul: porsi stok tersisa ke Persediaan, porsi terpakai ke Selisih Harga Beli (rumus butir 14).
+Penegasan butir 56: yang dilunasi saat dana ditransfer hanya AP - PC sebesar yang diajukan, sehingga saldo Petty Cash kembali ke modal utuh. AP - PC dari pengeluaran sesudah pengajuan tetap tercatat dan dibayar di pengajuan berikutnya.
 
 Di luar P2c: retur, nota kredit, uang muka vendor, transfer antar outlet, Disbursement (P3).
