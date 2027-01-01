@@ -4,6 +4,7 @@
  * ditandai gagal (Perlu Tindakan) dan bisa dikirim ulang. Fungsi di sini murni; penyimpanannya
  * di offline-db.ts.
  */
+import type { Receipt } from './receipt'
 import type { KitchenMeta, TableChangeMeta } from './table-order'
 import type { VoidMeta } from './void'
 
@@ -30,6 +31,8 @@ export interface SaleMeta {
   /** Diskon dan nilai compliment, untuk rekap shift. Salinan lama: tidak ada. */
   discount?: number
   compliment?: number
+  /** Isi struk untuk Cetak Ulang, tanpa kepala struk. Salinan lama: tidak ada. */
+  receipt?: Omit<Receipt, 'billNumber' | 'pending'>
 }
 
 export interface ShiftMeta {

@@ -1,11 +1,13 @@
 'use client'
 
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Printer } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BillDetail, SalesSummaryCard } from '@/components/bill-detail'
 import { cashierError } from '@/lib/cashier'
 import { formatTime, type PairedDevice } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
+import { withPaper, type PaperMm } from '@/lib/printing/escpos'
+import { receiptDocument, type ReceiptHeader } from '@/lib/receipt'
 import { pendingEntries, type Entry, type LocalShift, type SaleMeta } from '@/lib/outbox'
 import {
   billSelect,
@@ -23,6 +25,7 @@ import {
 } from '@/lib/sales-history'
 import { browserClient } from '@/lib/supabase/browser'
 import { remaining, sourceFromEntry, withQueuedVoids, type RefundOption, type VoidMeta, type VoidSource } from '@/lib/void'
+import { printJobs } from './print'
 import { cachedMethods } from './sale'
 import { Sheet } from './sheet'
 import { sendCommand, type Outbox } from './use-outbox'
@@ -53,6 +56,9 @@ export function ShiftHistory({
   userId,
   canVoid,
   cashEnabled,
+  receiptHeader,
+  receiptPrinter,
+  receiptPaper = 58,
   onBack,
 }: {
   device: PairedDevice
@@ -65,6 +71,11 @@ export function ShiftHistory({
   canVoid: boolean
   /** Tunai aktif di outlet ini; bila tidak, refund tunai hanya untuk struk yang dibayar tunai. */
   cashEnabled: boolean
+  /** Kepala struk saat ini, dipasang ke cetak ulang. */
+  receiptHeader?: ReceiptHeader
+  /** Alamat printer LAN struk; hanya diisi untuk outlet Mode Lengkap. */
+  receiptPrinter?: string
+  receiptPaper?: PaperMm
   onBack: () => void
 }) {
   const entries = useMemo(() => outbox.entries ?? [], [outbox.entries])
@@ -125,6 +136,26 @@ export function ShiftHistory({
 
   const billSource = (bill: SaleBill) => withQueuedVoids(entries, sourceFromBill(bill), true)
 
+  /** Cetak ulang struk yang tersimpan di tablet. Struk yang sudah di-void tidak dicetak ulang. */
+  function reprint(e: Entry | undefined, src: VoidSource | null, billNumber: string, pending: boolean) {
+    const receipt = (e?.meta as SaleMeta | undefined)?.receipt
+    if (!receipt || !src || voidTag(src)) return null
+    return async () => {
+      const doc = withPaper(receiptDocument({ ...receipt, header: receiptHeader, billNumber, pending, copy: true }), receiptPaper)
+      const { failed } = await printJobs([{ doc, ip: receiptPrinter, name: 'Struk' }])
+      if (failed.length) setNotice('Printer struk tidak menjawab. Periksa printer, lalu cetak lagi.')
+    }
+  }
+
+  const printOpen = open
+    ? reprint(
+        entries.find(e => e.kind === 'sale' && e.payload.id === open.order_id),
+        billSource(open),
+        open.number,
+        false,
+      )
+    : null
+
   /** Tersambung dan antrean kosong: kirim langsung, supaya penolakan langsung terlihat. Selain itu antrekan. */
   async function submitVoid(request: Record<string, unknown>, meta: VoidMeta): Promise<string | null> {
     const list = outbox.entries ?? []
@@ -181,6 +212,7 @@ export function ShiftHistory({
               {tabletSales.map(({ entry: e, src }) => {
                 const m = e.meta as SaleMeta
                 const tag = src ? voidTag(src) : ''
+                const print = reprint(e, src, m.bill_number, e.status !== 'sent')
                 return (
                   <li key={e.key} className="flex items-center justify-between gap-3 px-4 py-3">
                     <span className="min-w-0 flex-1">
@@ -194,6 +226,11 @@ export function ShiftHistory({
                       {e.status === 'failed' && <span className="small block text-error">Ditolak: {e.error}</span>}
                     </span>
                     <span className="shrink-0 font-mono">{formatRupiah(m.total + m.cash_rounding)}</span>
+                    {print && (
+                      <button type="button" className="btn btn-icon tip tip-left shrink-0" onClick={() => void print()} data-tip="Cetak Ulang Struk" aria-label={`Cetak ulang struk ${m.bill_number}`}>
+                        <Printer className="size-4" />
+                      </button>
+                    )}
                     {src && voidable(src) && (
                       <button type="button" className="btn btn-danger shrink-0" onClick={() => setVoiding(src)}>
                         Void
@@ -263,7 +300,13 @@ export function ShiftHistory({
                   Void
                 </button>
               )}
-              <button type="button" className="btn btn-lg flex-1" onClick={() => setOpen(null)}>
+              {printOpen && (
+                <button type="button" className="btn btn-lg flex-1" onClick={() => void printOpen()}>
+                  <Printer className="size-4" />
+                  Cetak Ulang
+                </button>
+              )}
+              <button type="button" className={`btn btn-lg ${printOpen ? '' : 'flex-1'}`} onClick={() => setOpen(null)}>
                 Tutup
               </button>
             </div>

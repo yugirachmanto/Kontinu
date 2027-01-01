@@ -1391,6 +1391,8 @@ export function SaleScreen({
           ],
       change: online ? 0 : settlement.change,
     }
+    // Disimpan untuk Cetak Ulang di Riwayat. Kepala struk (berisi logo) dipasang lagi saat mencetak.
+    meta.receipt = { ...receipt, header: undefined }
     // Meja sudah mengirim tiket dapurnya sendiri saat Kirim ke Dapur.
     const kitchen: Omit<OrderKitchen, 'billNumber'> | null = order
       ? null
@@ -1611,7 +1613,7 @@ export function SaleScreen({
 
   if (board && !order) {
     return (
-      <main className="page space-y-4">
+      <main className="page space-y-4 md:max-w-6xl">
         {header}
         {cachedNote}
         {waiterBar}
@@ -1727,7 +1729,7 @@ export function SaleScreen({
   }
 
   return (
-    <main className="page space-y-4 pb-28">
+    <main className="page space-y-4 pb-28 md:max-w-6xl">
       {header}
       {cachedNote}
       {waiterBar}
@@ -1816,7 +1818,7 @@ export function SaleScreen({
       {items.length === 0 ? (
         <EmptyMenu hidden={data.hidden} />
       ) : (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {items
             .filter(i => i.category_id === category)
             .map(item => {
@@ -1924,6 +1926,7 @@ export function SaleScreen({
         <Sheet
           title={order ? `Meja ${order.table_name}` : `Pesanan · ${orderTypeName[kind]}${channel ? ` ${channel.name}` : ''}`}
           onClose={() => setView('menu')}
+          locked={busy}
           footer={
             <div className="space-y-2">
               {totals.problem && (
@@ -2216,6 +2219,7 @@ export function SaleScreen({
         <Sheet
           title={totals.total === 0 ? 'Tanpa Bayar' : `Bayar ${formatRupiah(totals.total)}`}
           onClose={() => setView('cart')}
+          locked={busy}
           footer={
             <div className="space-y-2">
               {message && <p role="alert" className="small text-error">{message}</p>}
