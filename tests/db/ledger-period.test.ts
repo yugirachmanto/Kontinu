@@ -267,17 +267,18 @@ describe('Tutup Bulan sebelum tanggal 4 (jam dipalsukan)', () => {
   })
 
   it('bulan lain juga bisa ditutup lebih awal sebelum tanggal 4', async () => {
-    await setToday('2027-01-02')
+    // Tahun jauh di depan: tes sebelumnya menutup bulan lalu menurut tanggal asli.
+    await setToday('2099-01-02')
     // Satu draf yang belum diputuskan menahan penutupan bulannya.
     await sys(`insert into business_days (id, business_id, outlet_id, business_date, opened_by)
-      values ('00000000-0000-4000-8000-0000000000d1', '${business}', '${outlet1}', '2026-12-10', '${users.owner}')`)
+      values ('00000000-0000-4000-8000-0000000000d1', '${business}', '${outlet1}', '2098-12-10', '${users.owner}')`)
     await sys(`insert into settlements (id, business_id, outlet_id, business_day_id, version, settled_by, checklist, summary)
       values ('00000000-0000-4000-8000-0000000000d2', '${business}', '${outlet1}', '00000000-0000-4000-8000-0000000000d1', 1, '${users.owner}', '{}', '{}')`)
     await sys(`insert into journal_drafts (id, business_id, unit_id, business_day_id, settlement_id, version, journal_date, memo)
-      values ('00000000-0000-4000-8000-0000000000d3', '${business}', '${unit1}', '00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000d2', 1, '2026-12-10', 'Draf')`)
-    expect(await fails(users.owner, `select close_period('${business}', '2026-12-01'::date)`)).toMatch(/1 draf jurnal bulan 12-2026/)
+      values ('00000000-0000-4000-8000-0000000000d3', '${business}', '${unit1}', '00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000d2', 1, '2098-12-10', 'Draf')`)
+    expect(await fails(users.owner, `select close_period('${business}', '2098-12-01'::date)`)).toMatch(/1 draf jurnal bulan 12-2098/)
     await sys(`update journal_drafts set status = 'rejected', reason = 'Uji' where id = '00000000-0000-4000-8000-0000000000d3'`)
-    await as(users.owner, `select close_period('${business}', '2026-12-01'::date)`)
-    expect((await sys(`select how from period_closings where business_id = '${business}' and month = '2026-12-01'`))[0]!.how).toBe('manual')
+    await as(users.owner, `select close_period('${business}', '2098-12-01'::date)`)
+    expect((await sys(`select how from period_closings where business_id = '${business}' and month = '2098-12-01'`))[0]!.how).toBe('manual')
   })
 })
