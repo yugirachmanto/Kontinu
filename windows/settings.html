@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'">
+  <title>Printer</title>
+  <style>
+    body { font: 14px/1.45 'Segoe UI', sans-serif; margin: 0; padding: 20px; color: #111b21; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    p { margin: 0 0 16px; color: #5b6770; }
+    fieldset { border: 1px solid #d8dee2; border-radius: 8px; margin: 0 0 12px; padding: 10px 12px 12px; }
+    legend { font-weight: 600; padding: 0 4px; }
+    select, input { font: inherit; height: 34px; border: 1px solid #c3ccd2; border-radius: 6px; padding: 0 8px; box-sizing: border-box; }
+    select.kind { width: 100%; }
+    .row { display: flex; gap: 8px; margin-top: 8px; }
+    .row select, .row input { flex: 1; }
+    button { font: inherit; height: 34px; border: 1px solid #c3ccd2; border-radius: 6px; background: #fff; padding: 0 14px; cursor: pointer; }
+    button.primary { background: #075e54; border-color: #075e54; color: #fff; }
+    footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>Printer</h1>
+  <p>Pilihan ini tersimpan di device ini. Kosongkan pilihan untuk mengikuti alamat LAN yang diisi di Kontinu.</p>
+  <div id="rows"></div>
+  <footer>
+    <span id="status" role="status"></span>
+    <button id="save" class="primary" type="button">Simpan Printer</button>
+  </footer>
+  <script src="settings.js"></script>
+</body>
+</html>

@@ -463,7 +463,7 @@ Keputusan pemilik 30 Desember 2026: hanya untuk outlet **Mode Lengkap** (tablet)
 - Cetak otomatis: Kirim ke Dapur, Terima pesanan pelayan, dan Bayar. Tiket meja yang sampai di printer ditandai Sudah Tercetak (artinya byte diterima printer, bukan jaminan kertas keluar).
 - Printer tidak menjawab: tiket tetap Belum Tercetak, ada pesan, dan tombol **Cetak lewat RawBT**.
 - Lebar kertas (1 Januari 2027): 58 atau 80 mm per printer di tab Printer, bawaan 58; struk, tiket dapur, tes cetak, dan pratinjau struk mengikutinya.
-- Aplikasi Windows pembungkus (1 Januari 2027, belum dibangun): device kasir ber-OS Windows; sambungan LAN, printer terpasang di Windows (USB/bawaan), atau port COM.
+- Aplikasi Windows (1 Januari 2027, folder `windows/`): pembungkus Electron untuk device kasir ber-OS Windows. Semua cetakan lewat aplikasi (tidak ada RawBT); menu Printer memilih per peran antara printer Windows (USB/bawaan), port COM, atau alamat LAN, tersimpan di device, termasuk untuk Mode Sederhana. Belum diuji di device kasir dan printer sungguhan.
 - Belum ada: tautan unduh APK (perlu APK rilis bertanda tangan), uji di tablet dan printer sungguhan.
 
 ---

@@ -1,5 +1,5 @@
 import { escPosBase64, rawbtUrl, type PrintDocument, type RawbtLinkFormat } from '../../lib/printing/escpos'
-import { hasLanBridge, sendLan } from '../../lib/printing/lan'
+import { canDirect, sendDirect } from '../../lib/printing/lan'
 
 /** Bentuk tautan RawBT yang dipilih di halaman Uji Cetak. */
 export function printFormat(): RawbtLinkFormat {
@@ -22,22 +22,24 @@ export interface PrintJob {
   ip?: string | null
   /** Penanda cetakan, misalnya stall tiket dapur. */
   key?: string
+  /** Nama yang ditampilkan di pengaturan printer aplikasi Windows. */
+  name?: string
 }
 
 /**
- * Cetak ke printer LAN bila berjalan di aplikasi Android dan alamatnya diisi; selain itu lewat
- * RawBT seperti biasa. sent: sampai di printer LAN. failed: tidak sampai. Hasil RawBT tidak
- * bisa diketahui, jadi tidak masuk keduanya.
+ * Cetak langsung: di aplikasi Windows semua cetakan, di aplikasi Android yang alamat LAN-nya
+ * diisi; selain itu lewat RawBT seperti biasa. sent: sampai di printer. failed: tidak sampai.
+ * Hasil RawBT tidak bisa diketahui, jadi tidak masuk keduanya.
  */
 export async function printJobs(jobs: readonly PrintJob[]): Promise<{ sent: PrintJob[]; failed: PrintJob[] }> {
-  const lan = hasLanBridge() ? jobs.filter(j => j.ip) : []
+  const lan = jobs.filter(j => canDirect(j.ip))
   // RawBT dibuka dulu, selagi masih dalam sentuhan pengguna.
   printDocs(jobs.filter(j => !lan.includes(j)).map(j => j.doc))
   const sent: PrintJob[] = []
   const failed: PrintJob[] = []
   for (const job of lan) {
     try {
-      await sendLan(job.ip!, escPosBase64(job.doc))
+      await sendDirect({ ip: job.ip, role: job.key || 'struk', name: job.name }, escPosBase64(job.doc))
       sent.push(job)
     } catch {
       failed.push(job)

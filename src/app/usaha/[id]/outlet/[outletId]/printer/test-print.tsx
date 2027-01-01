@@ -3,13 +3,13 @@
 import { Printer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { escPosBase64, newDocument, withPaper, type PaperMm } from '@/lib/printing/escpos'
-import { hasLanBridge, sendLan } from '@/lib/printing/lan'
+import { hasLanBridge, isWindowsApp, sendDirect } from '@/lib/printing/lan'
 
 /** Cetak percobaan ke tiap printer yang tersimpan. Hanya bisa dari aplikasi Android. */
 export function TestPrint({ printers }: { printers: { name: string; ip: string; paper: PaperMm }[] }) {
   const [inApp, setInApp] = useState<boolean>()
   const [status, setStatus] = useState('')
-  useEffect(() => setInApp(hasLanBridge()), [])
+  useEffect(() => setInApp(hasLanBridge() || isWindowsApp()), [])
 
   if (inApp === undefined || printers.length === 0) return null
   if (!inApp) return <p className="hint">Tes cetak tersedia bila halaman ini dibuka di aplikasi Kontinu Kasir.</p>
@@ -27,7 +27,7 @@ export function TestPrint({ printers }: { printers: { name: string; ip: string; 
       { t: 'feed', lines: 2 },
     )
     try {
-      await sendLan(ip, escPosBase64(withPaper(doc, paper)))
+      await sendDirect({ ip, role: 'tes' }, escPosBase64(withPaper(doc, paper)))
       setStatus(`Terkirim ke ${name}. Periksa kertasnya.`)
     } catch (error) {
       setStatus(`${name}: ${(error as Error).message}`)

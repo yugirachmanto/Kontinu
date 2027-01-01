@@ -67,7 +67,7 @@ import { orderTag, seatProblem, tableState, type Seating, type TableState, type 
 import { kitchenDocuments, receiptDocument, type OrderKitchen, type Receipt, type ReceiptHeader } from '@/lib/receipt'
 import { AdjustSheet, type Adjustment, type ComplimentType } from './adjust'
 import { afterPrint, printDocs, printJobs, ticketsToPrint, type PrintJob, type PrintState } from './print'
-import { hasLanBridge } from '@/lib/printing/lan'
+import { canDirect, hasLanBridge, isWindowsApp } from '@/lib/printing/lan'
 import { resolveStation, stationGroups, stationLabel } from '@/lib/stations'
 import { Sheet } from './sheet'
 import { KitchenList, TableBoard, TableSheet, UnseatedList, printKitchen } from './tables'
@@ -981,10 +981,10 @@ export function SaleScreen({
   /** Cetak tiket dapur meja. Yang sampai di printer LAN langsung ditandai sudah tercetak. */
   async function printTickets(entry: Entry, key?: string) {
     const tickets = kitchenTickets(entry, timezone, key)
-    const { sent, failed } = await printJobs(tickets.map(t => ({ doc: withPaper(t.doc, stationPaper(t.key)), key: t.key, ip: stationIp(t.key) })))
+    const { sent, failed } = await printJobs(tickets.map(t => ({ doc: withPaper(t.doc, stationPaper(t.key)), key: t.key, ip: stationIp(t.key), name: stationLabel(t.name) })))
     if (failed.length) {
       const names = tickets.filter(t => failed.some(j => j.key === t.key)).map(t => stationLabel(t.name))
-      setMessage(`Printer ${names.join(' dan ')} tidak menjawab. Periksa printer, lalu cetak lagi atau lewat RawBT.`)
+      setMessage(`Printer ${names.join(' dan ')} tidak menjawab. Periksa printer, lalu cetak lagi${isWindowsApp() ? '' : ' atau lewat RawBT'}.`)
     }
     if (!sent.length) return
     // Baca ulang: tanda tercetak bisa berubah selagi mengirim.
@@ -1004,7 +1004,7 @@ export function SaleScreen({
       ...(parts.kitchen ?? []).map(k => ({ doc: k.doc, key: k.key, ip: stationIp(k.key), name: stationLabel(k.name) })),
     ]
     const same = (current: Done | null) => current !== null && current.receipt === done.receipt
-    const lan = hasLanBridge() && jobs.some(j => j.ip)
+    const lan = jobs.some(j => canDirect(j.ip))
     if (lan) setDone(current => (same(current) ? { ...current!, printing: true } : current))
     const result = await printJobs(jobs)
     const failed = jobs.filter(j => result.failed.includes(j))
@@ -1415,8 +1415,8 @@ export function SaleScreen({
       const seatInfo = seatTo ? { seat: { table: seatTo.table.name, problem: done.pending ? null : seatProblem(done.seat?.problem, seatTo.table.name) } } : {}
       const unseated = !order && kind === 'dine_in' && seatOn && (!seatTo || Boolean(seatInfo.seat?.problem))
       setDone({ ...done, ...seatInfo, unseated, receipt: doc, ...(ticket ? { kitchen: ticket, kitchenSent: false } : {}) })
-      // Struk selalu; tiket dapur hanya yang punya printer LAN, sisanya lewat tombol seperti biasa.
-      const auto = hasLanBridge() ? (ticket ?? []).filter(k => stationIp(k.key)) : []
+      // Struk selalu; tiket dapur hanya yang bisa dikirim langsung, sisanya lewat tombol seperti biasa.
+      const auto = (ticket ?? []).filter(k => canDirect(stationIp(k.key)))
       void printFromDone({ receipt: doc, kitchen: ticket ?? undefined }, { receipt: true, kitchen: auto })
       setSeatPick(null)
       setSeatConfirm(null)
@@ -1528,9 +1528,11 @@ export function SaleScreen({
               <p className="small text-error">
                 Printer {done.printFailed.map(f => f.name).join(' dan ')} tidak menjawab.
               </p>
-              <button type="button" className="btn btn-block" onClick={() => printDocs(done.printFailed!.map(f => f.doc))}>
-                Cetak lewat RawBT
-              </button>
+              {!isWindowsApp() && (
+                <button type="button" className="btn btn-block" onClick={() => printDocs(done.printFailed!.map(f => f.doc))}>
+                  Cetak lewat RawBT
+                </button>
+              )}
             </div>
           )}
           <div className="grid grid-cols-2 gap-2">
@@ -1553,8 +1555,8 @@ export function SaleScreen({
                 onClick={() => {
                   // Sebelum lengkap, yang sudah sampai di printer LAN tidak dicetak lagi.
                   const left = ticketsToPrint(done)
-                  // RawBT tidak bisa diketahui hasilnya; dengan printer LAN tanda menunggu kiriman sampai.
-                  if (!hasLanBridge() || left.every(k => !stationIp(k.key))) setDone({ ...done, kitchenSent: true })
+                  // RawBT tidak bisa diketahui hasilnya; bila dikirim langsung, tanda menunggu kiriman sampai.
+                  if (left.every(k => !canDirect(stationIp(k.key)))) setDone({ ...done, kitchenSent: true })
                   void printFromDone(done, { kitchen: left })
                 }}
               >
