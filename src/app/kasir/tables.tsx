@@ -84,7 +84,7 @@ export function TableBoard({
                         state === 'free'
                           ? 'border-line bg-surface-200 hover:bg-surface-300'
                           : state === 'cleaning'
-                            ? 'border-dashed border-line bg-surface-100 text-ink-muted'
+                            ? 'border-dashed border-amber bg-surface-200'
                             : 'border-brand bg-surface-300'
                       }`}
                       onClick={() => onPick(t, state)}
@@ -101,10 +101,10 @@ export function TableBoard({
                       ) : state === 'free' ? (
                         <span className="small text-ink-muted">Kosong</span>
                       ) : state === 'cleaning' ? (
-                        <span className="tag tag-warn">Perlu Dibersihkan</span>
+                        <span className="tag tag-warn h-auto py-0.5 leading-tight">Perlu Dibersihkan</span>
                       ) : (
                         <span className="small w-full">
-                          <span className={`tag ${state === 'occupied' ? 'tag-ok' : ''}`}>{state === 'occupied' ? 'Sudah Bayar' : 'Belum Bayar'}</span>
+                          <span className={`tag h-auto py-0.5 leading-tight ${state === 'occupied' ? 'tag-ok bg-surface-200' : ''}`}>{state === 'occupied' ? 'Sudah Bayar' : 'Belum Bayar'}</span>
                           <span className="block text-ink-muted">
                             {seat && elapsed(seat.seated_at, now)}
                             {seat?.linked_table_name ? ` · Gabung ${seat.linked_table_name}` : state === 'billed' && atCashier && ' · perangkat lain'}
