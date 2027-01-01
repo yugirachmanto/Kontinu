@@ -216,4 +216,12 @@ describe('rekening vendor dan jatuh tempo', () => {
     const view = (await one(users.manager, `select vendor_payables('${outlet}') as r`)).r as { vendors: { bank_account: string | null }[] }
     expect(view.vendors.every(v => v.bank_account === null)).toBe(true)
   })
+
+  it('pemegang Bayar Vendor saja membaca nama vendor; tanpa izin tidak', async () => {
+    const names = `select name from vendors where business_id = '${business}'`
+    expect(await rows(users.cashier, names)).toEqual([])
+    await as(users.owner, `select set_member_permission('${business}', '${users.cashier}', 'pay_vendor', true)`)
+    expect(await rows(users.cashier, names)).toEqual([{ name: 'PT Kopi' }])
+    expect(await rows(users.otherOwner, names)).toEqual([])
+  })
 })

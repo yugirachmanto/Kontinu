@@ -24,6 +24,10 @@ export default async function DirectPage({ params, searchParams }: { params: Pro
   const paths = [...new Set(data.rows.map(r => r.photo_path))]
   const links = paths.length ? (await supabase.storage.from(PURCHASE_BUCKET).createSignedUrls(paths, 600)).data : []
   const url = new Map((links ?? []).map(l => [l.path, l.signedUrl]))
+  // Nomor GR hanya jadi tautan bila GR-nya memang boleh dibaca pengguna ini.
+  const receiptIds = data.rows.map(r => r.receipt_id)
+  const readable = receiptIds.length ? (await supabase.from('goods_receipts').select('id').in('id', receiptIds)).data : []
+  const open = new Set((readable ?? []).map(r => r.id))
   const waiting = data.rows.filter(r => !r.reviewed_by && !r.cancelled)
   const rest = data.rows.filter(r => r.reviewed_by || r.cancelled)
   const limits = [
@@ -43,7 +47,7 @@ export default async function DirectPage({ params, searchParams }: { params: Pro
               <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">
-                    {data.can.review ? (
+                    {open.has(r.receipt_id) ? (
                       <Link href={`/usaha/${id}/pembelian/penerimaan/${r.receipt_id}`} className="font-mono text-brand">
                         {r.number}
                       </Link>
