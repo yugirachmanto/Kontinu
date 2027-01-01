@@ -59,6 +59,7 @@ import {
   type TableChangeMeta,
 } from '@/lib/table-order'
 import { getValue, setValue } from '@/lib/offline-db'
+import { serverOrSaved } from '@/lib/saved-first'
 import { nextQueue, nextSeq, pendingEntries, type Entry, type LocalShift, type SaleMeta } from '@/lib/outbox'
 import { browserClient } from '@/lib/supabase/browser'
 import type { RefundOption } from '@/lib/void'
@@ -147,33 +148,33 @@ export async function cachedMethods(device: PairedDevice): Promise<RefundOption[
 }
 
 /** Data menu dan pengaturan dari server, dalam bentuk mentah agar bisa disimpan di tablet. */
-async function fetchRaw(device: PairedDevice): Promise<Raw> {
+async function fetchRaw(device: PairedDevice, retry: boolean): Promise<Raw> {
   const supabase = browserClient()
   const b = device.business_id
   const o = device.outlet_id
   const r = await withTimeout(Promise.all([
-    supabase.from('menu_categories').select('id, name').eq('business_id', b).eq('active', true).order('position').order('name'),
-    supabase.from('menu_items').select('id, category_id, name, price').eq('business_id', b).eq('active', true).order('name'),
-    supabase.from('outlet_menu_items').select('menu_item_id, price, available, station_id').eq('outlet_id', o),
-    supabase.from('modifier_groups').select('id, name, min_select, max_select').eq('business_id', b).eq('active', true),
-    supabase.from('modifiers').select('id, group_id, name, extra_price').eq('business_id', b).eq('active', true).order('position').order('name'),
-    supabase.from('item_modifier_groups').select('menu_item_id, group_id').eq('business_id', b).order('position'),
-    supabase.from('order_type_settings').select('order_type, enabled, queue_number, service_charge').eq('outlet_id', o),
-    supabase.from('sales_channels').select('id, name, markup_bps, rounding_step').eq('business_id', b).order('name'),
-    supabase.from('outlet_sales_channels').select('channel_id').eq('outlet_id', o),
-    supabase.from('channel_item_prices').select('channel_id, menu_item_id, price').eq('business_id', b),
-    supabase.from('payment_methods').select('id, name, kind').eq('business_id', b),
-    supabase.from('outlet_payment_methods').select('method_id').eq('outlet_id', o),
-    supabase.from('charge_settings').select('*').eq('outlet_id', o).single(),
-    supabase.from('compliment_types').select('id, name').eq('business_id', b).eq('active', true).order('name'),
-    supabase.from('table_areas').select('id, name').eq('outlet_id', o).order('name'),
-    supabase.from('dining_tables').select('id, name, area_id').eq('outlet_id', o).eq('active', true).order('name'),
+    supabase.from('menu_categories').select('id, name').eq('business_id', b).eq('active', true).order('position').order('name').retry(retry),
+    supabase.from('menu_items').select('id, category_id, name, price').eq('business_id', b).eq('active', true).order('name').retry(retry),
+    supabase.from('outlet_menu_items').select('menu_item_id, price, available, station_id').eq('outlet_id', o).retry(retry),
+    supabase.from('modifier_groups').select('id, name, min_select, max_select').eq('business_id', b).eq('active', true).retry(retry),
+    supabase.from('modifiers').select('id, group_id, name, extra_price').eq('business_id', b).eq('active', true).order('position').order('name').retry(retry),
+    supabase.from('item_modifier_groups').select('menu_item_id, group_id').eq('business_id', b).order('position').retry(retry),
+    supabase.from('order_type_settings').select('order_type, enabled, queue_number, service_charge').eq('outlet_id', o).retry(retry),
+    supabase.from('sales_channels').select('id, name, markup_bps, rounding_step').eq('business_id', b).order('name').retry(retry),
+    supabase.from('outlet_sales_channels').select('channel_id').eq('outlet_id', o).retry(retry),
+    supabase.from('channel_item_prices').select('channel_id, menu_item_id, price').eq('business_id', b).retry(retry),
+    supabase.from('payment_methods').select('id, name, kind').eq('business_id', b).retry(retry),
+    supabase.from('outlet_payment_methods').select('method_id').eq('outlet_id', o).retry(retry),
+    supabase.from('charge_settings').select('*').eq('outlet_id', o).single().retry(retry),
+    supabase.from('compliment_types').select('id, name').eq('business_id', b).eq('active', true).order('name').retry(retry),
+    supabase.from('table_areas').select('id, name').eq('outlet_id', o).order('name').retry(retry),
+    supabase.from('dining_tables').select('id, name, area_id').eq('outlet_id', o).eq('active', true).order('name').retry(retry),
     // Tahap K1: stall cetak CO di outlet ini.
     // Semua kolom: printer_ip (Tahap K2) ikut bila sudah ada di database.
-    supabase.from('stations').select('*').eq('outlet_id', o).eq('active', true).order('position').order('name'),
-    supabase.from('outlet_category_stations').select('category_id, station_id').eq('outlet_id', o),
+    supabase.from('stations').select('*').eq('outlet_id', o).eq('active', true).order('position').order('name').retry(retry),
+    supabase.from('outlet_category_stations').select('category_id, station_id').eq('outlet_id', o).retry(retry),
     // Tahap H1: jadwal harga jual (dasar, outlet ini, dan kanal). Harga dihitung menurut tanggal hari bisnis shift.
-    supabase.from('menu_price_changes').select('menu_item_id, level, outlet_id, channel_id, price, valid_from').eq('business_id', b),
+    supabase.from('menu_price_changes').select('menu_item_id, level, outlet_id, channel_id, price, valid_from').eq('business_id', b).retry(retry),
   ]))
   const failed = r.find(x => x.error)
   if (failed?.error) throw failed.error
@@ -196,16 +197,15 @@ interface Loaded {
 /** Muat dari server dan simpan salinannya; bila tidak tersambung, pakai salinan terakhir. */
 async function loadSaleData(device: PairedDevice, shift: LocalShift): Promise<Loaded> {
   const key = `sale:${device.device_id}`
-  let raw: Raw | undefined
-  let cached = false
-  try {
-    raw = await fetchRaw(device)
-    await setValue(key, raw).catch(() => undefined)
-  } catch (error) {
-    raw = await getValue<Raw>(key).catch(() => undefined)
-    if (!raw) throw error
-    cached = true
-  }
+  const saved = await getValue<Raw>(key).catch(() => undefined)
+  // Jawaban yang datang terlambat tetap disimpan untuk muat berikutnya.
+  const result = await serverOrSaved(saved, async retry => {
+    const fresh = await fetchRaw(device, retry)
+    await setValue(key, fresh).catch(() => undefined)
+    return fresh
+  })
+  const cached = 'saved' in result
+  const raw = 'saved' in result ? result.saved : result.fresh
   let serverSeq = 1
   let serverQueue = 1
   if (!cached && shift.synced) {
