@@ -17,6 +17,7 @@ import {
   type TableArea,
 } from '@/lib/table-order'
 import { orderTag, tableState, type Seating, type TableState, type Unseated } from '@/lib/seating'
+import { withPaper, type PaperMm } from '@/lib/printing/escpos'
 import { printDocs } from './print'
 import { Sheet } from './sheet'
 
@@ -24,8 +25,8 @@ import { Sheet } from './sheet'
  * Kirim tiket CO ke RawBT (tanpa printer LAN, atau sebagai cadangan): semua stall sekaligus, atau satu stall (key). Hasil cetak tidak bisa
  * diketahui; kasir yang menandai sudah tercetak.
  */
-export function printKitchen(entry: Entry, timezone: string, key?: string) {
-  printDocs(kitchenTickets(entry, timezone, key).map(t => t.doc))
+export function printKitchen(entry: Entry, timezone: string, paper: (station: string) => PaperMm, key?: string) {
+  printDocs(kitchenTickets(entry, timezone, key).map(t => withPaper(t.doc, paper(t.key))))
 }
 
 /** Daftar meja per area dengan statusnya: Kosong, Terisi (belum atau sudah bayar), Perlu Dibersihkan. */

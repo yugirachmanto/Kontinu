@@ -1,5 +1,6 @@
 import { ActionForm } from '@/components/action-form'
 import { ReceiptFields } from '@/components/receipt-fields'
+import { asPaper } from '@/lib/printing/escpos'
 import { toReceiptHeader, type ReceiptSettingsRow } from '@/lib/receipt'
 import { requireAnyPermission } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
@@ -16,7 +17,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
       .select('address, phone, tax_id, footer, logo, logo_width, logo_height')
       .eq('outlet_id', outletId)
       .maybeSingle(),
-    supabase.from('outlets').select('name').eq('id', outletId).maybeSingle(),
+    supabase.from('outlets').select('name, receipt_paper_mm').eq('id', outletId).maybeSingle(),
     supabase.from('businesses').select('name').eq('id', id).maybeSingle(),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_receipt' }),
   ])
@@ -59,7 +60,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         <ActionForm action={saveReceipt} submit="Simpan Pengaturan">
           <input type="hidden" name="business" value={id} />
           <input type="hidden" name="outlet" value={outletId} />
-          <ReceiptFields business={names.business} outlet={names.outlet} initial={header} />
+          <ReceiptFields business={names.business} outlet={names.outlet} initial={header} paper={asPaper(outlet.data?.receipt_paper_mm)} />
         </ActionForm>
       </section>
     </div>

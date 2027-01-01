@@ -3,7 +3,7 @@
 import { ImageUp, Printer, Trash2 } from 'lucide-react'
 import { printDocs } from '@/app/kasir/print'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { renderPlainText, type RasterImage } from '@/lib/printing/escpos'
+import { paperDots, renderPlainText, withPaper, type PaperMm, type RasterImage } from '@/lib/printing/escpos'
 import { logoSize, rasterBytes, rasterDot, toRaster } from '@/lib/printing/logo'
 import { receiptDocument, type ReceiptHeader } from '@/lib/receipt'
 
@@ -41,7 +41,7 @@ function sampleReceipt(business: string, outlet: string, header: ReceiptHeader) 
 }
 
 /** Logo hitam-putih seperti hasil printer: satu titik printer = satu piksel. */
-function LogoCanvas({ image, className }: { image: RasterImage; className?: string }) {
+function LogoCanvas({ image, className, dots = 384 }: { image: RasterImage; className?: string; dots?: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = ref.current
@@ -63,10 +63,10 @@ function LogoCanvas({ image, className }: { image: RasterImage; className?: stri
     }
     ctx.putImageData(out, 0, 0)
   }, [image])
-  return <canvas ref={ref} className={className} style={{ imageRendering: 'pixelated', width: `${(image.width / 384) * 100}%` }} />
+  return <canvas ref={ref} className={className} style={{ imageRendering: 'pixelated', width: `${(image.width / dots) * 100}%` }} />
 }
 
-export function ReceiptFields({ business, outlet, initial }: { business: string; outlet: string; initial: ReceiptHeader }) {
+export function ReceiptFields({ business, outlet, initial, paper = 58 }: { business: string; outlet: string; initial: ReceiptHeader; paper?: PaperMm }) {
   const [address, setAddress] = useState(initial.address)
   const [phone, setPhone] = useState(initial.phone)
   const [taxId, setTaxId] = useState(initial.taxId)
@@ -107,7 +107,7 @@ export function ReceiptFields({ business, outlet, initial }: { business: string;
   }
 
   const header: ReceiptHeader = { logo, address, phone, taxId, footer }
-  const preview = useMemo(() => renderPlainText(sampleReceipt(business, outlet, header)), [business, outlet, address, phone, taxId, footer, logo]) // eslint-disable-line react-hooks/exhaustive-deps
+  const preview = useMemo(() => renderPlainText(withPaper(sampleReceipt(business, outlet, header), paper)), [paper, business, outlet, address, phone, taxId, footer, logo]) // eslint-disable-line react-hooks/exhaustive-deps
   const [, afterLogo] = logo ? preview.split(/^ *\[Logo\]\n/m) : [null, preview]
 
   return (
@@ -121,7 +121,7 @@ export function ReceiptFields({ business, outlet, initial }: { business: string;
           <legend className="mb-1">Logo</legend>
           {logo ? (
             <div className="rounded-md border border-line bg-white p-3">
-              <LogoCanvas image={logo} className="mx-auto block max-w-full" />
+              <LogoCanvas image={logo} dots={paperDots(paper)} className="mx-auto block max-w-full" />
             </div>
           ) : (
             <p className="small text-ink-muted">Belum ada logo. Struk dicetak tanpa logo.</p>
@@ -206,13 +206,13 @@ export function ReceiptFields({ business, outlet, initial }: { business: string;
         </label>
       </div>
 
-      <figure className="w-full lg:w-[19rem]">
-        <figcaption className="small mb-2 text-ink-muted">Pratinjau Struk 58 mm</figcaption>
+      <figure className={`w-full ${paper === 80 ? 'lg:w-[24rem]' : 'lg:w-[19rem]'}`}>
+        <figcaption className="small mb-2 text-ink-muted">Pratinjau Struk {paper} mm</figcaption>
         <div className="rounded-md border border-line bg-white px-3 py-4 text-[#111b21] shadow-sm">
-          {logo && <LogoCanvas image={logo} className="mx-auto mb-1 block" />}
-          <pre className="overflow-hidden font-mono text-[11px] leading-[15px]">{afterLogo}</pre>
+          {logo && <LogoCanvas image={logo} dots={paperDots(paper)} className="mx-auto mb-1 block" />}
+          <pre className="overflow-hidden font-[ui-monospace,Consolas,monospace] text-[11px] leading-[15px]">{afterLogo}</pre>
         </div>
-        <button type="button" className="btn btn-block mt-3" onClick={() => printDocs([sampleReceipt(business, outlet, header)])}>
+        <button type="button" className="btn btn-block mt-3" onClick={() => printDocs([withPaper(sampleReceipt(business, outlet, header), paper)])}>
           <Printer className="size-4" />
           Cetak Contoh
         </button>
