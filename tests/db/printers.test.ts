@@ -71,4 +71,24 @@ describe('printer LAN outlet', () => {
     await expect(set(users.owner, full, '192.168.1.2', { [foreignStation]: '192.168.1.3' })).rejects.toThrow(/Stall tidak ditemukan/)
     expect((await read()).r).toBeNull()
   })
+
+  it('lebar kertas per printer; tanpa menyebutnya tetap', async () => {
+    const papers = async (outlet: string) =>
+      (
+        await db.query<{ r: number; s: number }>(
+          `select o.receipt_paper_mm as r, s.paper_mm as s from outlets o join stations s on s.outlet_id = o.id where o.id = '${outlet}'`,
+        )
+      ).rows[0]!
+    const save = (user: string, outlet: string, receipt: number, stations: Record<string, number> = {}) =>
+      as(user, `select set_outlet_printers('${outlet}', '', '{}'::jsonb, ${receipt}, '${JSON.stringify(stations)}'::jsonb)`)
+    expect(await papers(full)).toEqual({ r: 58, s: 58 })
+    await save(users.owner, full, 80, { [station]: 80 })
+    await set(users.owner, full, '192.168.1.50')
+    expect(await papers(full)).toEqual({ r: 80, s: 80 })
+    await expect(save(users.owner, simple, 80)).rejects.toThrow(/Mode Lengkap/)
+    await expect(save(users.owner, full, 72)).rejects.toThrow(/check constraint/)
+    await expect(save(users.owner, full, 58, { [foreignStation]: 80 })).rejects.toThrow(/Stall tidak ditemukan/)
+    await expect(save(users.cashier, full, 58)).rejects.toThrow(/tidak punya izin/)
+    await expect(as(users.owner, `update stations set paper_mm = 58 where id = '${station}'`)).rejects.toThrow(/permission denied/)
+  })
 })

@@ -7,6 +7,13 @@
 
 /** Printer 58 mm, font A: 32 karakter per baris. */
 export const COLUMNS_58MM = 32
+export const COLUMNS_80MM = 48
+
+/** Lebar kertas printer thermal. */
+export type PaperMm = 58 | 80
+export const asPaper = (value: unknown): PaperMm => (Number(value) === 80 ? 80 : 58)
+/** Lebar cetak dalam titik, untuk ukuran gambar. */
+export const paperDots = (mm: PaperMm) => (mm === 80 ? 576 : 384)
 
 export type PrintOp =
   /** large = lebar dan tinggi dua kali lipat, untuk nomor antrean atau meja di tiket dapur. */
@@ -41,6 +48,9 @@ export function ascii(s: string): string {
 }
 
 /** Memecah per kata agar tidak melebihi lebar; kata yang terlalu panjang dipotong. */
+/** Dokumen yang sama, disusun untuk lebar kertas printer tujuannya. */
+export const withPaper = (doc: PrintDocument, mm: PaperMm): PrintDocument => ({ ...doc, columns: mm === 80 ? COLUMNS_80MM : COLUMNS_58MM })
+
 export function wrap(text: string, width: number): string[] {
   const out: string[] = []
   for (const raw of ascii(text).split('\n')) {

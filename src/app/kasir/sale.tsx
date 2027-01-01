@@ -62,7 +62,7 @@ import { nextQueue, nextSeq, pendingEntries, type Entry, type LocalShift, type S
 import { browserClient } from '@/lib/supabase/browser'
 import type { RefundOption } from '@/lib/void'
 import { newId } from '@/lib/id'
-import type { PrintDocument } from '@/lib/printing/escpos'
+import { asPaper, withPaper, type PaperMm, type PrintDocument } from '@/lib/printing/escpos'
 import { orderTag, seatProblem, tableState, type Seating, type TableState, type Unseated } from '@/lib/seating'
 import { kitchenDocuments, receiptDocument, type OrderKitchen, type Receipt, type ReceiptHeader } from '@/lib/receipt'
 import { AdjustSheet, type Adjustment, type ComplimentType } from './adjust'
@@ -108,6 +108,8 @@ interface SaleData {
   tables: DiningTable[]
   /** Printer LAN per stall (Tahap K2): id stall ke alamat IP. */
   printers: Record<string, string>
+  /** Lebar kertas per stall: id stall ke 58 atau 80. */
+  papers: Record<string, PaperMm>
 }
 
 interface Done extends PrintState {
@@ -287,7 +289,7 @@ function buildSaleData(raw: Raw, priceDate: string, outletId: string): SaleData 
       TableArea[] | undefined,
       DiningTable[] | undefined,
       // Salinan lama di tablet belum punya stall: satu tiket tanpa nama stall.
-      { id: string; name: string; printer_ip?: string | null }[] | undefined,
+      { id: string; name: string; printer_ip?: string | null; paper_mm?: number }[] | undefined,
       { category_id: string; station_id: string }[] | undefined,
       // Salinan lama di tablet belum punya jadwal harga: harga awal saja.
       PriceChange[] | undefined,
@@ -341,6 +343,7 @@ function buildSaleData(raw: Raw, priceDate: string, outletId: string): SaleData 
     hidden,
     areas: areas ?? [],
     printers: Object.fromEntries((stations ?? []).flatMap(st => (st.printer_ip ? [[st.id, st.printer_ip] as const] : []))),
+    papers: Object.fromEntries((stations ?? []).map(st => [st.id, asPaper(st.paper_mm)])),
     tables: (tables ?? []).sort((a, b) => a.name.localeCompare(b.name, 'id', { numeric: true })),
   }
 }
@@ -376,6 +379,7 @@ export function SaleScreen({
   identityMode,
   posMode,
   receiptPrinter,
+  receiptPaper = 58,
 }: {
   device: PairedDevice
   shift: LocalShift
@@ -390,6 +394,7 @@ export function SaleScreen({
   /** Mode POS outlet (tahap M1). Mode Sederhana: tanpa meja, jadi semua fitur meja dan HP pelayan tidak tampil. */
   posMode: PosMode
   receiptPrinter?: string
+  receiptPaper?: PaperMm
   outbox: Outbox
   header: ReactNode
 }) {
@@ -970,11 +975,13 @@ export function SaleScreen({
   // Tahap K2: printer LAN hanya untuk Mode Lengkap, dan hanya terpakai di aplikasi Android.
   const receiptIp = posMode === 'full' ? receiptPrinter : undefined
   const stationIp = (key: string) => (posMode === 'full' ? data?.printers[key] : undefined)
+  // Tiket tanpa stall keluar di printer struk, jadi ikut lebar kertasnya.
+  const stationPaper = (key: string) => data?.papers?.[key] ?? receiptPaper
 
   /** Cetak tiket dapur meja. Yang sampai di printer LAN langsung ditandai sudah tercetak. */
   async function printTickets(entry: Entry, key?: string) {
     const tickets = kitchenTickets(entry, timezone, key)
-    const { sent, failed } = await printJobs(tickets.map(t => ({ doc: t.doc, key: t.key, ip: stationIp(t.key) })))
+    const { sent, failed } = await printJobs(tickets.map(t => ({ doc: withPaper(t.doc, stationPaper(t.key)), key: t.key, ip: stationIp(t.key) })))
     if (failed.length) {
       const names = tickets.filter(t => failed.some(j => j.key === t.key)).map(t => stationLabel(t.name))
       setMessage(`Printer ${names.join(' dan ')} tidak menjawab. Periksa printer, lalu cetak lagi atau lewat RawBT.`)
@@ -1402,8 +1409,9 @@ export function SaleScreen({
           cashier: receiptHead.cashier || null,
         }
     const finish = (done: Done) => {
-      const doc = receiptDocument({ ...receipt, billNumber: done.bill_number, pending: done.pending })
-      const ticket = kitchen && kitchenDocuments({ ...kitchen, billNumber: done.bill_number })
+      const doc = withPaper(receiptDocument({ ...receipt, billNumber: done.bill_number, pending: done.pending }), receiptPaper)
+      const ticket =
+        kitchen && kitchenDocuments({ ...kitchen, billNumber: done.bill_number }).map(k => ({ ...k, doc: withPaper(k.doc, stationPaper(k.key)) }))
       const seatInfo = seatTo ? { seat: { table: seatTo.table.name, problem: done.pending ? null : seatProblem(done.seat?.problem, seatTo.table.name) } } : {}
       const unseated = !order && kind === 'dine_in' && seatOn && (!seatTo || Boolean(seatInfo.seat?.problem))
       setDone({ ...done, ...seatInfo, unseated, receipt: doc, ...(ticket ? { kitchen: ticket, kitchenSent: false } : {}) })
@@ -2153,7 +2161,7 @@ export function SaleScreen({
               entries={tableKitchen.concat(tableRejected)}
               timezone={timezone}
               onPrint={(e, key) => void printTickets(e, key)}
-              onRawbt={(e, key) => (hasLanBridge() && stationIp(key) ? () => printKitchen(e, timezone, key) : undefined)}
+              onRawbt={(e, key) => (hasLanBridge() && stationIp(key) ? () => printKitchen(e, timezone, stationPaper, key) : undefined)}
               onMarkPrinted={(e, key) => {
                 const meta = e.meta as KitchenMeta
                 const next = markStationPrinted(meta, stationGroups(ticketLines(e)).map(g => g.key), key)

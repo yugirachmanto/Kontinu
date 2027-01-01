@@ -30,6 +30,7 @@ import { refreshApprovers } from './approval'
 import { OutboxSheet, StatusChip } from './outbox-view'
 import { SaleScreen, cachedMethods } from './sale'
 import { asPosMode, type PosMode } from '@/lib/pos-mode'
+import { asPaper, type PaperMm } from '@/lib/printing/escpos'
 import { sendCommand, useOutbox } from './use-outbox'
 
 /** Salinan data outlet di tablet, supaya kasir tetap bisa dibuka tanpa internet. */
@@ -61,6 +62,8 @@ interface CashierInfo {
   posMode?: PosMode
   /** Printer LAN struk (Tahap K2), hanya Mode Lengkap di aplikasi Android. */
   receiptPrinter?: string
+  /** Lebar kertas printer struk. Salinan lama: tidak ada, dianggap 58 mm. */
+  receiptPaper?: PaperMm
 }
 
 interface ClosedSummary {
@@ -134,7 +137,7 @@ async function fetchInfo(device: PairedDevice, userId: string) {
         .eq('outlet_id', device.outlet_id)
         .maybeSingle(),
       // Terpisah: bila gagal dibaca, cetak tetap lewat RawBT.
-      supabase.from('outlets').select('receipt_printer_ip').eq('id', device.outlet_id).maybeSingle(),
+      supabase.from('outlets').select('receipt_printer_ip, receipt_paper_mm').eq('id', device.outlet_id).maybeSingle(),
     ]),
   )
   const failed = [me, outlet, settings, day, shifts].find(r => r.error)
@@ -161,6 +164,7 @@ async function fetchInfo(device: PairedDevice, userId: string) {
     // Gagal dibaca (misalnya migrasi belum ada): struk tetap tercetak tanpa kepala outlet.
     receiptHeader: receipt.data ? toReceiptHeader(receipt.data as ReceiptSettingsRow) : undefined,
     receiptPrinter: printer.error ? null : ((printer.data?.receipt_printer_ip as string | null | undefined) ?? ''),
+    receiptPaper: printer.error ? null : asPaper(printer.data?.receipt_paper_mm),
   }
 }
 
@@ -258,6 +262,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         identityMode: server.identityMode ?? cached?.identityMode ?? 'off',
         posMode: asPosMode(server.outlet.pos_mode),
         receiptPrinter: server.receiptPrinter ?? cached?.receiptPrinter,
+        receiptPaper: server.receiptPaper ?? cached?.receiptPaper,
       }
       await setValue(infoKey(d), info).catch(() => undefined)
       // Salinan penyetuju dan PIN-nya untuk persetujuan tanpa internet.
@@ -847,6 +852,7 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
         identityMode={info.identityMode ?? 'off'}
         posMode={asPosMode(info.posMode)}
         receiptPrinter={info.receiptPrinter}
+        receiptPaper={info.receiptPaper}
         outbox={outbox}
         timezone={info.timezone}
         receiptHead={{

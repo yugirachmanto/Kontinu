@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newDocument, pairLine, rawbtUrl, renderEscPos, renderPlainText, wrap } from '../../src/lib/printing/escpos'
+import { newDocument, pairLine, rawbtUrl, renderEscPos, renderPlainText, withPaper, wrap } from '../../src/lib/printing/escpos'
 import { sampleKitchenTicket, sampleReceipt } from '../../src/lib/printing/samples'
 
 const bytesOf = (url: string) =>
@@ -79,5 +79,17 @@ describe('tautan RawBT', () => {
     expect(url.startsWith('intent:base64,')).toBe(true)
     expect(url.endsWith('#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;')).toBe(true)
     expect(Array.from(bytesOf(url))).toEqual(Array.from(renderEscPos(doc)))
+  })
+})
+
+describe('lebar kertas', () => {
+  it('dokumen yang sama disusun 32 karakter di 58 mm dan 48 di 80 mm', () => {
+    const doc = newDocument()
+    doc.ops.push({ t: 'rule' }, { t: 'pair', left: 'TOTAL', right: 'Rp10.000' })
+    for (const [mm, width] of [[58, 32], [80, 48]] as const) {
+      const lines = renderPlainText(withPaper(doc, mm)).trimEnd().split('\n')
+      expect(lines.map(l => l.length)).toEqual([width, width])
+    }
+    expect(doc.columns).toBe(32)
   })
 })
