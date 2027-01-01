@@ -91,6 +91,8 @@ export interface Receipt {
   change: number
   /** Belum terkirim ke server: nomor struk bisa berubah. */
   pending: boolean
+  /** Cetak ulang: diberi tanda supaya tidak disangka struk transaksi baru. */
+  copy?: boolean
 }
 
 const money = (n: number) => formatAmount(n)
@@ -122,6 +124,7 @@ export function receiptDocument(r: Receipt): PrintDocument {
   if (h.phone.trim()) ops.push({ t: 'text', text: `Telp ${h.phone.trim()}`, align: 'center' })
   if (h.taxId.trim()) ops.push({ t: 'text', text: `NPWP ${h.taxId.trim()}`, align: 'center' })
   ops.push({ t: 'rule' })
+  if (r.copy) ops.push({ t: 'text', text: 'SALINAN', bold: true, align: 'center' })
   ops.push({ t: 'text', text: r.billNumber })
   ops.push({ t: 'text', text: stamp(r.at, r.timeZone) })
   if (r.cashier) ops.push({ t: 'text', text: `Kasir: ${r.cashier}` })

@@ -92,6 +92,11 @@ describe('struk pelanggan', () => {
     expect(amount(text, 'Dibayar')).toBe(totals.total + r.cashRounding)
   })
 
+  it('cetak ulang diberi tanda SALINAN; struk asli tidak', () => {
+    expect(JSON.stringify(receiptDocument(base()).ops)).not.toContain('SALINAN')
+    expect(JSON.stringify(receiptDocument(base({ copy: true })).ops)).toContain('SALINAN')
+  })
+
   it('struk tanpa internet diberi tanda; pesanan meja tanpa antrean', () => {
     const text = renderPlainText(receiptDocument(base({ pending: true, label: 'Meja A1', queueNumber: null })))
     expect(text).toContain('Dicatat tanpa internet')

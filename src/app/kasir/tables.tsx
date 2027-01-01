@@ -68,7 +68,7 @@ export function TableBoard({
         .map(a => (
           <section key={a.id} className="space-y-2">
             <h2 className="small font-semibold text-ink-muted">{a.name}</h2>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
               {tables
                 .filter(t => t.area_id === a.id)
                 .map(t => {

@@ -841,6 +841,9 @@ export function Cashier({ email, userId }: { email: string; userId: string }) {
           userId={userId}
           canVoid={info.can?.void === true}
           cashEnabled={info.cashEnabled !== false}
+          receiptHeader={info.receiptHeader}
+          receiptPrinter={asPosMode(info.posMode) === 'full' ? info.receiptPrinter : undefined}
+          receiptPaper={info.receiptPaper}
           onBack={() => setHistory(false)}
         />
       )}
