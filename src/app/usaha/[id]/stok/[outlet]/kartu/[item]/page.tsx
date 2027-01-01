@@ -19,6 +19,8 @@ interface Row {
   unit_cost: number | null
   average: number | null
   source: string | null
+  /** Diisi untuk revalue dari biaya tambahan: GR-nya. */
+  extra_receipt_id: string | null
 }
 
 /** Kartu stok satu item di satu outlet: masuk, keluar, saldo, dan harga rata-rata. */
@@ -37,6 +39,7 @@ export default async function StockCardPage({ params }: { params: Promise<{ id: 
   const costs = rows.some(r => r.average !== null)
   const source = (r: Row) => {
     if (['receipt', 'receipt_void', 'receipt_late', 'late_correction'].includes(r.kind)) return `/usaha/${id}/pembelian/penerimaan/${r.ref_id}`
+    if (r.extra_receipt_id) return `/usaha/${id}/pembelian/penerimaan/${r.extra_receipt_id}`
     if (r.kind === 'revalue') return `/usaha/${id}/pembelian/invoice/${r.ref_id}`
     return null
   }
@@ -72,7 +75,7 @@ export default async function StockCardPage({ params }: { params: Promise<{ id: 
                   <tr key={i}>
                     <td>{formatBusinessDate(r.date)}</td>
                     <td>
-                      {movementLabel[r.kind] ?? r.kind}
+                      {r.extra_receipt_id ? 'Biaya Tambahan' : (movementLabel[r.kind] ?? r.kind)}
                       {href && r.source && (
                         <Link href={href} className="ml-2 font-mono font-semibold text-brand">
                           {r.source}

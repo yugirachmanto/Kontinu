@@ -37,6 +37,8 @@ export interface PettyEntry {
   cash: number
   ap: number
   category: string | null
+  /** Nomor GR bila pengeluaran ini biaya tambahan pembelian. */
+  receipt: string | null
   note: string | null
   photo_path: string | null
   status: EntryStatus
@@ -58,6 +60,8 @@ export interface PettyView {
   /** Nama outlet yang belum hitung fisik bulan ini. */
   uncounted: string[]
   categories: { id: string; name: string; account_id: string | null; other: boolean; active: boolean }[]
+  /** Penerimaan barang yang bisa diberi biaya tambahan; hanya untuk pemegang. */
+  receipts: { id: string; number: string; date: string; vendor: string }[]
   expense_accounts: { id: string; name: string }[]
   bank_accounts: { id: string; name: string }[]
   topups: {
@@ -82,12 +86,18 @@ export interface PettyView {
     amount: number
     ap: number
     category: string | null
+    receipt: string | null
     note: string | null
     photo_path: string | null
     mine: boolean
     by: string | null
   }[]
   entries: PettyEntry[]
+}
+
+/** Judul satu pengeluaran: nama kategori, atau biaya tambahan satu GR. */
+export function expenseTitle(e: { category: string | null; receipt: string | null }) {
+  return e.receipt ? `Biaya Tambahan ${e.receipt}` : e.category
 }
 
 /** Uang keluar dan masuk satu mutasi, seperti di mutasi rekening. */

@@ -33,7 +33,7 @@ const tables = [
   'table_orders', 'kitchen_tickets', 'receipt_settings', 'seatings',
   'customers', 'waiter_orders', 'device_tables', 'waiter_table_actions', 'stations', 'outlet_category_stations',
   'uoms', 'item_categories', 'items', 'item_purchase_uoms', 'item_outlets',
-  'item_prices', 'boms', 'bom_lines', 'cost_recalcs', 'stock_movements', 'stock_counts', 'stock_count_lines', 'vendors', 'purchase_settings', 'store_requests', 'store_request_lines', 'purchase_orders', 'purchase_order_lines', 'goods_receipts', 'goods_receipt_lines', 'goods_receipt_photos', 'purchase_invoices', 'purchase_invoice_lines', 'vendor_payments', 'vendor_payment_sources', 'vendor_payment_allocations', 'vendor_refunds', 'petty_funds', 'petty_categories', 'petty_topups', 'petty_entries',
+  'item_prices', 'boms', 'bom_lines', 'cost_recalcs', 'stock_movements', 'stock_counts', 'stock_count_lines', 'vendors', 'purchase_settings', 'store_requests', 'store_request_lines', 'purchase_orders', 'purchase_order_lines', 'goods_receipts', 'goods_receipt_lines', 'goods_receipt_photos', 'purchase_invoices', 'purchase_invoice_lines', 'vendor_payments', 'vendor_payment_sources', 'vendor_payment_allocations', 'vendor_refunds', 'petty_funds', 'petty_categories', 'petty_topups', 'petty_entries', 'goods_receipt_extra_costs',
   'ledger_units', 'journals', 'journal_lines', 'coa_account_outlets',
   'journal_drafts', 'journal_draft_lines', 'period_closings',
   'allocation_rules', 'allocation_runs', 'allocation_run_lines',

@@ -646,4 +646,13 @@ Catatan P2c-2 bagian petty cash (keputusan teknis, boleh diubah pemilik):
 - Satu outlet hanya boleh punya satu pengajuan isi ulang yang menunggu. Transfer yang salah catat bisa dibatalkan selama uangnya masih ada di Petty Cash.
 - Belum termasuk: biaya tambahan (butir 59-60) serta Terima dan Bayar (butir 61-63).
 
+Dikonfirmasi pemilik (1 Januari 2027): biaya tambahan dicatat dari Petty Cash dan dibayar dari Petty Cash saja.
+
+Catatan P2c-2 bagian biaya tambahan (keputusan teknis, boleh diubah pemilik):
+
+- Di Catat Pengeluaran dipilih penerimaan barang (90 hari terakhir); kategori tidak diisi. Aturan foto nota dan Batas AP - PC sama dengan pengeluaran biasa.
+- Dibagi menurut nilai barang (butir 10). Porsi stok yang masih ada ke Persediaan, sisanya ke Selisih Harga Beli; yang langsung dibebankan ke bebannya; baris GR Susulan ke Selisih Persediaan.
+- Batal GR: hanya porsi yang masuk persediaan yang pindah ke akun baru **Beban Ongkir Pembelian**; porsi yang sudah di Selisih Harga Beli tetap di sana.
+- Salah catat bisa dibatalkan selama GR-nya belum dibatalkan.
+
 Di luar P2c: retur, nota kredit, uang muka vendor, transfer antar outlet, Disbursement (P3).
