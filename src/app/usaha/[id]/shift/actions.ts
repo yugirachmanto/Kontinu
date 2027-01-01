@@ -1,5 +1,9 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { failure, text, type FormState } from '@/lib/form'
+import { parsePrice } from '@/lib/menu'
 import { myPermissions } from '@/lib/supabase/access'
 import { requireUser } from '@/lib/supabase/server'
 import { shiftRecapText } from '@/lib/shift-recap'
@@ -84,4 +88,21 @@ export async function shiftRecap(businessId: string, shiftId: string): Promise<{
         : { opening: Number(s.opening_cash), expected: Number(s.expected_cash), counted: Number(s.counted_cash) },
   })
   return { text }
+}
+
+/** Koreksi hitungan kas yang salah ketik. Izin, status hari, dan angkanya diperiksa fungsi database. */
+export async function correctShiftCash(_: FormState, data: FormData): Promise<FormState> {
+  const counted = parsePrice(text(data, 'counted'))
+  if (typeof counted !== 'number') return { ok: false, message: 'Isi hasil hitung kas dalam rupiah. Isi 0 bila laci kosong.' }
+  const { supabase } = await requireUser()
+  const { error } = await supabase.rpc('correct_shift_cash', {
+    target_shift: text(data, 'shift'),
+    new_counted: counted,
+    reason: text(data, 'reason'),
+  })
+  if (error) return failure(error)
+  const base = `/usaha/${text(data, 'business')}`
+  revalidatePath(`${base}/shift`)
+  revalidatePath(`${base}/settlement`)
+  redirect(`${base}/shift?outlet=${text(data, 'outlet')}`)
 }
