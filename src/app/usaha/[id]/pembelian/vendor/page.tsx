@@ -22,7 +22,7 @@ export default async function VendorsPage({ params, searchParams }: { params: Pr
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_purchasing' }),
     supabase
       .from('vendors')
-      .select('id, name, contact_name, whatsapp, payment_method, term_days, note, active')
+      .select('id, name, contact_name, whatsapp, payment_method, term_days, bank_name, bank_account, bank_holder, note, active')
       .eq('business_id', id)
       .order('active', { ascending: false })
       .order('name'),
@@ -33,7 +33,7 @@ export default async function VendorsPage({ params, searchParams }: { params: Pr
   const editing = vendors.data.find(v => v.id === search.vendor)
   const hidden = <input type="hidden" name="business" value={id} />
   const pay = (v: { payment_method: string; term_days: number | null }) =>
-    v.payment_method === 'term' ? `Tempo ${v.term_days} hari` : paymentMethodLabel[v.payment_method as VendorPayment]
+    [paymentMethodLabel[v.payment_method as VendorPayment], v.term_days && `Tempo ${v.term_days} hari`].filter(Boolean).join(' · ')
 
   return (
     <div className="space-y-6">
@@ -59,6 +59,11 @@ export default async function VendorsPage({ params, searchParams }: { params: Pr
                   {!v.active && <span className="tag ml-2">Nonaktif</span>}
                 </p>
                 <p className="small text-ink-muted">{[v.contact_name, v.whatsapp && `+${v.whatsapp}`, pay(v)].filter(Boolean).join(' · ')}</p>
+                {v.bank_account && (
+                  <p className="small text-ink-muted">
+                    {v.bank_name} <span className="font-mono">{v.bank_account}</span> a.n. {v.bank_holder}
+                  </p>
+                )}
               </div>
               <Link
                 href={`${base}?vendor=${v.id}`}

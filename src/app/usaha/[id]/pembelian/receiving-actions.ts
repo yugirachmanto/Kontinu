@@ -93,6 +93,8 @@ export interface InvoiceInput {
   header: {
     number: string
     invoice_date: string
+    /** Kosong = dihitung dari tempo vendor. */
+    due_date: string | null
     prices_include_tax: boolean
     tax: number
     discount: number

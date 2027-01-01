@@ -29,11 +29,19 @@ const extras = [
   ['other_cost', 'Biaya Lain (Rp)'],
 ] as const
 
-export function InvoiceForm({ business, outlet, vendor, lines }: { business: string; outlet: string; vendor: string; lines: UnbilledLine[] }) {
+export function InvoiceForm({ business, outlet, vendor, term, lines }: {
+  business: string
+  outlet: string
+  vendor: string
+  /** Tempo vendor dalam hari; kosong bila langsung dibayar. */
+  term: number | null
+  lines: UnbilledLine[]
+}) {
   const router = useRouter()
   const [rows, setRows] = useState(() => lines.map(l => ({ picked: false, qty: amountText(l.remaining), price: amountText(l.price) })))
   const [number, setNumber] = useState('')
   const [date, setDate] = useState('')
+  const [due, setDue] = useState('')
   const [included, setIncluded] = useState(lines.some(l => l.price_includes_tax))
   const [money, setMoney] = useState({ tax: '', discount: '', freight: '', other_cost: '' })
   const [file, setFile] = useState<{ path: string; name: string } | null>(null)
@@ -73,6 +81,7 @@ export function InvoiceForm({ business, outlet, vendor, lines }: { business: str
     setError(null)
     if (!number.trim()) return setError('Isi nomor invoice.')
     if (!date) return setError('Isi tanggal invoice.')
+    if (due && due < date) return setError('Jatuh tempo tidak boleh sebelum tanggal invoice.')
     if (!file) return setError('Unggah foto atau PDF invoice.')
     const picked = lines.flatMap((l, i) => (rows[i]!.picked ? [{ receipt_line_id: l.line_id, qty: parseAmount(rows[i]!.qty), price: parseAmount(rows[i]!.price) }] : []))
     if (picked.length === 0) return setError('Centang minimal satu barang.')
@@ -87,6 +96,7 @@ export function InvoiceForm({ business, outlet, vendor, lines }: { business: str
           header: {
             number,
             invoice_date: date,
+            due_date: due || null,
             prices_include_tax: included,
             tax: value('tax'),
             discount: value('discount'),
@@ -111,7 +121,7 @@ export function InvoiceForm({ business, outlet, vendor, lines }: { business: str
 
   return (
     <section className="space-y-4 rounded-md border border-line bg-surface-200 p-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         <label className="block">
           Nomor Invoice
           <input className="field" value={number} maxLength={60} onChange={e => setNumber(e.target.value)} />
@@ -119,6 +129,13 @@ export function InvoiceForm({ business, outlet, vendor, lines }: { business: str
         <label className="block">
           Tanggal Invoice
           <input className="field" type="date" value={date} onChange={e => setDate(e.target.value)} />
+        </label>
+        <label className="block">
+          Jatuh Tempo
+          <input className="field" type="date" min={date || undefined} value={due} onChange={e => setDue(e.target.value)} />
+          <span className="hint">
+            {term ? `Isi bila tertulis di invoice. Kalau kosong, ${term} hari dari tanggal invoice.` : 'Isi bila tertulis di invoice.'}
+          </span>
         </label>
       </div>
       <ul className="divide-y divide-line">

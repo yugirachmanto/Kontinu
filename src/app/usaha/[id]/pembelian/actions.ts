@@ -23,14 +23,23 @@ export async function saveVendor(_: FormState, data: FormData): Promise<FormStat
   const whatsapp = normalizeWhatsapp(String(data.get('whatsapp') ?? ''))
   if (whatsapp === undefined) return { ok: false, message: 'Nomor WhatsApp tidak dikenali. Contoh: 0812 3456 7890.' }
   const method = String(data.get('payment_method')) as VendorPayment
-  const days = Number(data.get('term_days'))
-  if (method === 'term' && !(Number.isInteger(days) && days >= 1 && days <= 180)) return { ok: false, message: 'Isi lama tempo, 1 sampai 180 hari.' }
+  const term = String(data.get('term_days') ?? '').trim()
+  const days = term ? Number(term) : null
+  if (days !== null && !(Number.isInteger(days) && days >= 1 && days <= 180)) return { ok: false, message: 'Isi tempo 1 sampai 180 hari, atau kosongkan.' }
+  const bankName = String(data.get('bank_name') ?? '').trim() || null
+  const bankAccount = String(data.get('bank_account') ?? '').replace(/[\s.-]/g, '') || null
+  const bankHolder = String(data.get('bank_holder') ?? '').trim() || null
+  if (bankAccount && !/^[0-9]{5,34}$/.test(bankAccount)) return { ok: false, message: 'Nomor rekening hanya angka, 5 sampai 34 digit.' }
+  if (method === 'bank' && !(bankName && bankAccount && bankHolder)) return { ok: false, message: 'Isi nama bank, nomor rekening, dan atas nama.' }
   const row = {
     name,
     contact_name: String(data.get('contact_name') ?? '').trim() || null,
     whatsapp,
     payment_method: method,
-    term_days: method === 'term' ? days : null,
+    term_days: days,
+    bank_name: bankName,
+    bank_account: bankAccount,
+    bank_holder: bankHolder,
     note: String(data.get('note') ?? '').trim() || null,
   }
   const { error } = id

@@ -37,7 +37,7 @@ export default async function NewDirectPage({ params, searchParams }: { params: 
         business={id}
         outlet={outlet.id}
         items={items}
-        vendors={data.vendors.map(v => ({ value: v.id, label: v.name }))}
+        vendors={data.vendors.map(({ id: value, name: label, ...account }) => ({ value, label, ...account }))}
         accounts={data.bank_accounts.map(a => ({ value: a.id, label: a.name }))}
         bank={data.can.bank}
       />

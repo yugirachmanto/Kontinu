@@ -2,8 +2,9 @@
 
 export interface Payables {
   today: string
-  invoices: { id: string; vendor_id: string; number: string; invoice_date: string; payable: number; paid: number }[]
-  vendors: { id: string; name: string; credit: number }[]
+  invoices: { id: string; vendor_id: string; number: string; invoice_date: string; due_date: string | null; payable: number; paid: number }[]
+  /** Rekening hanya terisi bagi yang boleh membayar. */
+  vendors: { id: string; name: string; credit: number; bank_name: string | null; bank_account: string | null; bank_holder: string | null }[]
   accounts: { id: string; name: string }[]
   /** Saldo Petty Cash; kosong bila pengguna bukan pemegang atau modalnya belum diisi. */
   petty?: { cash: number; ap: number } | null
@@ -17,6 +18,8 @@ export interface Payables {
     amount: number
     excess: number
     proof_path: string | null
+    /** Rekening tujuan saat pembayaran bank dicatat. */
+    payee?: string | null
     note: string | null
     cancel_reason: string | null
     invoices: string[] | null

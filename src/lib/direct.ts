@@ -34,7 +34,7 @@ export interface DirectView {
   can: { buy: boolean; bank: boolean; approve: boolean; own: boolean; review: boolean; owner: boolean }
   limit: number | null
   daily_limit: number | null
-  vendors: { id: string; name: string }[]
+  vendors: { id: string; name: string; bank_name: string | null; bank_account: string | null; bank_holder: string | null }[]
   bank_accounts: { id: string; name: string }[]
   rows: DirectRow[]
 }
