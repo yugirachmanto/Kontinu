@@ -6,6 +6,7 @@ import { useState, useTransition } from 'react'
 import { Select } from '@/components/select'
 import { rupiah } from '@/lib/purchasing'
 import { parseAmount } from '@/lib/receiving'
+import { BankAccount, type VendorBank } from '../../bank-account'
 import type { ItemChoice } from '../../data'
 import { saveDirectPurchase, type DirectInput } from '../../direct-actions'
 import { ProofField } from '../../pembayaran/proof-field'
@@ -14,7 +15,7 @@ interface Props {
   business: string
   outlet: string
   items: ItemChoice[]
-  vendors: { value: string; label: string }[]
+  vendors: ({ value: string; label: string } & VendorBank)[]
   accounts: { value: string; label: string }[]
   /** Boleh membayar dari rekening bank (izin Bayar Vendor). */
   bank: boolean
@@ -201,6 +202,7 @@ export function DirectForm({ business, outlet, items, vendors, accounts, bank }:
           <Select label="Rekening" name="account" placeholder="Pilih Rekening" defaultValue={account} options={accounts} onChange={setAccount} />
         )}
       </div>
+      {paid === 'ya' && bank && source === 'bank' && vendor && <BankAccount key={vendor} vendor={vendors.find(v => v.value === vendor)!} />}
       <ProofField business={business} outlet={outlet} folder="direct" label="Unggah Foto Nota" onUploaded={setPhoto} />
       {paid === 'ya' && source === 'bank' && <ProofField business={business} outlet={outlet} onUploaded={setProof} />}
       {error && (

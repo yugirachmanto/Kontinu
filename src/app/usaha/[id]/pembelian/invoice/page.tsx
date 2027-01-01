@@ -25,7 +25,7 @@ export default async function InvoicesPage({ params }: { params: Promise<{ id: s
   if (verify.data !== true && buy.data !== true && revenue.data !== true) notFound()
   let query = supabase
     .from('purchase_invoices')
-    .select('id, number, outlet_id, vendor_id, status, total, invoice_date')
+    .select('id, number, outlet_id, vendor_id, status, total, invoice_date, due_date')
     .eq('business_id', id)
     .order('created_at', { ascending: false })
     .limit(100)
@@ -65,6 +65,7 @@ export default async function InvoicesPage({ params }: { params: Promise<{ id: s
                   <span className="block font-mono font-semibold">{v.number}</span>
                   <span className="small text-ink-muted">
                     {vendorName.get(v.vendor_id)} · {outletName.get(v.outlet_id)} · {formatDay(v.invoice_date)}
+                    {v.due_date && ` · jatuh tempo ${formatDay(v.due_date)}`}
                   </span>
                 </span>
                 <span className="font-mono">{rupiah(v.total)}</span>

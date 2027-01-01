@@ -10,10 +10,13 @@ interface Vendor {
   whatsapp: string | null
   payment_method: string
   term_days: number | null
+  bank_name: string | null
+  bank_account: string | null
+  bank_holder: string | null
   note: string | null
 }
 
-/** Isian form vendor; lama tempo hanya muncul untuk Tempo. */
+/** Isian form vendor; rekening wajib bila cara bayarnya Bank. */
 export function VendorFields({ vendor }: { vendor?: Vendor }) {
   const [method, setMethod] = useState(vendor?.payment_method ?? 'bank')
   return (
@@ -38,12 +41,24 @@ export function VendorFields({ vendor }: { vendor?: Vendor }) {
         onChange={setMethod}
         options={Object.entries(paymentMethodLabel).map(([value, label]) => ({ value, label }))}
       />
-      {method === 'term' && (
-        <label className="block">
-          Lama Tempo (Hari)
-          <input className="field" name="term_days" inputMode="numeric" defaultValue={vendor?.term_days ?? 14} />
-        </label>
-      )}
+      <label className="block">
+        Tempo (Hari)
+        <input className="field" name="term_days" inputMode="numeric" defaultValue={vendor?.term_days ?? ''} />
+        <span className="hint">Kosongkan bila langsung dibayar.</span>
+      </label>
+      <label className="block">
+        Nama Bank
+        <input className="field" name="bank_name" defaultValue={vendor?.bank_name ?? ''} maxLength={60} required={method === 'bank'} />
+      </label>
+      <label className="block">
+        Nomor Rekening
+        <input className="field" name="bank_account" inputMode="numeric" defaultValue={vendor?.bank_account ?? ''} maxLength={40} required={method === 'bank'} />
+      </label>
+      <label className="block">
+        Atas Nama
+        <input className="field" name="bank_holder" defaultValue={vendor?.bank_holder ?? ''} maxLength={80} required={method === 'bank'} />
+        {method !== 'bank' && <span className="hint">Rekening boleh kosong untuk Petty Cash.</span>}
+      </label>
       <label className="block">
         Catatan
         <input className="field" name="note" defaultValue={vendor?.note ?? ''} maxLength={280} />

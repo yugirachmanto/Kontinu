@@ -26,7 +26,8 @@ export default async function PaymentsPage({ params, searchParams }: { params: P
   const owing = data.vendors
     .map(v => {
       const open = data.invoices.filter(i => i.vendor_id === v.id)
-      return { ...v, count: open.length, due: cents(open.reduce((sum, i) => sum + i.payable - i.paid, 0)) }
+      const next = open.flatMap(i => (i.due_date ? [i.due_date] : [])).sort()[0]
+      return { ...v, next, count: open.length, due: cents(open.reduce((sum, i) => sum + i.payable - i.paid, 0)) }
     })
     .filter(v => v.count > 0 || v.credit > 0)
   const paths = data.payments.flatMap(p => (p.proof_path ? [p.proof_path] : []))
@@ -48,6 +49,7 @@ export default async function PaymentsPage({ params, searchParams }: { params: P
                 <span className="block font-semibold">{v.name}</span>
                 <span className="small text-ink-muted">
                   {v.count} invoice belum lunas
+                  {v.next && (v.next < data.today ? <span className="text-error"> · lewat jatuh tempo {formatDay(v.next)}</span> : ` · jatuh tempo ${formatDay(v.next)}`)}
                   {v.credit > 0 && ` · saldo lebih bayar ${rupiah(v.credit)}`}
                 </span>
               </span>
@@ -84,6 +86,7 @@ export default async function PaymentsPage({ params, searchParams }: { params: P
                       {formatDay(p.date)} · {p.sources.map(s => `${s.name} ${rupiah(s.amount)}`).join(', ')}
                       {p.invoices && ` · ${p.invoices.join(', ')}`}
                     </span>
+                    {p.payee && <span className="small block text-ink-muted">Ke {p.payee}</span>}
                     {p.excess > 0 && <span className="small block text-ink-muted">Lebih bayar {rupiah(p.excess)}</span>}
                     {p.note && <span className="small block text-ink-muted">{p.note}</span>}
                     {p.cancel_reason && <span className="small block text-ink-muted">Alasan batal: {p.cancel_reason}</span>}

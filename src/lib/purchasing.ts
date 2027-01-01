@@ -18,7 +18,7 @@ export const orderStatusLabel: Record<OrderStatus, string> = {
   cancelled: 'Dibatalkan',
 }
 
-export const paymentMethodLabel = { bank: 'Bank', term: 'Tempo', petty_cash: 'Petty Cash' } as const
+export const paymentMethodLabel = { bank: 'Bank', petty_cash: 'Petty Cash' } as const
 export type VendorPayment = keyof typeof paymentMethodLabel
 
 /**

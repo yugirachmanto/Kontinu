@@ -49,7 +49,7 @@ export default async function NewInvoicePage({
 
   const [unbilled, vendors] = await Promise.all([
     supabase.rpc('unbilled_receipt_lines', { target_outlet: outlet.id }),
-    supabase.from('vendors').select('id, name').eq('business_id', id).order('name'),
+    supabase.from('vendors').select('id, name, term_days').eq('business_id', id).order('name'),
   ])
   if (unbilled.error || vendors.error) throw new Error('Data tidak bisa dimuat')
   const lines = (unbilled.data as (UnbilledLine & { vendor_id: string; received_on: string })[]).map(l => ({ ...l, day: formatDay(l.received_on) }))
@@ -63,7 +63,7 @@ export default async function NewInvoicePage({
           <PageTitle title="Verifikasi Invoice">
             {vendor.name} · {outlet.name}. Isi sesuai invoice; harga awal terisi dari PO atau penerimaan.
           </PageTitle>
-          <InvoiceForm business={id} outlet={outlet.id} vendor={vendor.id} lines={lines.filter(l => l.vendor_id === vendor.id)} />
+          <InvoiceForm business={id} outlet={outlet.id} vendor={vendor.id} term={vendor.term_days} lines={lines.filter(l => l.vendor_id === vendor.id)} />
         </>
       ) : (
         <>

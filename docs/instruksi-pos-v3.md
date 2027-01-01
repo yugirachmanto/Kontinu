@@ -595,6 +595,13 @@ Dikonfirmasi pemilik sesudahnya:
 - Satu pembayaran bisa untuk beberapa invoice satu vendor, boleh sebagian.
 - Izin **Bayar Vendor** terpisah (bawaan hanya pemilik); porsi bank wajib bukti transfer.
 
+Rekening vendor dan jatuh tempo (dikonfirmasi pemilik 1 Januari 2027):
+
+- Cara Bayar vendor hanya Bank atau Petty Cash. Tempo isian terpisah, berlaku untuk keduanya; kosong berarti langsung dibayar.
+- Vendor ber-Cara Bayar Bank wajib punya Nama Bank, Nomor Rekening, dan Atas Nama. Vendor lama baru diminta saat datanya diubah.
+- Jatuh tempo invoice mengikuti yang tertulis di invoice vendor; kalau tidak ada, tanggal invoice ditambah tempo vendor. Ditetapkan saat verifikasi, tidak ikut berubah bila tempo vendor diganti.
+- Keputusan teknis (boleh diubah pemilik): rekening tujuan disimpan di tiap pembayaran bank; di layar pembayaran nomor rekening hanya tampil bagi pemegang Bayar Vendor; kewajiban isi rekening diperiksa aplikasi, bukan database.
+
 Catatan P2c-1 (keputusan teknis, boleh diubah pemilik):
 
 - Pembayaran dicatat per outlet; satu transfer untuk beberapa outlet dicatat satu per outlet.

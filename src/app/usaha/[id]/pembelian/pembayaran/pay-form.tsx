@@ -7,6 +7,7 @@ import { Select } from '@/components/select'
 import { cents, type Payables } from '@/lib/payments'
 import { rupiah } from '@/lib/purchasing'
 import { amountText, parseAmount } from '@/lib/receiving'
+import { BankAccount, type VendorBank } from '../bank-account'
 import { payVendor } from '../payment-actions'
 import { ProofField } from './proof-field'
 
@@ -17,15 +18,16 @@ interface Props {
   business: string
   outlet: string
   vendor: string
+  bank: VendorBank
   today: string
   credit: number
   accounts: Payables['accounts']
   petty?: Payables['petty']
-  invoices: (Payables['invoices'][number] & { day: string })[]
+  invoices: (Payables['invoices'][number] & { day: string; dueDay: string | null })[]
 }
 
 /** Bayar satu vendor: pilih invoice, lalu isi sumber dananya. */
-export function PayForm({ business, outlet, vendor, today, credit, accounts, petty, invoices }: Props) {
+export function PayForm({ business, outlet, vendor, bank, today, credit, accounts, petty, invoices }: Props) {
   const router = useRouter()
   const options = [...accounts.map(a => ({ value: a.id, label: a.name })), ...(petty ? [{ value: PETTY, label: `Petty Cash (${rupiah(petty.cash)})` }] : []), ...(credit > 0 ? [{ value: CREDIT, label: `Lebih Bayar Vendor (${rupiah(credit)})` }] : [])]
   const [rows, setRows] = useState(() => invoices.map(i => ({ picked: false, amount: amountText(cents(i.payable - i.paid)) })))
@@ -102,6 +104,8 @@ export function PayForm({ business, outlet, vendor, today, credit, accounts, pet
                     <span className="small text-ink-muted">
                       {invoice.day} · sisa {rupiah(cents(invoice.payable - invoice.paid))}
                       {invoice.paid > 0 && ` dari ${rupiah(invoice.payable)}`}
+                      {invoice.due_date &&
+                        (invoice.due_date < today ? <span className="text-error"> · lewat jatuh tempo {invoice.dueDay}</span> : ` · jatuh tempo ${invoice.dueDay}`)}
                     </span>
                   </span>
                 </label>
@@ -164,6 +168,7 @@ export function PayForm({ business, outlet, vendor, today, credit, accounts, pet
           Tambah Sumber
         </button>
       </div>
+      {sources.some(s => s.account !== CREDIT && s.account !== PETTY) && <BankAccount vendor={bank} />}
       {petty && sources.some(s => s.account === PETTY && amountOf(s) > petty.cash) && (
         <p className="small text-ink-muted">Saldo Petty Cash tidak cukup. Sisanya tercatat di AP - PC.</p>
       )}

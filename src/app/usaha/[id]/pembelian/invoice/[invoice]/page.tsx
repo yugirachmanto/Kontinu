@@ -16,7 +16,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   await requireInventory(supabase, id)
   const found = await supabase
     .from('purchase_invoices')
-    .select('id, number, outlet_id, vendor_id, status, invoice_date, prices_include_tax, tax, discount, freight, other_cost, total, payable, file_path, created_by, approved_by, cancel_reason')
+    .select('id, number, outlet_id, vendor_id, status, invoice_date, due_date, prices_include_tax, tax, discount, freight, other_cost, total, payable, file_path, created_by, approved_by, cancel_reason')
     .eq('business_id', id)
     .eq('id', invoice)
     .maybeSingle()
@@ -65,7 +65,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         Invoice Pembelian
       </Link>
       <PageTitle title={v.number}>
-        {vendor.data?.name} · {outlet.data?.name} · {formatDay(v.invoice_date)} · {invoiceStatusLabel[status]} · oleh {names.get(v.created_by) ?? '—'}
+        {vendor.data?.name} · {outlet.data?.name} · {formatDay(v.invoice_date)}{v.due_date && ` · jatuh tempo ${formatDay(v.due_date)}`} · {invoiceStatusLabel[status]} · oleh {names.get(v.created_by) ?? '—'}
         {v.approved_by && ` · selisih disetujui ${names.get(v.approved_by) ?? '—'}`}
       </PageTitle>
       {v.cancel_reason && <p className="small rounded-md border border-line bg-surface-200 px-4 py-3">Alasan batal: {v.cancel_reason}</p>}
