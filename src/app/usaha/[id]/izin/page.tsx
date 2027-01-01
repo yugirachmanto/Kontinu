@@ -70,9 +70,11 @@ const permissionHelp: Record<Permission, string> = {
   petty_cash:
     'Mencatat pengeluaran petty cash, mengajukan isi ulang, dan hitung fisik di outlet yang boleh diakses. Hanya bila Inventory aktif.',
   approve_petty_cash:
-    'Menyetujui isi ulang dan mencatat transfernya, serta menyetujui atau menolak pengeluaran di atas Batas AP - PC. Hanya bila Inventory aktif.',
+    'Menyetujui isi ulang dan mencatat transfernya, serta menyetujui atau menolak pengeluaran di atas Batas AP - PC dan pembelian Terima dan Bayar di atas batas. Hanya bila Inventory aktif.',
   approve_own_petty_cash:
     'Boleh menyetujui pengajuan atau catatan petty cash miliknya sendiri. Diperlukan bersama Setujui Petty Cash. Pemilik selalu boleh.',
+  direct_purchase:
+    'Mencatat belanja mendadak di menu Terima dan Bayar: barang diterima dan dibayar dari petty cash di satu layar, tanpa perlu izin Terima Barang atau Petty Cash. Membayar dari bank juga perlu izin Bayar Vendor. Hanya bila Inventory aktif.',
   reopen_day:
     'Membuka lagi hari terakhir yang sudah di-Settlement (paling lama 7 hari) untuk koreksi, dengan alasan. Settlement berikutnya menyimpan ringkasan versi baru.',
 }

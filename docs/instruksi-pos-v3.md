@@ -644,7 +644,6 @@ Catatan P2c-2 bagian petty cash (keputusan teknis, boleh diubah pemilik):
 - Batas tanpa foto nota bawaan Rp50.000 per usaha. Foto saldo digital wajib bila saldo digitalnya lebih dari nol.
 - AP - PC memakai akun AP - Employee Reimbursement; Selisih Kas memakai Cash Over / Short.
 - Satu outlet hanya boleh punya satu pengajuan isi ulang yang menunggu. Transfer yang salah catat bisa dibatalkan selama uangnya masih ada di Petty Cash.
-- Belum termasuk: biaya tambahan (butir 59-60) serta Terima dan Bayar (butir 61-63).
 
 Dikonfirmasi pemilik (1 Januari 2027): biaya tambahan dicatat dari Petty Cash dan dibayar dari Petty Cash saja.
 
@@ -654,5 +653,16 @@ Catatan P2c-2 bagian biaya tambahan (keputusan teknis, boleh diubah pemilik):
 - Dibagi menurut nilai barang (butir 10). Porsi stok yang masih ada ke Persediaan, sisanya ke Selisih Harga Beli; yang langsung dibebankan ke bebannya; baris GR Susulan ke Selisih Persediaan.
 - Batal GR: hanya porsi yang masuk persediaan yang pindah ke akun baru **Beban Ongkir Pembelian**; porsi yang sudah di Selisih Harga Beli tetap di sana.
 - Salah catat bisa dibatalkan selama GR-nya belum dibatalkan.
+
+Dikonfirmasi pemilik (1 Januari 2027) untuk Terima dan Bayar: sumber dana Petty Cash atau Bank (bank perlu izin Bayar Vendor); ada izin baru Terima dan Bayar; tinjauan butir 24 lewat tombol Sudah Ditinjau; selama batas belum diisi, tanpa batas.
+
+Catatan P2c-2 bagian Terima dan Bayar (keputusan teknis, boleh diubah pemilik):
+
+- Izin bawaan: pemilik dan manager. Izin ini sendiri cukup untuk menerima barang dan membayar dari Petty Cash, hanya lewat layar ini.
+- Harga stok memakai total harga di nota, juga untuk barang yang sudah pernah dibeli. Tanpa PPN dan diskon; vendor dipilih dari daftar vendor; satu foto nota sekaligus menjadi berkas invoice.
+- Belum Dibayar menjadi penerimaan biasa; invoice dan pembayarannya lewat jalur biasa.
+- Batas per transaksi dan per hari diatur pemilik, berlaku untuk semua outlet, dihitung per outlet, hanya untuk yang sudah dibayar. Penerimaan yang dibatalkan tidak dihitung.
+- Persetujuan di atas batas oleh pemegang Setujui Petty Cash (milik sendiri perlu Setujui Petty Cash Sendiri). Tinjauan oleh Manager atau pemilik, bukan oleh pencatatnya kecuali pemilik.
+- Disetujui atau ditolak hanya tanda. Pembatalan tetap berurutan: pembayaran, invoice, lalu penerimaan (butir 52).
 
 Di luar P2c: retur, nota kredit, uang muka vendor, transfer antar outlet, Disbursement (P3).
