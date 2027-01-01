@@ -355,6 +355,27 @@ const actionsKey = (device: PairedDevice) => `waiter-actions:${device.device_id}
 
 /** Layar lebar (tablet mendatar, monitor): keranjang tampil di samping menu, bukan di panel. */
 const wideQuery = '(min-width: 1024px)'
+/**
+ * Tinggi keranjang samping mengikuti ruang yang tersisa di layar, supaya tombol Bayar terlihat
+ * tanpa menggulir: posisinya di bawah kepala halaman, lalu menempel di atas saat digulir.
+ */
+function fitToScreen(aside: HTMLElement | null) {
+  if (!aside) return
+  const fit = () => {
+    aside.style.maxHeight = `${window.innerHeight - Math.max(aside.getBoundingClientRect().top, 16) - 16}px`
+  }
+  const observer = new ResizeObserver(fit)
+  observer.observe(document.body)
+  window.addEventListener('scroll', fit, { passive: true })
+  window.addEventListener('resize', fit)
+  fit()
+  return () => {
+    observer.disconnect()
+    window.removeEventListener('scroll', fit)
+    window.removeEventListener('resize', fit)
+  }
+}
+
 function useWide() {
   return useSyncExternalStore(
     change => {
@@ -2144,7 +2165,7 @@ export function SaleScreen({
       </div>
 
       {wide && (
-        <aside aria-label="Keranjang" className="card sticky top-4 flex max-h-[calc(100dvh-13rem)] min-h-80 flex-col p-0">
+        <aside ref={fitToScreen} aria-label="Keranjang" className="card sticky top-4 flex max-h-[calc(100dvh-13rem)] min-h-80 flex-col p-0">
           {cartBody && count > 0 ? (
             <>
               <h2 className="heading border-b border-line px-4 py-3">{cartTitle}</h2>

@@ -70,6 +70,19 @@ describe('shiftRecapText', () => {
 })
 
 describe('localRecapNumbers', () => {
+  it('mengurangi porsi yang di-void, hanya dari struk shift ini', () => {
+    const voided = (order_id: string, lines: Record<string, number>, status: Entry['status'] = 'pending'): Entry => ({
+      kind: 'void', shift_id: 's1', payload: {}, meta: { order_id, lines, refund: 0 } as never, created_at: '', status, attempts: 0,
+    })
+    const entries: Entry[] = [
+      sale({}, { id: 'a', items: [{ qty: 2 }, { qty: 1 }], payments: [] }),
+      voided('a', { '#1': 1 }),
+      voided('a', { '#2': 1 }, 'failed'),
+      voided('tidak-ada', { '#1': 5 }),
+    ]
+    expect(localRecapNumbers(entries, 's1', methods).portions).toBe(2)
+  })
+
   it('menjumlahkan penjualan shift ini per metode, tanpa yang ditolak', () => {
     const entries: Entry[] = [
       sale({ total: 30_000, cash: 30_000, discount: 5_000 }, { items: [{ qty: 2 }], payments: [{ method_id: 'cash', tendered: 50_000 }] }, 'pending'),
