@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { PageTitle } from '@/components/page-title'
+import { todayIn } from '@/lib/dashboard'
 import { formatQty } from '@/lib/stock'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { chosenOutlet } from '@/lib/supabase/outlet'
@@ -9,6 +10,7 @@ import { requireUser } from '@/lib/supabase/server'
 import { itemChoices } from '../../data'
 import { OutletLinks } from '../../outlet-links'
 import { OrderForm, type QueueLine } from './order-form'
+import type { AveragePrice, LastPrice } from './price-hint'
 
 interface OpenLine {
   line_id: string
@@ -28,7 +30,7 @@ export default async function NewOrderPage({ params, searchParams }: { params: P
   await requireInventory(supabase, id)
   const [can, outlets, chosen] = await Promise.all([
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_purchasing' }),
-    supabase.from('outlets').select('id, code, name').eq('business_id', id).eq('active', true).order('code'),
+    supabase.from('outlets').select('id, code, name, timezone').eq('business_id', id).eq('active', true).order('code'),
     chosenOutlet(id),
   ])
   if (can.data !== true) notFound()
@@ -56,24 +58,39 @@ export default async function NewOrderPage({ params, searchParams }: { params: P
     supabase.rpc('open_request_lines', { target_outlet: outlet.id }),
     supabase.from('vendors').select('id, name').eq('business_id', id).eq('active', true).order('name'),
     itemChoices(supabase, id, outlet.id),
-    // Harga PO terakhir per item dan satuan, sebagai isian awal.
+    // Harga PO terakhir per item dan satuan, sebagai isian awal dan saran harga.
     supabase
       .from('purchase_order_lines')
-      .select('item_id, uom_id, price, purchase_orders!inner(outlet_id, status, created_at)')
+      .select('item_id, uom_id, price, purchase_orders!inner(outlet_id, status, created_at, vendor_id, prices_include_tax)')
       .eq('business_id', id)
       .eq('purchase_orders.outlet_id', outlet.id)
       .neq('purchase_orders.status', 'cancelled')
       .limit(1000),
   ])
   if (open.error || vendors.error) throw new Error('Data tidak bisa dimuat')
-  const prices = new Map<string, Record<string, number>>()
+  // Gagal memuat saran tidak menghalangi membuat PO.
+  const hints = await supabase.rpc('purchase_price_hints', { target_outlet: outlet.id, item_ids: [...new Set((open.data as OpenLine[]).map(l => l.item_id))] })
+  const averages = new Map<string, Record<string, AveragePrice>>()
+  for (const row of (hints.data ?? []) as { item_id: string; uom_id: string; price: number; initial: boolean }[]) {
+    const entry = averages.get(row.item_id) ?? {}
+    entry[row.uom_id] = { price: Number(row.price), initial: row.initial }
+    averages.set(row.item_id, entry)
+  }
+  const vendorName = new Map(vendors.data.map(v => [v.id, v.name]))
+  const prices = new Map<string, Record<string, LastPrice>>()
   const newest = [...(history.data ?? [])].sort((a, b) => {
     const at = (row: typeof a) => String((row.purchase_orders as unknown as { created_at: string }).created_at)
     return at(b).localeCompare(at(a))
   })
   for (const row of newest) {
     const entry = prices.get(row.item_id) ?? {}
-    entry[row.uom_id] ??= Number(row.price)
+    const po = row.purchase_orders as unknown as { created_at: string; vendor_id: string; prices_include_tax: boolean }
+    entry[row.uom_id] ??= {
+      price: Number(row.price),
+      vendor: vendorName.get(po.vendor_id) ?? null,
+      date: todayIn(outlet.timezone, new Date(po.created_at)),
+      includeTax: po.prices_include_tax,
+    }
     prices.set(row.item_id, entry)
   }
   const itemById = new Map(items.map(i => [i.id, i]))
@@ -92,6 +109,7 @@ export default async function NewOrderPage({ params, searchParams }: { params: P
       uom: l.uom_id,
       qty: String(remaining).replace('.', ','),
       prices: prices.get(l.item_id) ?? {},
+      averages: averages.get(l.item_id) ?? {},
     }
   })
 
