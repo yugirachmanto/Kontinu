@@ -3,11 +3,12 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { PageTitle } from '@/components/page-title'
 import { formatDay } from '@/lib/purchasing'
+import { PURCHASE_BUCKET } from '@/lib/receiving'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
 import { OutletLinks } from '../../outlet-links'
-import { InvoiceForm, type UnbilledLine } from '../invoice-form'
+import { InvoiceForm, type ReceiptPhoto, type UnbilledLine } from '../invoice-form'
 
 /** Verifikasi invoice: pilih outlet, vendor, lalu barang GR yang ditagih. */
 export default async function NewInvoicePage({
@@ -54,6 +55,23 @@ export default async function NewInvoicePage({
   if (unbilled.error || vendors.error) throw new Error('Data tidak bisa dimuat')
   const lines = (unbilled.data as (UnbilledLine & { vendor_id: string; received_on: string })[]).map(l => ({ ...l, day: formatDay(l.received_on) }))
   const vendor = vendors.data.find(v => v.id === query.vendor)
+  const canRead = (await supabase.rpc('ai_read_available')).data === true
+  const billable = vendor ? lines.filter(l => l.vendor_id === vendor.id) : []
+  const photos: ReceiptPhoto[] = []
+  if (billable.length) {
+    const found = await supabase
+      .from('goods_receipt_photos')
+      .select('id, receipt_id, kind, path')
+      .in('receipt_id', [...new Set(billable.map(l => l.receipt_id))])
+      .in('kind', ['nota', 'invoice'])
+    const paths = (found.data ?? []).map(p => p.path)
+    const links = paths.length ? ((await supabase.storage.from(PURCHASE_BUCKET).createSignedUrls(paths, 3600)).data ?? []) : []
+    for (const p of found.data ?? []) {
+      const url = links.find(l => l.path === p.path)?.signedUrl
+      const number = billable.find(l => l.receipt_id === p.receipt_id)!.receipt_number
+      if (url) photos.push({ ...p, kind: p.kind as ReceiptPhoto['kind'], receipt_number: number, url })
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -63,7 +81,7 @@ export default async function NewInvoicePage({
           <PageTitle title="Verifikasi Invoice">
             {vendor.name} · {outlet.name}. Isi sesuai invoice; harga awal terisi dari PO atau penerimaan.
           </PageTitle>
-          <InvoiceForm business={id} outlet={outlet.id} vendor={vendor.id} term={vendor.term_days} lines={lines.filter(l => l.vendor_id === vendor.id)} />
+          <InvoiceForm business={id} outlet={outlet.id} vendor={vendor.id} term={vendor.term_days} lines={billable} photos={photos} canRead={canRead} />
         </>
       ) : (
         <>

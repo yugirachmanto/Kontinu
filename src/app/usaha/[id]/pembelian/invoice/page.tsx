@@ -9,6 +9,7 @@ import { requireInventory } from '@/lib/supabase/inventory'
 import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
 import { saveTolerance } from '../receiving-actions'
+import { PurchaseFlow } from '../flow'
 
 /** Daftar invoice pembelian (tahap P2a) dan toleransi selisih harga (pemilik). */
 export default async function InvoicesPage({ params }: { params: Promise<{ id: string }> }) {
@@ -54,6 +55,7 @@ export default async function InvoicesPage({ params }: { params: Promise<{ id: s
           </Link>
         )}
       </div>
+      <PurchaseFlow business={id} current="invoice" />
       {invoices.data.length === 0 ? (
         <p className="small text-ink-muted">Belum ada invoice.</p>
       ) : (

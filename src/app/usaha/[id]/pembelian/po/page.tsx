@@ -8,6 +8,7 @@ import { requireInventory } from '@/lib/supabase/inventory'
 import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
 import { savePoLimit } from '../actions'
+import { PurchaseFlow } from '../flow'
 
 /** Daftar Purchase Order (tahap P1) dan batas nilai persetujuan (pemilik). */
 export default async function OrdersPage({ params }: { params: Promise<{ id: string }> }) {
@@ -53,6 +54,7 @@ export default async function OrdersPage({ params }: { params: Promise<{ id: str
           </Link>
         )}
       </div>
+      <PurchaseFlow business={id} current="po" />
       {orders.data.length === 0 ? (
         <p className="small text-ink-muted">Belum ada Purchase Order.</p>
       ) : (

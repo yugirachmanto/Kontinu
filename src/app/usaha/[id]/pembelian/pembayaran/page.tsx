@@ -7,6 +7,7 @@ import { PURCHASE_BUCKET } from '@/lib/receiving'
 import { OutletLinks } from '../outlet-links'
 import { CancelEntry } from './cancel-button'
 import { loadPayables } from './load'
+import { PurchaseFlow } from '../flow'
 
 /** Hutang ke vendor yang belum lunas dan riwayat pembayaran (tahap P2c-1). */
 export default async function PaymentsPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ outlet?: string }> }) {
@@ -39,6 +40,7 @@ export default async function PaymentsPage({ params, searchParams }: { params: P
       <PageTitle title="Pembayaran Vendor">
         {outlet.name}. Hutang dari invoice yang sudah terverifikasi.
       </PageTitle>
+      <PurchaseFlow business={id} current="pembayaran" outlet={outlet.id} />
       {owing.length === 0 ? (
         <p className="small text-ink-muted">Tidak ada hutang atau saldo lebih bayar.</p>
       ) : (

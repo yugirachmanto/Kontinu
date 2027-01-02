@@ -21,6 +21,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           items: [
             { href: '/admin', label: 'Daftar Usaha', icon: 'business' },
             { href: '/admin/baru', label: 'Usaha Baru', icon: 'plus' },
+            { href: '/admin/ai', label: 'API Key', icon: 'pin' },
           ],
         },
       ]}
