@@ -78,12 +78,12 @@ export default async function StockCardPage({ params }: { params: Promise<{ id: 
                   <tr key={i}>
                     <td className="max-sm:hidden">
                       {formatBusinessDate(r.date)}
-                      {r.kind !== 'usage' && <span className="small block text-ink-muted">Kejadian {formatCountTime(r.at, zone)}</span>}
+                      {r.kind !== 'usage' && r.kind !== 'waste' && <span className="small block text-ink-muted">Kejadian {formatCountTime(r.at, zone)}</span>}
                     </td>
                     <td>
                       <span className="small block text-ink-muted sm:hidden">
                         {formatBusinessDate(r.date)}
-                        {r.kind !== 'usage' && ` · kejadian ${formatCountTime(r.at, zone)}`}
+                        {r.kind !== 'usage' && r.kind !== 'waste' && ` · kejadian ${formatCountTime(r.at, zone)}`}
                       </span>
                       {r.extra_receipt_id ? 'Biaya Tambahan' : (movementLabel[r.kind] ?? r.kind)}
                       {href && r.source && (

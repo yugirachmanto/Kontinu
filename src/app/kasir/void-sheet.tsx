@@ -2,10 +2,12 @@
 
 import { Minus, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { VoidMade } from '@/components/void-made'
 import type { PairedDevice } from '@/lib/devices'
 import { formatRupiah } from '@/lib/menu'
 import { newId } from '@/lib/id'
 import {
+  madeDefault,
   refundOptions,
   refundWith,
   remaining,
@@ -55,6 +57,8 @@ export function VoidSheet({
   const [all, setAll] = useState(true)
   const [picked, setPicked] = useState<Record<string, number>>({})
   const [reason, setReason] = useState<VoidReason | null>(null)
+  const [madeChoice, setMadeChoice] = useState<boolean | null>(null)
+  const made = madeChoice ?? madeDefault(reason)
   const [note, setNote] = useState('')
   const [methodId, setMethodId] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
@@ -83,6 +87,7 @@ export function VoidSheet({
   function check(): string | null {
     if (!plan || count === 0) return 'Pilih item yang di-void.'
     if (!reason) return 'Pilih alasan void.'
+    if (made === null) return 'Pilih apakah pesanannya sudah dibuat.'
     if (reason === 'other' && !note.trim()) return 'Isi catatan untuk alasan Lainnya.'
     if (plan.due > 0 && !method) {
       if (src.online) return 'Metode kanal pesanan ini tidak ditemukan di tablet. Muat ulang kasir saat tersambung.'
@@ -110,6 +115,7 @@ export function VoidSheet({
       ...src.ref,
       lines: src.lines.filter(l => take[l.key]).map(l => ({ ...l.ref, qty: take[l.key] })),
       reason,
+      made,
       note: note.trim() || null,
       approval,
       refunds: refund?.refunds ?? [],
@@ -242,6 +248,7 @@ export function VoidSheet({
               className={`btn ${reason === r ? 'btn-primary' : ''}`}
               onClick={() => {
                 setReason(r)
+                setMadeChoice(null)
                 setMessage('')
               }}
             >
@@ -250,6 +257,14 @@ export function VoidSheet({
           ))}
         </div>
       </fieldset>
+
+      <VoidMade
+        value={made}
+        onChange={v => {
+          setMadeChoice(v)
+          setMessage('')
+        }}
+      />
 
       <label className="block">
         Catatan{reason === 'other' ? '' : ' (Opsional)'}

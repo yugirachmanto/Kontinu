@@ -26,6 +26,7 @@ export const movementLabel: Record<string, string> = {
   late_correction: 'Koreksi GR Susulan',
   revalue: 'Selisih Harga Invoice',
   count_fix: 'Koreksi Opname',
+  waste: 'Waste',
 }
 
 /**
