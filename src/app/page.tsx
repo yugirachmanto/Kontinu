@@ -1,7 +1,9 @@
 import { ChevronRight, LogOut, ShieldCheck } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { roleName, type Role } from "@/lib/roles";
+import { isAdminOnly } from "@/lib/supabase/admin-only";
 import { requireUser } from "@/lib/supabase/server";
 import { acceptInvitation } from "./actions";
 import { signOut } from "./masuk/actions";
@@ -9,6 +11,7 @@ import { signOut } from "./masuk/actions";
 /** Beranda: memilih usaha, menerima undangan, dan pintu ke Admin Kontinu. */
 export default async function Home() {
   const { supabase, user } = await requireUser();
+  if (await isAdminOnly(supabase, user.id)) redirect("/admin");
   const [businesses, invitations, isAdmin] = await Promise.all([
     supabase.from("businesses").select("id, name").order("name"),
     supabase.rpc("my_invitations"),
