@@ -125,7 +125,7 @@ describe('riwayat penjualan', () => {
       payments: [{ method_id: 'm-cash', kind: 'cash', method_name: 'Tunai', amount: 41000, tendered: 50000, change: 9000 }],
       voids: [{
         id: 'v1', kind: 'partial', reason: 'wrong_input', note: null, source: 'device', approval: 'pin', approved_by_name: 'Rina',
-        approval_valid: true, voided_at: '2026-12-07T05:10:00Z', offline: false, after_settlement: false,
+        approval_valid: true, made: false, voided_at: '2026-12-07T05:10:00Z', offline: false, after_settlement: false,
         before_total: 41000, after_total: 26000, refund: 15000, refund_rounding: 0,
         refunds: [{ method_id: 'm-cash', kind: 'cash', method_name: 'Tunai', amount: 15000, shift_id: 's1' }],
         void_lines: [{ order_item_id: 'i2', qty: 1, amount: 15000 }],
