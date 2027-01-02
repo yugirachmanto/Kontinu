@@ -14,7 +14,7 @@ export const billSelect =
   'sale_adjustments(order_item_id, kind, mode, value, amount, compliment_type_name, reason, approval, approved_by_name, approval_valid), ' +
   'order_items(id, line_no, name, qty, voided_qty, unit_price, modifiers_price, line_total, discount, compliment, note, order_item_modifiers(group_name, name, extra_price))), ' +
   'payments(method_id, kind, method_name, amount, tendered, change), ' +
-  'voids!voids_business_id_bill_id_fkey(id, kind, reason, note, source, approval, approved_by_name, approval_valid, voided_at, offline, ' +
+  'voids!voids_business_id_bill_id_fkey(id, kind, reason, made, note, source, approval, approved_by_name, approval_valid, voided_at, offline, ' +
   'after_settlement, before_total, after_total, refund, refund_rounding, ' +
   'refunds!refunds_business_id_void_id_fkey(method_id, kind, method_name, amount, shift_id), ' +
   'void_lines!void_lines_business_id_void_id_fkey(order_item_id, qty, amount))'
@@ -82,6 +82,8 @@ export interface SaleVoid {
   id: string
   kind: 'full' | 'partial'
   reason: VoidReason
+  /** Porsinya sudah dibuat saat di-void. */
+  made: boolean
   note: string | null
   /** device: dari tablet kasir; office: dari back office. */
   source: 'device' | 'office'

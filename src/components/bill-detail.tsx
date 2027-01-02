@@ -146,6 +146,7 @@ export function BillDetail({ bill, timezone }: { bill: SaleBill; timezone: strin
                   </p>
                   <p>
                     {voidReasonName[v.reason]}
+                    <span className="text-ink-muted"> · {v.made ? 'Sudah Dibuat' : 'Belum Dibuat'}</span>
                     {v.note && <span className="text-ink-muted"> · {v.note}</span>}
                   </p>
                   <p className="text-ink-muted">
