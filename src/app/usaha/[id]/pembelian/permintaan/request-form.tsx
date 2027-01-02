@@ -3,6 +3,7 @@
 import { Plus, TriangleAlert, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
+import { PastDateIcon } from '@/components/past-date-icon'
 import { Select } from '@/components/select'
 import { saveRequest } from '../actions'
 import type { ItemChoice } from '../data'
@@ -20,19 +21,22 @@ interface Props {
   /** Terisi saat mengubah draf. */
   request: string | null
   items: ItemChoice[]
+  /** Tanggal usaha outlet hari ini, untuk menandai tanggal mundur. */
+  today: string
   initial?: { rows: RequestRow[]; needDate: string; note: string }
 }
 
 const blank = { item: '', uom: '', qty: '', note: '' }
 
 /** Formulir Store Request: hanya item dari Item Master; simpan draf atau ajukan. */
-export function RequestForm({ business, outlet, request, items, initial }: Props) {
+export function RequestForm({ business, outlet, request, items, today, initial }: Props) {
   const router = useRouter()
   const [rows, setRows] = useState(() => (initial?.rows ?? [blank]).map((r, key) => ({ ...r, key })))
   const [needDate, setNeedDate] = useState(initial?.needDate ?? '')
   const [note, setNote] = useState(initial?.note ?? '')
   const [error, setError] = useState<string | null>(null)
   const [saving, save] = useTransition()
+  const past = needDate !== '' && needDate < today
   const next = rows.reduce((max, r) => Math.max(max, r.key), 0) + 1
   const patch = (key: number, change: Partial<RequestRow>) => setRows(list => list.map(r => (r.key === key ? { ...r, ...change } : r)))
 
@@ -103,8 +107,9 @@ export function RequestForm({ business, outlet, request, items, initial }: Props
         <p className="hint">Barang belum ada di daftar? Minta pemegang izin Kelola Item Master menambahkannya lebih dulu.</p>
         <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
           <label className="block">
-            Dibutuhkan Tanggal
+            Dibutuhkan Tanggal {past && <PastDateIcon label="Tanggal sudah lewat" />}
             <input className="field" type="date" value={needDate} onChange={e => setNeedDate(e.target.value)} />
+            {past && <span className="hint block">Tanggal ini sudah lewat.</span>}
           </label>
           <label className="block">
             Catatan

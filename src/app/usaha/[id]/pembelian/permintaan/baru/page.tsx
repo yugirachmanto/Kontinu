@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { PageTitle } from '@/components/page-title'
+import { businessDateAt } from '@/lib/outbox'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
@@ -15,7 +16,7 @@ export default async function NewRequestPage({ params, searchParams }: { params:
   await requireInventory(supabase, id)
   const [can, outlets, chosen] = await Promise.all([
     supabase.rpc('can_i', { target_business: id, target_permission: 'create_request' }),
-    supabase.from('outlets').select('id, code, name').eq('business_id', id).eq('active', true).order('code'),
+    supabase.from('outlets').select('id, code, name, timezone, day_cutoff_minutes').eq('business_id', id).eq('active', true).order('code'),
     chosenOutlet(id),
   ])
   if (can.data !== true) notFound()
@@ -40,7 +41,7 @@ export default async function NewRequestPage({ params, searchParams }: { params:
         </p>
       )}
       {outlet ? (
-        <RequestForm business={id} outlet={outlet.id} request={null} items={await itemChoices(supabase, id, outlet.id)} />
+        <RequestForm business={id} outlet={outlet.id} request={null} items={await itemChoices(supabase, id, outlet.id)} today={businessDateAt(new Date(), outlet.timezone, outlet.day_cutoff_minutes)} />
       ) : (
         <OutletLinks outlets={outlets.data} href={o => `${base}/baru?outlet=${o}`} />
       )}
