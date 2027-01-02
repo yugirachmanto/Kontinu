@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { PageTitle } from '@/components/page-title'
 import { formatBusinessDate } from '@/lib/shifts'
 import { amountText } from '@/lib/receiving'
-import { countStatusLabel, formatQty, type CountStatus, type StockItem } from '@/lib/stock'
+import { countStatusLabel, formatCountTime, formatQty, type CountStatus, type StockItem } from '@/lib/stock'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { requireUser } from '@/lib/supabase/server'
 import { CountForm } from './count-form'
@@ -30,7 +30,7 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
   const { supabase, user } = await requireUser()
   await requireInventory(supabase, id)
   const [info, overview, canCount, canApprove, counts] = await Promise.all([
-    supabase.from('outlets').select('id, name').eq('business_id', id).eq('id', outlet).maybeSingle(),
+    supabase.from('outlets').select('id, name, timezone').eq('business_id', id).eq('id', outlet).maybeSingle(),
     supabase.rpc('stock_overview', { target_outlet: outlet }),
     supabase.rpc('can_i', { target_business: id, target_permission: 'manage_stock' }),
     supabase.rpc('can_i', { target_business: id, target_permission: 'approve_count' }),
@@ -61,7 +61,12 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
   const list = (counts.data ?? []) as Count[]
   const open = list.find(c => c.status === 'draft' || c.status === 'submitted') ?? null
   const mine = open?.created_by === user.id
-  const lines = open ? ((await supabase.from('stock_count_lines').select('item_id, counted_qty, unit_price').eq('count_id', open.id)).data ?? []) : []
+  const lines = open ? ((await supabase.from('stock_count_lines').select('item_id, counted_qty, unit_price, counted_at').eq('count_id', open.id)).data ?? []) : []
+  const zone = info.data.timezone as string
+  // Stok sistem pada jam hitung, hanya untuk yang memutuskan.
+  const preview = open?.status === 'submitted' && !mine && canApprove.data === true ? await supabase.rpc('stock_count_preview', { target_count: open.id }) : null
+  const system = new Map(((preview?.data ?? []) as { item_id: string; system: number }[]).map(r => [r.item_id, Number(r.system)]))
+  const selling = ((await supabase.from('shifts').select('id').eq('outlet_id', outlet).is('closed_at', null).limit(1)).data?.length ?? 0) > 0
   const title = data.opening_done ? 'Opname' : 'Stock Awal'
 
   return (
@@ -69,9 +74,15 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
       {back}
       <PageTitle title={`${title} ${info.data.name}`}>
         {data.opening_done
-          ? 'Hitung stok di rak, ajukan, lalu minta orang lain yang berizin menyetujuinya. Selisih dengan stok sistem dicatat sebagai penyesuaian.'
+          ? 'Hitung stok di rak, ajukan, lalu minta orang lain yang berizin menyetujuinya. Selisih dengan stok sistem pada jam hitung dicatat sebagai penyesuaian.'
           : 'Opname pertama outlet ini menjadi Stock Awal: hasil hitungnya menjadi stok mula-mula. Ajukan, lalu minta orang lain yang berizin menyetujuinya.'}
       </PageTitle>
+
+      {selling && (
+        <p role="status" className="small rounded-md border border-amber/40 bg-amber/10 p-3">
+          Outlet sedang buka. Opname tetap bisa dilakukan; isi jumlah tepat saat menghitung, karena selisih dihitung menurut jam hitung.
+        </p>
+      )}
 
       {open?.status === 'submitted' ? (
         <section className="space-y-4 rounded-md border border-line bg-surface-200 p-4">
@@ -85,7 +96,8 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
                 <tr>
                   <th>Item</th>
                   <th className="text-right">Hitung</th>
-                  {!mine && canApprove.data === true && <th className="text-right">Stok Sistem</th>}
+                  <th>Jam Hitung</th>
+                  {!mine && canApprove.data === true && <th className="text-right">Stok pada Jam Hitung</th>}
                   {!mine && canApprove.data === true && <th className="text-right">Selisih</th>}
                   <th>Satuan</th>
                 </tr>
@@ -93,12 +105,14 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
               <tbody>
                 {lines.map(l => {
                   const item = data.items.find(i => i.id === l.item_id)
-                  const diff = Number(l.counted_qty) - Number(item?.qty ?? 0)
+                  const stock = system.get(l.item_id) ?? 0
+                  const diff = Number(l.counted_qty) - stock
                   return (
                     <tr key={l.item_id}>
                       <td>{item ? `${item.code} · ${item.name}` : l.item_id}</td>
                       <td className="text-right tabular-nums">{formatQty(l.counted_qty)}</td>
-                      {!mine && canApprove.data === true && <td className="text-right tabular-nums">{formatQty(item?.qty ?? 0)}</td>}
+                      <td>{l.counted_at ? formatCountTime(l.counted_at, zone) : ''}</td>
+                      {!mine && canApprove.data === true && <td className="text-right tabular-nums">{formatQty(stock)}</td>}
                       {!mine && canApprove.data === true && (
                         <td className={`text-right tabular-nums ${diff < 0 ? 'text-error' : ''}`}>
                           {diff > 0 ? '+' : ''}
@@ -125,6 +139,7 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
           note={open?.note ?? ''}
           resumable={Boolean(open && !mine)}
           priced={data.price_allowed}
+          countedAt={Object.fromEntries(lines.filter(l => l.counted_at).map(l => [l.item_id, formatCountTime(l.counted_at, zone)]))}
           initialPrices={Object.fromEntries(lines.filter(l => l.unit_price !== null).map(l => [l.item_id, amountText(l.unit_price)]))}
         />
       ) : (

@@ -203,6 +203,16 @@ describe('opname dan Stock Awal', () => {
     await as(users.manager, `select approve_stock_count('${c}')`)
     expect(await balance(item.susu)).toBe(400)
   })
+
+  it('selisih dikunci saat diajukan: penerimaan sebelum disetujui tidak hilang', async () => {
+    const c = await saveCount(users.manager, [{ item_id: item.susu, qty: 300 }])
+    await as(users.manager, `select submit_stock_count('${c}')`)
+    await stockIn([{ item_id: item.susu, qty: 500 }])
+    await as(users.owner, `select approve_stock_count('${c}')`)
+    expect(await balance(item.susu)).toBe(800)
+    const l = await one(users.owner, `select system_qty::int as s from stock_count_lines where count_id = '${c}'`)
+    expect(l.s).toBe(400)
+  })
 })
 
 describe('pemakaian dari BoM saat Settlement', () => {

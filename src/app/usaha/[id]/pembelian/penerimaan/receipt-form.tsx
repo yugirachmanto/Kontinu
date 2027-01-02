@@ -18,7 +18,7 @@ interface Props {
   items: ItemChoice[]
   /** Item yang sudah punya harga beli di outlet ini. */
   purchased: string[]
-  initial: { vendor: string; reason: string; note: string; rows: ReceiptRow[]; documentDate?: string | null; lateReason?: string | null }
+  initial: { vendor: string; reason: string; note: string; rows: ReceiptRow[]; documentDate?: string | null; lateReason?: string | null; receivedTime?: string }
   /** Hari bisnis outlet sekarang. */
   today: string
 }
@@ -33,6 +33,7 @@ export function ReceiptForm({ business, outlet, receipt, order, vendors, items, 
   const [added, setAdded] = useState(0)
   const [date, setDate] = useState(initial.documentDate ?? today)
   const [lateReason, setLateReason] = useState(initial.lateReason ?? '')
+  const [time, setTime] = useState(initial.receivedTime ?? '')
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [busy, start] = useTransition()
@@ -72,7 +73,7 @@ export function ReceiptForm({ business, outlet, receipt, order, vendors, items, 
     }
     if (lines.length === 0) return setError('Isi jumlah diterima atau ditolak minimal satu barang.')
     start(async () => {
-      const result = await saveReceipt(business, { outlet, receipt, order, vendor: vendor || null, reason, note, lines, documentDate: date && date !== today ? date : null, lateReason }, send)
+      const result = await saveReceipt(business, { outlet, receipt, order, vendor: vendor || null, reason, note, lines, documentDate: date && date !== today ? date : null, lateReason, receivedLocal: time ? `${date || today}T${time}` : null }, send)
       const id = result.id
       if (!result.ok) setError(result.message)
       else setSaved(true)
@@ -191,11 +192,16 @@ export function ReceiptForm({ business, outlet, receipt, order, vendors, items, 
           Tanggal Penerimaan
           <input className="field" type="date" max={today} value={date} onChange={e => (setSaved(false), setDate(e.target.value))} />
         </label>
-        {date < today && (
+        <label className="block">
+          Jam Diterima
+          <input className="field" type="time" value={time} onChange={e => (setSaved(false), setTime(e.target.value))} />
+          <span className="hint">Boleh kosong. Isi bila barang datang sebelum opname hari itu.</span>
+        </label>
+        {(date < today || time !== '') && (
           <label className="block">
             Alasan Dicatat Terlambat
             <input className="field" value={lateReason} maxLength={280} onChange={e => (setSaved(false), setLateReason(e.target.value))} />
-            <span className="hint">Wajib bila barangnya sudah dihitung opname sesudah tanggal itu.</span>
+            <span className="hint">Wajib bila barangnya sudah dihitung opname sesudah diterima.</span>
           </label>
         )}
       </div>
