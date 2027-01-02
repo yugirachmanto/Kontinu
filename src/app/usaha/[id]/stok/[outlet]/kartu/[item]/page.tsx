@@ -63,12 +63,12 @@ export default async function StockCardPage({ params }: { params: Promise<{ id: 
           <table className="data-table w-full">
             <thead>
               <tr>
-                <th>Tanggal</th>
+                <th className="max-sm:hidden">Tanggal</th>
                 <th>Keterangan</th>
-                <th className="text-right">Masuk</th>
-                <th className="text-right">Keluar</th>
+                <th className="text-right max-sm:hidden">Masuk</th>
+                <th className="text-right max-sm:hidden">Keluar</th>
                 <th className="text-right">Saldo</th>
-                {costs && <th className="text-right">Harga Rata-rata</th>}
+                {costs && <th className="text-right max-sm:hidden">Harga Rata-rata</th>}
               </tr>
             </thead>
             <tbody>
@@ -76,11 +76,15 @@ export default async function StockCardPage({ params }: { params: Promise<{ id: 
                 const href = source(r)
                 return (
                   <tr key={i}>
-                    <td>
+                    <td className="max-sm:hidden">
                       {formatBusinessDate(r.date)}
                       {r.kind !== 'usage' && <span className="small block text-ink-muted">Kejadian {formatCountTime(r.at, zone)}</span>}
                     </td>
                     <td>
+                      <span className="small block text-ink-muted sm:hidden">
+                        {formatBusinessDate(r.date)}
+                        {r.kind !== 'usage' && ` · kejadian ${formatCountTime(r.at, zone)}`}
+                      </span>
                       {r.extra_receipt_id ? 'Biaya Tambahan' : (movementLabel[r.kind] ?? r.kind)}
                       {href && r.source && (
                         <Link href={href} className="ml-2 font-mono font-semibold text-brand">
@@ -89,10 +93,18 @@ export default async function StockCardPage({ params }: { params: Promise<{ id: 
                       )}
                       {r.note && <span className="small block text-ink-muted">{r.note}</span>}
                     </td>
-                    <td className="text-right tabular-nums">{r.qty > 0 ? formatQty(r.qty) : ''}</td>
-                    <td className="text-right tabular-nums">{r.qty < 0 ? formatQty(-r.qty) : ''}</td>
-                    <td className={`text-right tabular-nums ${r.balance < 0 ? 'text-error' : ''}`}>{formatQty(r.balance)}</td>
-                    {costs && <td className="text-right tabular-nums">{r.average === null ? '—' : rupiah(r.average)}</td>}
+                    <td className="text-right tabular-nums max-sm:hidden">{r.qty > 0 ? formatQty(r.qty) : ''}</td>
+                    <td className="text-right tabular-nums max-sm:hidden">{r.qty < 0 ? formatQty(-r.qty) : ''}</td>
+                    <td className={`text-right tabular-nums ${r.balance < 0 ? 'text-error' : ''}`}>{formatQty(r.balance)}
+                      {r.qty !== 0 && (
+                        <span className="small block whitespace-nowrap text-ink-muted sm:hidden">
+                          {r.qty > 0 ? '+' : ''}
+                          {formatQty(r.qty)}
+                        </span>
+                      )}
+                      {costs && r.average !== null && <span className="small block whitespace-nowrap text-ink-muted sm:hidden">{rupiah(r.average)}</span>}
+                    </td>
+                    {costs && <td className="text-right tabular-nums max-sm:hidden">{r.average === null ? '—' : rupiah(r.average)}</td>}
                   </tr>
                 )
               })}

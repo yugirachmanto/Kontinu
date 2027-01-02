@@ -254,7 +254,7 @@ export function BomEditor(props: Props) {
           <div>
             <h3 className="heading">Perkiraan Biaya</h3>
             <p className="small text-ink-muted">
-              Memakai harga awal bahan hari ini, belum termasuk pilihan tambahan.
+              Perkiraan dari harga awal bahan, belum termasuk pilihan tambahan. HPP penjualan memakai harga rata-rata outlet.
               {hasExpensed && ' Bahan yang langsung dibebankan dihitung Rp0.'}
             </p>
           </div>

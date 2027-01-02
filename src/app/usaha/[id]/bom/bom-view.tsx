@@ -90,7 +90,7 @@ export async function BomView({ business, mode, open }: { business: string; mode
   return (
     <div className="space-y-6">
       <PageTitle title="BoM">
-        Resep bahan per menu (Bill of Materials). HPP penjualan dihitung saat Settlement: takaran x harga awal bahan, ditambah biaya tidak langsung.
+        Resep bahan per menu (Bill of Materials). HPP penjualan dihitung saat Settlement: takaran x harga rata-rata bahan di outlet itu (harga awal bila belum ada pembelian), ditambah biaya tidak langsung. Angka di halaman ini perkiraan dari harga awal.
       </PageTitle>
       <Tabs
         label="Bagian BoM"
@@ -126,10 +126,10 @@ export async function BomView({ business, mode, open }: { business: string; mode
             <thead>
               <tr>
                 <th scope="col">Menu</th>
-                <th scope="col">Jenis</th>
+                <th scope="col" className="max-sm:hidden">Jenis</th>
                 <th scope="col">Status</th>
                 {showCost && (
-                  <th scope="col" className="text-right">
+                  <th scope="col" className="text-right max-sm:hidden">
                     HPP Hari Ini
                   </th>
                 )}
@@ -148,10 +148,17 @@ export async function BomView({ business, mode, open }: { business: string; mode
                       {!m.active && ' · Nonaktif'}
                     </span>
                   </td>
-                  <td>{m.kind ? menuKindLabel(m.kind) : '—'}</td>
-                  <td>{status(m)}</td>
+                  <td className="max-sm:hidden">{m.kind ? menuKindLabel(m.kind) : '—'}</td>
+                  <td>
+                    {status(m)}
+                    {showCost && m.cost?.direct != null && (
+                      <span className="small block font-mono text-ink-muted sm:hidden">
+                        HPP {formatRupiah(withIndirect(Number(m.cost.direct), data.indirect_cost_bps))}
+                      </span>
+                    )}
+                  </td>
                   {showCost && (
-                    <td className="text-right font-mono">
+                    <td className="text-right font-mono max-sm:hidden">
                       {m.cost?.direct != null ? (
                         formatRupiah(withIndirect(Number(m.cost.direct), data.indirect_cost_bps))
                       ) : m.version !== null ? (

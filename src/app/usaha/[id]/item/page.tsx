@@ -240,11 +240,11 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
           <table className="data-table">
             <thead>
               <tr>
-                <th scope="col">Kode</th>
+                <th scope="col" className="max-sm:hidden">Kode</th>
                 <th scope="col">Nama Item</th>
-                <th scope="col">Kategori</th>
-                <th scope="col">Satuan Stok</th>
-                <th scope="col">Satuan Beli</th>
+                <th scope="col" className="max-sm:hidden">Kategori</th>
+                <th scope="col">Satuan<span className="max-sm:hidden"> Stok</span></th>
+                <th scope="col" className="max-sm:hidden">Satuan Beli</th>
                 <th scope="col" className="w-px">
                   <span className="sr-only">Aksi</span>
                 </th>
@@ -256,18 +256,21 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
                 const stock = uomName.get(item.stock_uom_id) ?? ''
                 return (
                   <tr key={item.id} className={item.active ? '' : 'text-ink-muted'}>
-                    <td className="font-mono whitespace-nowrap">{item.code}</td>
+                    <td className="font-mono whitespace-nowrap max-sm:hidden">{item.code}</td>
                     <td className="font-semibold">
                       {item.name}
                       {!item.active && <span className="tag ml-2">Nonaktif</span>}
+                      <span className="small block font-normal text-ink-muted sm:hidden">
+                        <span className="font-mono">{item.code}</span> · {catName.get(item.category_id)}
+                      </span>
                     </td>
-                    <td>
+                    <td className="max-sm:hidden">
                       {catName.get(item.category_id)}
                       {expensed.has(item.category_id) && <span className="tag tag-warn ml-2">{costTreatmentLabel('expense')}</span>}
                       {item.subcategory_id && <span className="small block text-ink-muted">{catName.get(item.subcategory_id)}</span>}
                     </td>
                     <td>{stock}</td>
-                    <td className="small">
+                    <td className="small max-sm:hidden">
                       {p.current.length === 0 ? (
                         <span className="text-ink-muted">Hanya {stock}</span>
                       ) : (

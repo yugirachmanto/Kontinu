@@ -122,7 +122,7 @@ export default async function BusinessLayout({ children, params }: { children: R
             ...(can.has('manage_stock') || can.has('approve_count') || can.has('manage_items') || can.has('view_revenue')
               ? [{ href: `${base}/stok`, label: 'Stok dan Opname', icon: 'stock' as const, short: 'Stok', match: { prefix: `${base}/stok` } }]
               : []),
-            ...(isOwner ? [{ href: `${base}/inventory/onboarding`, label: 'Onboarding Inventory', icon: 'stock' as const, short: 'Inventory' }] : []),
+            ...(isOwner ? [{ href: `${base}/inventory/onboarding`, label: 'Onboarding Inventory', icon: 'stock' as const, short: 'Inventory', match: { prefix: `${base}/inventory` } }] : []),
           ]
         : [],
     },
