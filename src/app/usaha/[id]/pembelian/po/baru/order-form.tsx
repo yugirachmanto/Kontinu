@@ -6,6 +6,7 @@ import { useState, useTransition } from 'react'
 import { Select } from '@/components/select'
 import { formatDay, rupiah } from '@/lib/purchasing'
 import { createOrder } from '../../actions'
+import { PriceHint, type AveragePrice, type LastPrice } from './price-hint'
 
 export interface QueueLine {
   id: string
@@ -19,7 +20,9 @@ export interface QueueLine {
   uom: string
   qty: string
   /** Harga PO terakhir per satuan, bila ada. */
-  prices: Record<string, number>
+  prices: Record<string, LastPrice>
+  /** Rata-rata pembelian atau Harga Awal per satuan. */
+  averages: Record<string, AveragePrice>
 }
 
 const number = (value: string) => Number(value.replace(/\./g, '').replace(',', '.'))
@@ -29,7 +32,7 @@ const priceText = (value: number | undefined) => (value === undefined ? '' : Str
 export function OrderForm({ business, outlet, vendors, queue }: { business: string; outlet: string; vendors: { value: string; label: string }[]; queue: QueueLine[] }) {
   const router = useRouter()
   const [vendor, setVendor] = useState('')
-  const [rows, setRows] = useState(() => queue.map(l => ({ id: l.id, picked: false, uom: l.uom, qty: l.qty, price: priceText(l.prices[l.uom]) })))
+  const [rows, setRows] = useState(() => queue.map(l => ({ id: l.id, picked: false, uom: l.uom, qty: l.qty, price: priceText(l.prices[l.uom]?.price) })))
   const [needDate, setNeedDate] = useState('')
   const [note, setNote] = useState('')
   const [includeTax, setIncludeTax] = useState(false)
@@ -75,7 +78,7 @@ export function OrderForm({ business, outlet, vendors, queue }: { business: stri
                   </span>
                 </label>
                 {row.picked && (
-                  <div className="grid gap-3 sm:grid-cols-[8rem_10rem_12rem]">
+                  <div className="grid gap-3 sm:grid-cols-[8rem_10rem_15rem]">
                     <label className="block">
                       Jumlah
                       <input className="field" inputMode="decimal" value={row.qty} onChange={e => patch(line.id, { qty: e.target.value })} />
@@ -85,12 +88,22 @@ export function OrderForm({ business, outlet, vendors, queue }: { business: stri
                       name={`uom-${line.id}`}
                       defaultValue={row.uom}
                       options={line.uoms}
-                      onChange={uom => patch(line.id, { uom, price: priceText(line.prices[uom]) })}
+                      onChange={uom => patch(line.id, { uom, price: priceText(line.prices[uom]?.price) })}
                     />
-                    <label className="block">
-                      Harga per Satuan (Rp)
-                      <input className="field" inputMode="decimal" value={row.price} onChange={e => patch(line.id, { price: e.target.value })} />
-                    </label>
+                    <div className="flex items-end gap-1">
+                      <label className="block min-w-0 flex-1">
+                        Harga per Satuan (Rp)
+                        <input className="field" inputMode="decimal" value={row.price} onChange={e => patch(line.id, { price: e.target.value })} />
+                      </label>
+                      <PriceHint
+                        id={`saran-${line.id}`}
+                        item={line.name}
+                        unit={line.uoms.find(u => u.value === row.uom)?.label ?? ''}
+                        last={line.prices[row.uom]}
+                        average={line.averages[row.uom]}
+                        onPick={price => patch(line.id, { price: priceText(price) })}
+                      />
+                    </div>
                   </div>
                 )}
               </li>

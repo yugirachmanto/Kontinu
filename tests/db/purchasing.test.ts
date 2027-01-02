@@ -175,3 +175,28 @@ describe('izin bawaan', () => {
     }
   })
 })
+
+describe('saran harga PO', () => {
+  const hints = (user: string) =>
+    rows(user, `select h.item_id, u.name as uom, h.price, h.initial from purchase_price_hints('${outlet}', array['${item.kopi}', '${item.susu}']::uuid[]) h join uoms u on u.id = h.uom_id order by u.name`)
+
+  it('harga awal per satuan, hanya untuk Purchasing', async () => {
+    await as(users.owner, `select set_item_price('${item.kopi}', '${await uom('KG')}', 150000, (now() at time zone 'Asia/Jakarta')::date)`)
+    const got = await hints(users.buyer)
+    // Susu tanpa harga tidak ikut; Kopi punya baris per GRAM dan per KG.
+    expect(got.map(r => [r.item_id === item.kopi, r.uom, Number(r.price), r.initial])).toEqual([
+      [true, 'GRAM', 150, true],
+      [true, 'KG', 150000, true],
+    ])
+    expect(await fails(() => hints(users.cashier))).toMatch(/izin/)
+    expect(await fails(() => hints(users.otherOwner))).toMatch(/izin/)
+    expect(await fails(() => hints(null as unknown as string))).not.toBe('berhasil')
+  })
+
+  it('sesudah ada rata-rata pembelian, itu yang disarankan', async () => {
+    await db.exec(`insert into stock_movements (business_id, outlet_id, item_id, occurred_on, kind, qty, unit_cost)
+      values ('${business}', '${outlet}', '${item.kopi}', (now() at time zone 'Asia/Jakarta')::date, 'opening', 1000, 172.5)`)
+    const kg = (await hints(users.buyer)).find(r => r.uom === 'KG')!
+    expect([Number(kg.price), kg.initial]).toEqual([172500, false])
+  })
+})
