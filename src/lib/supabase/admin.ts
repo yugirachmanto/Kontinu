@@ -3,8 +3,14 @@ import { createClient } from '@supabase/supabase-js'
 import type { InvitationOutcome } from '@/lib/form'
 import { publicEnv } from './env'
 
+/** Klien berkunci rahasia, hanya untuk fungsi yang memang khusus server (baca invoice). Null bila belum diisi. */
+export function serverAdminClient() {
+  const secret = process.env.SUPABASE_SECRET_KEY
+  return secret ? createClient(publicEnv().url, secret, { auth: { persistSession: false, autoRefreshToken: false } }) : null
+}
+
 /**
- * Kirim email undangan. Satu-satunya pemakaian kunci rahasia: tidak pernah
+ * Kirim email undangan lewat kunci rahasia: tidak pernah
  * membuat atau mengembalikan tautan masuk, dan akun yang sudah ada tidak disentuh.
  * Panggil hanya sesudah database menerima undangannya.
  */

@@ -38,3 +38,12 @@ alter table storage.objects enable row level security;
 grant usage on schema storage to anon, authenticated, service_role;
 grant select, insert, update, delete on storage.objects to authenticated;
 grant select on storage.buckets to authenticated;
+
+-- Tiruan Supabase Vault (tanpa enkripsi; hanya untuk tes hak akses).
+create schema vault;
+create table vault.secrets (id uuid primary key default gen_random_uuid(), secret text not null);
+create view vault.decrypted_secrets as select id, secret as decrypted_secret from vault.secrets;
+create function vault.create_secret(new_secret text) returns uuid language sql as
+  'insert into vault.secrets (secret) values (new_secret) returning id';
+create function vault.update_secret(secret_id uuid, new_secret text) returns void language sql as
+  'update vault.secrets set secret = new_secret where id = secret_id';

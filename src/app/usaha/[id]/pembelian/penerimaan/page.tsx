@@ -8,6 +8,7 @@ import { formatQty } from '@/lib/stock'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
+import { PurchaseFlow } from '../flow'
 
 interface Unbilled {
   line_id: string
@@ -73,6 +74,7 @@ export default async function ReceiptsPage({ params }: { params: Promise<{ id: s
           </Link>
         )}
       </div>
+      <PurchaseFlow business={id} current="penerimaan" />
       {receipts.data.length === 0 ? (
         <p className="small text-ink-muted">Belum ada penerimaan barang.</p>
       ) : (

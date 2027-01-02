@@ -7,6 +7,7 @@ import { formatDay, requestStatusLabel, type RequestStatus } from '@/lib/purchas
 import { requireInventory } from '@/lib/supabase/inventory'
 import { chosenOutlet } from '@/lib/supabase/outlet'
 import { requireUser } from '@/lib/supabase/server'
+import { PurchaseFlow } from '../flow'
 
 /** Daftar Store Request (tahap P1), mengikuti outlet yang dipilih di header. */
 export default async function RequestsPage({ params }: { params: Promise<{ id: string }> }) {
@@ -49,6 +50,7 @@ export default async function RequestsPage({ params }: { params: Promise<{ id: s
           </Link>
         )}
       </div>
+      <PurchaseFlow business={id} current="permintaan" />
       {requests.data.length === 0 ? (
         <p className="small text-ink-muted">Belum ada Store Request.</p>
       ) : (
