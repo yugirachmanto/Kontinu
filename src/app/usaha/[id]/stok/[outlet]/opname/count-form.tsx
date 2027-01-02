@@ -4,6 +4,7 @@ import { CheckCircle2, TriangleAlert } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { parseAmount } from '@/lib/receiving'
+import { formatQty, toStockQty, type CountUnit } from '@/lib/stock'
 import { decideCount, saveCount } from '../../actions'
 
 interface Props {
@@ -11,7 +12,7 @@ interface Props {
   outlet: string
   count: string | null
   opening: boolean
-  items: { id: string; label: string; uom: string }[]
+  items: { id: string; label: string; uom: string; units: CountUnit[] }[]
   initial: Record<string, string>
   note: string
   /** Draf milik orang lain: tidak bisa diubah di sini. */
@@ -29,6 +30,8 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
   const [values, setValues] = useState<Record<string, string>>(initial)
   const [prices, setPrices] = useState<Record<string, string>>(initialPrices)
   const [note, setNote] = useState(initialNote)
+  // Satuan beli yang dipilih untuk mengisi; kosong = satuan stok.
+  const [units, setUnits] = useState<Record<string, string>>({})
   // Kapan jumlah diisi (dikirim sebagai lamanya, sehingga jam perangkat tidak berpengaruh) dan jam yang dikoreksi.
   const [filled, setFilled] = useState<Record<string, number>>({})
   const [times, setTimes] = useState<Record<string, string>>({})
@@ -36,6 +39,8 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
   const [info, setInfo] = useState<string | null>(null)
   const [busy, run] = useTransition()
   const label = opening ? 'Stock Awal' : 'Opname'
+
+  const factorOf = (item: Props['items'][number]) => item.units.find(u => u.name === units[item.id])?.factor ?? 1
 
   function lines() {
     const out: { item_id: string; qty: number; price?: number; ago?: number; counted_local?: string }[] = []
@@ -57,7 +62,7 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
       const since = filled[item.id]
       out.push({
         item_id: item.id,
-        qty,
+        qty: toStockQty(qty, factorOf(item)),
         price,
         counted_local: custom || undefined,
         ago: !custom && since ? Math.round((Date.now() - since) / 1000) : undefined,
@@ -76,6 +81,7 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
         if (!r.ok) return setError(r.message)
         setValues({})
         setPrices({})
+        setUnits({})
         setFilled({})
         setTimes({})
         setNote('')
@@ -139,6 +145,26 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
                       setFilled(v => ({ ...v, [item.id]: Date.now() }))
                     }}
                   />
+                  {item.units.length > 0 && (
+                    <div role="group" aria-label={`Satuan hitung ${item.label}`} className="mt-1 flex flex-wrap gap-1">
+                      {['', ...item.units.map(u => u.name)].map(name => (
+                        <button
+                          key={name}
+                          type="button"
+                          className={`tag ${(units[item.id] ?? '') === name ? 'tag-ok' : ''}`}
+                          aria-pressed={(units[item.id] ?? '') === name}
+                          onClick={() => setUnits(v => ({ ...v, [item.id]: name }))}
+                        >
+                          {name || item.uom}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {factorOf(item) !== 1 && (values[item.id] ?? '').trim() !== '' && parseAmount(values[item.id]!.trim()) >= 0 && (
+                    <span className="hint block">
+                      = {formatQty(toStockQty(parseAmount(values[item.id]!.trim()), factorOf(item)))} {item.uom}
+                    </span>
+                  )}
                   {(values[item.id] ?? '').trim() !== '' &&
                     (times[item.id] !== undefined ? (
                       <input
@@ -157,7 +183,7 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
                       </span>
                     ))}
                 </td>
-                <td>{item.uom}</td>
+                <td>{units[item.id] || item.uom}</td>
                 {priced && (
                   <td>
                     <input

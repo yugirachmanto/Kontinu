@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { PageTitle } from '@/components/page-title'
 import { formatBusinessDate } from '@/lib/shifts'
 import { amountText } from '@/lib/receiving'
-import { countStatusLabel, formatCountTime, formatQty, type CountStatus, type StockItem } from '@/lib/stock'
+import { countStatusLabel, countUnits, formatCountTime, formatQty, type CountStatus, type StockItem } from '@/lib/stock'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { requireUser } from '@/lib/supabase/server'
 import { CountForm } from './count-form'
@@ -67,6 +67,13 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
   const preview = open?.status === 'submitted' && !mine && canApprove.data === true ? await supabase.rpc('stock_count_preview', { target_count: open.id }) : null
   const system = new Map(((preview?.data ?? []) as { item_id: string; system: number }[]).map(r => [r.item_id, Number(r.system)]))
   const selling = ((await supabase.from('shifts').select('id').eq('outlet_id', outlet).is('closed_at', null).limit(1)).data?.length ?? 0) > 0
+  // Satuan beli untuk membantu menghitung (karung, dus); stok tetap disimpan dalam satuan stok.
+  const [purchaseUnits, uoms] = await Promise.all([
+    supabase.from('item_purchase_uoms').select('item_id, uom_id, factor, valid_from').eq('business_id', id).order('valid_from', { ascending: false }),
+    supabase.from('uoms').select('id, name').eq('business_id', id),
+  ])
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date())
+  const unitsOf = countUnits(purchaseUnits.data ?? [], new Map((uoms.data ?? []).map(u => [u.id, u.name])), today)
   const title = data.opening_done ? 'Opname' : 'Stock Awal'
 
   return (
@@ -134,7 +141,7 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
           outlet={outlet}
           count={open?.id ?? null}
           opening={!data.opening_done}
-          items={data.items.map(i => ({ id: i.id, label: `${i.code} · ${i.name}`, uom: i.uom }))}
+          items={data.items.map(i => ({ id: i.id, label: `${i.code} · ${i.name}`, uom: i.uom, units: unitsOf.get(i.id) ?? [] }))}
           initial={Object.fromEntries(lines.map(l => [l.item_id, amountText(l.counted_qty)]))}
           note={open?.note ?? ''}
           resumable={Boolean(open && !mine)}

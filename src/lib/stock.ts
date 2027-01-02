@@ -29,3 +29,24 @@ export const countStatusLabel: Record<CountStatus, string> = {
   rejected: 'Ditolak',
   cancelled: 'Dibatalkan',
 }
+
+export interface CountUnit {
+  name: string
+  /** Isi dalam satuan stok. */
+  factor: number
+}
+
+/** Satuan beli yang berlaku pada tanggal itu, per item, dari yang terbesar. Baris harus urut valid_from terbaru dulu. */
+export function countUnits(rows: { item_id: string; uom_id: string; factor: number | string; valid_from: string }[], names: Map<string, string>, at: string) {
+  const current = new Map<string, Map<string, CountUnit>>()
+  for (const r of rows) {
+    if (r.valid_from > at) continue
+    const mine = current.get(r.item_id) ?? new Map<string, CountUnit>()
+    current.set(r.item_id, mine)
+    if (!mine.has(r.uom_id)) mine.set(r.uom_id, { name: names.get(r.uom_id) ?? '', factor: Number(r.factor) })
+  }
+  return new Map([...current].map(([item, units]) => [item, [...units.values()].sort((a, b) => b.factor - a.factor)]))
+}
+
+/** Jumlah dalam satuan beli menjadi satuan stok, empat desimal seperti yang disimpan. */
+export const toStockQty = (qty: number, factor: number) => Math.round(qty * factor * 10000) / 10000
