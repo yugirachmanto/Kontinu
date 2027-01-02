@@ -5,12 +5,14 @@ import { PageTitle } from '@/components/page-title'
 import { rupiah } from '@/lib/purchasing'
 import { movementLabel } from '@/lib/receiving'
 import { formatBusinessDate } from '@/lib/shifts'
-import { formatQty } from '@/lib/stock'
+import { formatCountTime, formatQty } from '@/lib/stock'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { requireUser } from '@/lib/supabase/server'
 
 interface Row {
   date: string
+  /** Jam kejadian. */
+  at: string
   kind: string
   qty: number
   note: string | null
@@ -29,12 +31,13 @@ export default async function StockCardPage({ params }: { params: Promise<{ id: 
   const { supabase } = await requireUser()
   await requireInventory(supabase, id)
   const [info, found, card] = await Promise.all([
-    supabase.from('outlets').select('name').eq('business_id', id).eq('id', outlet).maybeSingle(),
+    supabase.from('outlets').select('name, timezone').eq('business_id', id).eq('id', outlet).maybeSingle(),
     supabase.from('items').select('code, name, stock_uom_id').eq('business_id', id).eq('id', item).maybeSingle(),
     supabase.rpc('stock_card', { target_outlet: outlet, target_item: item }),
   ])
   if (!info.data || !found.data || card.error) notFound()
   const rows = card.data as Row[]
+  const zone = info.data.timezone as string
   const uom = (await supabase.from('uoms').select('name').eq('id', found.data.stock_uom_id).maybeSingle()).data?.name ?? ''
   const costs = rows.some(r => r.average !== null)
   const source = (r: Row) => {
@@ -73,7 +76,10 @@ export default async function StockCardPage({ params }: { params: Promise<{ id: 
                 const href = source(r)
                 return (
                   <tr key={i}>
-                    <td>{formatBusinessDate(r.date)}</td>
+                    <td>
+                      {formatBusinessDate(r.date)}
+                      {r.kind !== 'usage' && <span className="small block text-ink-muted">Kejadian {formatCountTime(r.at, zone)}</span>}
+                    </td>
                     <td>
                       {r.extra_receipt_id ? 'Biaya Tambahan' : (movementLabel[r.kind] ?? r.kind)}
                       {href && r.source && (

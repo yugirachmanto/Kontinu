@@ -38,6 +38,8 @@ export interface ReceiptInput {
   /** Kosong = hari dicatat. */
   documentDate: string | null
   lateReason: string
+  /** "YYYY-MM-DDTHH:MM" waktu outlet; kosong = saat Submit. */
+  receivedLocal: string | null
 }
 
 /** Simpan draf GR, lalu Submit bila diminta. Id dikembalikan juga saat Submit gagal. */
@@ -56,6 +58,8 @@ export async function saveReceipt(business: string, input: ReceiptInput, submit:
   const id = saved.data as string
   const dated = await supabase.rpc('set_receipt_date', { target_receipt: id, document_date: input.documentDate, late_reason: input.lateReason.trim() || null })
   if (dated.error) return { ok: false, message: explain(dated.error), id }
+  const timed = await supabase.rpc('set_receipt_time', { target_receipt: id, received_local: input.receivedLocal })
+  if (timed.error) return { ok: false, message: explain(timed.error), id }
   if (submit) {
     const sent = await supabase.rpc('submit_goods_receipt', { target_receipt: id })
     if (sent.error) return { ok: false, message: explain(sent.error), id }

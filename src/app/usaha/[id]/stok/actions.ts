@@ -19,7 +19,7 @@ export async function saveCount(
   business: string,
   outlet: string,
   count: string | null,
-  lines: { item_id: string; qty: number; price?: number }[],
+  lines: { item_id: string; qty: number; price?: number; ago?: number; counted_local?: string }[],
   note: string,
 ): Promise<StockOutcome> {
   const { supabase } = await requireUser()

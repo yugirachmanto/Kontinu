@@ -19,21 +19,26 @@ interface Props {
   /** Saldo Awal: harga per satuan stok bisa diisi (hanya sebelum ada GR atau pemakaian). */
   priced: boolean
   initialPrices: Record<string, string>
+  /** Jam hitung tersimpan per item, sudah diformat dalam zona waktu outlet. */
+  countedAt: Record<string, string>
 }
 
 /** Isi hasil hitung per item (stok sistem sengaja tidak ditampilkan), simpan sebagai draf, lalu ajukan. */
-export function CountForm({ business, outlet, count, opening, items, initial, note: initialNote, resumable, priced, initialPrices }: Props) {
+export function CountForm({ business, outlet, count, opening, items, initial, note: initialNote, resumable, priced, initialPrices, countedAt }: Props) {
   const router = useRouter()
   const [values, setValues] = useState<Record<string, string>>(initial)
   const [prices, setPrices] = useState<Record<string, string>>(initialPrices)
   const [note, setNote] = useState(initialNote)
+  // Kapan jumlah diisi (dikirim sebagai lamanya, sehingga jam perangkat tidak berpengaruh) dan jam yang dikoreksi.
+  const [filled, setFilled] = useState<Record<string, number>>({})
+  const [times, setTimes] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
   const [busy, run] = useTransition()
   const label = opening ? 'Stock Awal' : 'Opname'
 
   function lines() {
-    const out: { item_id: string; qty: number; price?: number }[] = []
+    const out: { item_id: string; qty: number; price?: number; ago?: number; counted_local?: string }[] = []
     for (const item of items) {
       const raw = (values[item.id] ?? '').trim()
       if (raw === '') continue
@@ -48,7 +53,15 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
         setError(`${item.label}: harga harus lebih dari nol, atau dikosongkan.`)
         return null
       }
-      out.push({ item_id: item.id, qty, price })
+      const custom = times[item.id]
+      const since = filled[item.id]
+      out.push({
+        item_id: item.id,
+        qty,
+        price,
+        counted_local: custom || undefined,
+        ago: !custom && since ? Math.round((Date.now() - since) / 1000) : undefined,
+      })
     }
     return out
   }
@@ -63,6 +76,8 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
         if (!r.ok) return setError(r.message)
         setValues({})
         setPrices({})
+        setFilled({})
+        setTimes({})
         setNote('')
         return router.refresh()
       }
@@ -75,6 +90,8 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
         const r = await decideCount(business, outlet, saved.id!, 'submit')
         if (!r.ok) return setError(r.message)
       } else setInfo('Draf tersimpan.')
+      setFilled({})
+      setTimes({})
       router.refresh()
     })
   }
@@ -117,8 +134,28 @@ export function CountForm({ business, outlet, count, opening, items, initial, no
                     inputMode="decimal"
                     aria-label={`Hitung ${item.label}`}
                     value={values[item.id] ?? ''}
-                    onChange={e => setValues(v => ({ ...v, [item.id]: e.target.value }))}
+                    onChange={e => {
+                      setValues(v => ({ ...v, [item.id]: e.target.value }))
+                      setFilled(v => ({ ...v, [item.id]: Date.now() }))
+                    }}
                   />
+                  {(values[item.id] ?? '').trim() !== '' &&
+                    (times[item.id] !== undefined ? (
+                      <input
+                        className="field"
+                        type="datetime-local"
+                        aria-label={`Jam hitung ${item.label}`}
+                        value={times[item.id]}
+                        onChange={e => setTimes(v => ({ ...v, [item.id]: e.target.value }))}
+                      />
+                    ) : (
+                      <span className="hint block">
+                        {filled[item.id] ? 'Jam hitung: saat diisi' : countedAt[item.id] ? `Dihitung ${countedAt[item.id]}` : ''}{' '}
+                        <button type="button" className="font-semibold text-brand" onClick={() => setTimes(v => ({ ...v, [item.id]: '' }))}>
+                          Ubah Jam
+                        </button>
+                      </span>
+                    ))}
                 </td>
                 <td>{item.uom}</td>
                 {priced && (

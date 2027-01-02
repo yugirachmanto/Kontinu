@@ -46,7 +46,7 @@ export function DecidePanel({ business, outlet, count, mine, canApprove, opening
         <p className="small text-ink-muted">Anda tidak punya izin Setujui Opname.</p>
       ) : (
         <p className="small text-ink-muted">
-          {opening ? 'Menyetujui menjadikan hasil hitung ini Stock Awal outlet.' : 'Menyetujui mencatat selisih hitungan dengan stok sistem.'}
+          {opening ? 'Menyetujui menjadikan hasil hitung ini Stock Awal outlet.' : 'Menyetujui mencatat selisih hitungan dengan stok sistem pada jam hitung.'}
         </p>
       )}
       {rejecting && (

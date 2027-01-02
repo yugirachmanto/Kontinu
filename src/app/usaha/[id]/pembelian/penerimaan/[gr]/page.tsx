@@ -10,6 +10,7 @@ import { requireInventory } from '@/lib/supabase/inventory'
 import { requireUser } from '@/lib/supabase/server'
 import { itemChoices, memberNames } from '../../data'
 import { loadReceivable } from '../data'
+import { localDateTime } from '@/lib/stock'
 import { ReceiptForm } from '../receipt-form'
 import { CancelReceipt } from './cancel'
 import { Photos, type Photo } from './photos'
@@ -20,7 +21,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   await requireInventory(supabase, id)
   const found = await supabase
     .from('goods_receipts')
-    .select('id, number, outlet_id, vendor_id, order_id, status, reason, note, no_document, received_on, created_by, cancel_reason, document_date, late_reason')
+    .select('id, number, outlet_id, vendor_id, order_id, status, reason, note, no_document, received_on, created_by, cancel_reason, document_date, late_reason, received_at')
     .eq('business_id', id)
     .eq('id', gr)
     .maybeSingle()
@@ -103,7 +104,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         vendors={(vendors.data ?? []).map(v => ({ value: v.id, label: v.name }))}
         items={choices}
         purchased={(purchased.data ?? []) as string[]}
-        initial={{ vendor: receipt.vendor_id, reason: receipt.reason ?? '', note: receipt.note ?? '', rows: [...fromOrder, ...free], documentDate: receipt.document_date, lateReason: receipt.late_reason }}
+        initial={{ vendor: receipt.vendor_id, reason: receipt.reason ?? '', note: receipt.note ?? '', rows: [...fromOrder, ...free], documentDate: receipt.document_date, lateReason: receipt.late_reason, receivedTime: receipt.received_at ? localDateTime(receipt.received_at, outlet.data!.timezone).slice(11) : '' }}
         today={businessDateAt(new Date(), outlet.data!.timezone, outlet.data!.day_cutoff_minutes)}
       />
     )
