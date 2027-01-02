@@ -3,8 +3,7 @@ import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink, Confirm, Drawer } from '@/components/overlay'
 import { PageTitle } from '@/components/page-title'
-import { Select } from '@/components/select'
-import { aiProviderName, aiProviders, usd, type AiProvider } from '@/lib/ai'
+import { aiProviderName, usd, type AiProvider } from '@/lib/ai'
 import { requireUser } from '@/lib/supabase/server'
 import { deleteAiKey, saveAiKey, setAiRole } from './actions'
 import { ModelFields } from './model-fields'
@@ -91,17 +90,11 @@ export default async function AiKeysPage({ searchParams }: { searchParams: Promi
         <Drawer title={editing ? `Ubah ${editing.label}` : 'Tambah API Key'} closeHref={here}>
           <ActionForm action={saveAiKey} submit="Simpan" extra={<CancelLink href={here} />}>
             <input type="hidden" name="target" value={editing?.id ?? ''} />
-            <Select
-              label="Penyedia"
-              name="provider"
-              defaultValue={editing?.provider ?? 'openai'}
-              options={aiProviders.map(p => ({ value: p, label: aiProviderName[p] }))}
-            />
             <label className="block">
               Nama Sambungan
               <input className="field" name="label" required maxLength={60} defaultValue={editing?.label} placeholder="OpenAI Hemat" />
             </label>
-            <ModelFields model={editing?.model} priceIn={editing?.price_in} priceOut={editing?.price_out} />
+            <ModelFields provider={editing?.provider} model={editing?.model} priceIn={editing?.price_in} priceOut={editing?.price_out} />
             <label className="block">
               API Key
               <input className="field font-mono" name="api_key" type="password" autoComplete="off" required={!editing} />
