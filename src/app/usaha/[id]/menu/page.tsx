@@ -1,14 +1,16 @@
 import { Pencil, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
+import { CostCell } from '@/components/cost-cell'
 import { CancelLink, Drawer } from '@/components/overlay'
 import { Select } from '@/components/select'
-import { withIndirect, type BomOverview } from '@/lib/bom'
+import { foodCost, withIndirect, type BomOverview } from '@/lib/bom'
 import { todayIn } from '@/lib/dashboard'
 import { formatAmount, formatRupiah, revenueGroupLabel, selectionRule, type RevenueGroup } from '@/lib/menu'
-import { basePriceOn, upcoming } from '@/lib/prices'
+import { basePriceOn, outletPriceOn, upcoming } from '@/lib/prices'
 import { activeProducts } from '@/lib/products'
 import { requireAnyPermission } from '@/lib/supabase/access'
+import { loadCosts } from '@/lib/supabase/costs'
 import { requireUser } from '@/lib/supabase/server'
 import { StartDateField } from '@/components/start-date-field'
 import { addItem, setItemActive, updateItem } from './actions'
@@ -56,7 +58,7 @@ export default async function MenuPage({
     // Tahap K1: stall khusus menu per outlet. Hanya outlet yang bisa diakses yang terbaca.
     supabase.from('outlets').select('id, code, name').eq('business_id', id).eq('active', true).order('code'),
     supabase.from('stations').select('id, outlet_id, name').eq('business_id', id).eq('active', true).order('position').order('name'),
-    supabase.from('outlet_menu_items').select('outlet_id, menu_item_id, station_id').eq('business_id', id).not('station_id', 'is', null),
+    supabase.from('outlet_menu_items').select('outlet_id, menu_item_id, station_id, price').eq('business_id', id),
     supabase.from('outlet_category_stations').select('outlet_id, category_id, station_id').eq('business_id', id),
     // Tahap H1: jadwal harga. Daftar menampilkan harga dasar hari ini.
     loadPriceChanges(supabase, id),
@@ -82,9 +84,19 @@ export default async function MenuPage({
   const overview = costs.error ? null : (costs.data as BomOverview)
   const bps = overview?.indirect_cost_bps ?? 0
   const hasBom = new Set((overview?.menus ?? []).filter(m => m.version !== null).map(m => m.id))
-  const costOf = new Map(
-    (overview?.menus ?? []).flatMap(m => (m.cost?.direct == null ? [] : [[m.id, withIndirect(Number(m.cost.direct), bps)] as const])),
-  )
+  // HPP mengikuti pilihan outlet di header; food cost memakai harga jual outlet itu, atau harga dasar.
+  const hpp = showCost ? await loadCosts(supabase, id) : null
+  const sellPrice = (item: Item) => {
+    if (!hpp?.outlet) return item.price
+    const own = (overrides.data ?? []).find(r => r.outlet_id === hpp.outlet && r.menu_item_id === item.id)?.price as number | null | undefined
+    return outletPriceOn(changes, item.id, hpp.outlet, today, own ?? null) ?? item.price
+  }
+  const costCell = (item: Item, prefix?: string) => {
+    const cost = hpp?.menu.get(item.id)
+    if (cost?.direct == null) return null
+    const share = foodCost(withIndirect(cost.direct, bps), sellPrice(item))
+    return <CostCell prefix={prefix} cost={cost} bps={bps} names={hpp!.names} note={share ? `Food cost ${share}` : undefined} />
+  }
   const groupName = new Map(allGroups.map(g => [g.id, g.name]))
   const groupsOf = (itemId: string) => links.data.filter(l => l.menu_item_id === itemId).map(l => l.group_id as string)
   const itemsIn = (categoryId: string) => allItems.filter(i => i.category_id === categoryId)
@@ -224,6 +236,7 @@ export default async function MenuPage({
           <h1 className="title">Daftar Menu</h1>
           <p className="small mt-1 text-ink-muted">
             {activeItems} menu aktif · {categories.data.length} kategori. Berlaku untuk semua outlet.
+            {hpp && ` HPP per hari ini, ${hpp.label}.`}
           </p>
         </div>
         {editable && (
@@ -329,16 +342,16 @@ export default async function MenuPage({
                           <span className="shrink-0 font-mono">{formatRupiah(item.price)}</span>
                         </p>
                         {pending(item.id) && <p className="small">{pendingHint(item.id)}</p>}
-                        <p className="small flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-muted">
+                        <div className="small flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-muted">
                           {statusTag(item)}
                           {showCost &&
                             (missingCost(item) ? (
                               <span className="tag tag-warn">Belum Ada BoM</span>
                             ) : (
-                              <span>HPP {costOf.has(item.id) ? <span className="font-mono">{formatRupiah(costOf.get(item.id)!)}</span> : '—'}</span>
+                              (costCell(item, 'HPP') ?? <span>HPP —</span>)
                             ))}
                           {attached.length > 0 && <span className="min-w-0 truncate">{attached.map(g => groupName.get(g)).join(', ')}</span>}
-                        </p>
+                        </div>
                       </div>
                       {editable && (
                         <Link
@@ -390,10 +403,8 @@ export default async function MenuPage({
                           <td className="text-right font-mono text-ink-muted">
                             {missingCost(item) ? (
                               <span className="tag tag-warn font-sans">Belum Ada BoM</span>
-                            ) : costOf.has(item.id) ? (
-                              formatRupiah(costOf.get(item.id)!)
                             ) : (
-                              '—'
+                              (costCell(item) ?? '—')
                             )}
                           </td>
                         )}

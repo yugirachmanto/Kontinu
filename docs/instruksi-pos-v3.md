@@ -677,3 +677,13 @@ Catatan P2c-2 bagian Terima dan Bayar (keputusan teknis, boleh diubah pemilik):
 - Disetujui atau ditolak hanya tanda. Pembatalan tetap berurutan: pembayaran, invoice, lalu penerimaan (butir 52).
 
 Di luar P2c: retur, nota kredit, uang muka vendor, transfer antar outlet, Disbursement (P3).
+
+## HPP per Outlet di Layar BoM dan Menu (2 Januari 2027)
+
+Hanya tampilan; HPP penjualan dan Settlement tidak berubah.
+
+- HPP-1. Daftar BoM, editor BoM, dan daftar Menu mengikuti pilihan outlet di header. Semua Outlet berarti semua outlet aktif yang boleh diakses. Pengguna dengan satu outlet selalu melihat outlet itu.
+- HPP-2. Satu outlet: harga bahan sama dengan Settlement. Semua Outlet: total nilai stok dibagi total qty, tanpa outlet yang stoknya nol atau minus. Stok habis di semua outlet: rata-rata harga terakhir tiap outlet yang pernah membeli. Belum pernah dibeli: harga awal. Rentang HPP antar outlet tampil di bawah angka.
+- HPP-3. Penanda bila ada bahan masih harga awal atau langsung dibebankan (Rp0), dengan nama bahannya saat ditekan.
+- HPP-4. Editor BoM: tiap baris bahan menampilkan harga yang dipakai, sumbernya, dan harga awal sebagai pembanding.
+- HPP-5. Label "per hari ini", rincian bahan dan biaya tidak langsung, dan food cost di daftar Menu (harga outlet terpilih, atau harga dasar bila Semua Outlet). Disembunyikan untuk pelanggan POS saja.
