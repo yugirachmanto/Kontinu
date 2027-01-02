@@ -3,7 +3,7 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { useActionState, useMemo, useState } from 'react'
 import { Select } from '@/components/select'
-import { directCost, formatQty, menuKinds, parseQty, withIndirect, type BomLine, type MenuKind } from '@/lib/bom'
+import { directCost, formatQty, formatUnitPrice, menuKinds, parseQty, withIndirect, type BomLine, type MenuKind } from '@/lib/bom'
 import { idle } from '@/lib/form'
 import { formatRupiah } from '@/lib/menu'
 import { saveBomDraft } from './actions'
@@ -13,8 +13,12 @@ export interface EditorItem {
   code: string
   name: string
   unit: string
-  /** Harga per satuan stok hari ini; null bila belum ada harga awal. 0 untuk item yang langsung dibebankan. */
+  /** Harga per satuan stok hari ini; null bila belum ada harga. 0 untuk item yang langsung dibebankan. */
   price: number | null
+  /** Dari rata-rata pembelian outlet, atau masih harga awal. */
+  source: 'average' | 'initial' | null
+  /** Harga awal hari ini, sebagai pembanding. */
+  initial: number | null
   /** Kategorinya langsung dibebankan saat dibeli: di BoM bernilai 0, takarannya untuk dokumentasi. */
   expensed: boolean
 }
@@ -57,6 +61,8 @@ interface Props {
   items: EditorItem[]
   menus: EditorMenu[]
   bps: number
+  /** Outlet yang angkanya ditampilkan, misalnya "Semua Outlet"; null bila tidak boleh melihat harga. */
+  scope: string | null
   canEdit: boolean
 }
 
@@ -112,6 +118,14 @@ export function BomEditor(props: Props) {
   const plainItems = items.map(i => ({ value: i.id, label: `${i.code} ${i.name}`, hint: i.unit }))
   const expensedRef = (ref: string) => ref.startsWith('item:') && itemOf.get(ref.slice(5))?.expensed === true
   const hasExpensed = rows.some(r => r.action === 'add' && expensedRef(r.ref))
+  const priceNote = (ref: string) => {
+    const item = ref.startsWith('item:') ? itemOf.get(ref.slice(5)) : undefined
+    if (!props.scope || !item || item.expensed) return null
+    if (item.price === null) return 'Belum ada harga.'
+    const per = (n: number) => `${formatUnitPrice(n)}/${item.unit}`
+    if (item.source !== 'average') return `${per(item.price)}, harga awal.`
+    return `${per(item.price)}, rata-rata pembelian.${item.initial === null ? '' : ` Harga awal ${per(item.initial)}.`}`
+  }
   const unitOf = (ref: string) => (ref.startsWith('item:') ? itemOf.get(ref.slice(5))?.unit : ref.startsWith('menu:') ? 'porsi' : '')
 
   return (
@@ -223,6 +237,7 @@ export function BomEditor(props: Props) {
                   />
                 </label>
                 <RemoveButton onClick={() => remove(r.key)} disabled={!canEdit} />
+                {priceNote(r.ref) && <p className="small text-ink-muted sm:col-span-3">{priceNote(r.ref)}</p>}
                 {expensedRef(r.ref) && (
                   <p className="small flex flex-wrap items-center gap-2 text-ink-muted sm:col-span-3">
                     <span className="tag tag-warn">Langsung Dibebankan</span>
@@ -249,18 +264,18 @@ export function BomEditor(props: Props) {
         )}
       </fieldset>
 
-      {!modifier && (
+      {!modifier && props.scope && (
         <section className="space-y-3">
           <div>
             <h3 className="heading">Perkiraan Biaya</h3>
             <p className="small text-ink-muted">
-              Perkiraan dari harga awal bahan, belum termasuk pilihan tambahan. HPP penjualan memakai harga rata-rata outlet.
+              Per hari ini, {props.scope}, belum termasuk pilihan tambahan. Bahan yang belum pernah dibeli memakai harga awal.
               {hasExpensed && ' Bahan yang langsung dibebankan dihitung Rp0.'}
             </p>
           </div>
           {cost === null ? (
             <p className="small rounded-md border border-dashed border-line px-3 py-3 text-ink-muted">
-              Belum bisa dihitung: ada bahan tanpa harga awal atau menu komponen tanpa BoM.
+              Belum bisa dihitung: ada bahan tanpa harga atau menu komponen tanpa BoM.
             </p>
           ) : (
             <dl className="grid grid-cols-[1fr_auto] gap-y-2 rounded-md border border-line px-3 py-2">

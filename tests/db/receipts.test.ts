@@ -355,6 +355,14 @@ describe('batal GR yang menghabiskan stok', () => {
     expect(await card('madu')).toBeNull()
   })
 
+  it('batal sesudah batal lain tidak menghidupkan rata-rata lama', async () => {
+    const again = await received([paid('madu', 1, 10000)], order)
+    await cancel(again)
+    expect(await balance('madu')).toBe(0)
+    expect(await price('madu')).toBeNull()
+    expect(await card('madu')).toBeNull()
+  })
+
   it('kembali ke rata-rata sebelum GR itu', async () => {
     await received([paid('cuka', 1, 15000)], order)
     await move('cuka', -1000)

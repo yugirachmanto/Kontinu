@@ -53,7 +53,7 @@ export const costTreatments: { value: CostTreatment; label: string; hint: string
   {
     value: 'inventory',
     label: 'Persediaan',
-    hint: 'Dicatat sebagai stok. Biayanya masuk HPP lewat BoM: takaran x harga awal.',
+    hint: 'Dicatat sebagai stok. Biayanya masuk HPP lewat BoM: takaran x harga rata-rata bahan di outlet.',
   },
   {
     value: 'expense',
@@ -75,6 +75,35 @@ export function businessToday(outlets: readonly { timezone: string; day_cutoff_m
 
 /** HPP = biaya bahan langsung + biaya tidak langsung (basis poin), dibulatkan ke rupiah. */
 export const withIndirect = (direct: number, bps: number) => Math.round((direct * (10_000 + bps)) / 10_000)
+
+/** Hasil `bom_costs` untuk satu menu: biaya bahan di outlet yang dipilih. */
+export interface MenuCost {
+  id: string
+  direct: number | null
+  reason: CostGapReason | null
+  /** Biaya bahan termurah dan termahal antar outlet; kosong bila hanya satu outlet. */
+  min: number | null
+  max: number | null
+  /** Id item yang masih memakai harga awal, dan yang langsung dibebankan (Rp0). */
+  initial: string[]
+  expensed: string[]
+}
+
+export interface ItemCost {
+  price: number | null
+  source: 'average' | 'initial' | null
+  initial: number | null
+}
+
+export interface BomCosts {
+  menus: MenuCost[]
+  names: Record<string, string>
+  items: Record<string, ItemCost> | null
+}
+
+/** Food cost: HPP dibagi harga jual, dalam persen satu angka di belakang koma; kosong tanpa harga jual. */
+export const foodCost = (hpp: number, price: number | null | undefined): string | null =>
+  price ? `${String(Math.round((hpp * 1000) / price) / 10).replace('.', ',')}%` : null
 
 /** 1000 → "10%", 1250 → "12,5%". */
 export const formatPercent = (bps: number) => `${String(bps / 100).replace('.', ',')}%`

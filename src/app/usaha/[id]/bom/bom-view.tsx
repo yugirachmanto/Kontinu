@@ -2,11 +2,13 @@ import { Pencil } from 'lucide-react'
 import Link from 'next/link'
 import { ActionForm } from '@/components/action-form'
 import { Drawer } from '@/components/overlay'
+import { CostCell } from '@/components/cost-cell'
 import { PageTitle } from '@/components/page-title'
 import { Tabs } from '@/components/tabs'
-import { businessToday, formatPercent, formatQty, menuKindLabel, withIndirect, type BomOverview, type MenuKind } from '@/lib/bom'
+import { businessToday, formatPercent, formatQty, menuKindLabel, type BomOverview, type MenuKind } from '@/lib/bom'
 import { formatRupiah } from '@/lib/menu'
 import { formatBusinessDate } from '@/lib/shifts'
+import { loadCosts, type Costs } from '@/lib/supabase/costs'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { requireUser } from '@/lib/supabase/server'
 import { approveBom, discardBomDraft, setIndirectCost } from './actions'
@@ -66,7 +68,9 @@ export async function BomView({ business, mode, open }: { business: string; mode
   const editingMenu = mode === 'menu' ? data.menus.find(m => m.id === open) : undefined
   const editingModifier = mode === 'pilihan' ? data.modifiers.find(m => m.id === open) : undefined
   const editing = editingMenu ?? editingModifier
-  const detail = editing ? await loadDetail(supabase, business, mode === 'menu' ? 'menu_item_id' : 'modifier_id', editing.id, today) : null
+  // HPP mengikuti pilihan outlet di header.
+  const costs = showCost ? await loadCosts(supabase, business, editing !== undefined) : null
+  const detail = editing ? await loadDetail(supabase, business, mode === 'menu' ? 'menu_item_id' : 'modifier_id', editing.id, today, costs) : null
 
   const status = (m: { version: number | null; valid_from: string | null; draft_id: string | null; next_valid_from?: string | null }) => (
     <span className="flex flex-wrap gap-1">
@@ -90,7 +94,7 @@ export async function BomView({ business, mode, open }: { business: string; mode
   return (
     <div className="space-y-6">
       <PageTitle title="BoM">
-        Resep bahan per menu (Bill of Materials). HPP penjualan dihitung saat Settlement: takaran x harga rata-rata bahan di outlet itu (harga awal bila belum ada pembelian), ditambah biaya tidak langsung. Angka di halaman ini perkiraan dari harga awal.
+        Resep bahan per menu (Bill of Materials). HPP penjualan dihitung saat Settlement: takaran x harga rata-rata bahan di outlet itu (harga awal bila belum ada pembelian), ditambah biaya tidak langsung.
       </PageTitle>
       <Tabs
         label="Bagian BoM"
@@ -99,6 +103,12 @@ export async function BomView({ business, mode, open }: { business: string; mode
           { href: `${base}/pilihan`, label: 'Pilihan Tambahan' },
         ]}
       />
+
+      {costs && (
+        <p className="small text-ink-muted">
+          HPP per hari ini, {costs.label}. Pilih outlet di bagian atas.
+        </p>
+      )}
 
       {!canEdit && (
         <p className="small rounded-md border border-line bg-surface-200 px-4 py-3 text-ink-muted">
@@ -130,7 +140,7 @@ export async function BomView({ business, mode, open }: { business: string; mode
                 <th scope="col">Status</th>
                 {showCost && (
                   <th scope="col" className="text-right max-sm:hidden">
-                    HPP Hari Ini
+                    HPP per Hari Ini
                   </th>
                 )}
                 <th scope="col" className="w-px">
@@ -151,17 +161,17 @@ export async function BomView({ business, mode, open }: { business: string; mode
                   <td className="max-sm:hidden">{m.kind ? menuKindLabel(m.kind) : '—'}</td>
                   <td>
                     {status(m)}
-                    {showCost && m.cost?.direct != null && (
-                      <span className="small block font-mono text-ink-muted sm:hidden">
-                        HPP {formatRupiah(withIndirect(Number(m.cost.direct), data.indirect_cost_bps))}
-                      </span>
+                    {costs?.menu.get(m.id)?.direct != null && (
+                      <div className="small text-ink-muted sm:hidden">
+                        <CostCell prefix="HPP" cost={costs.menu.get(m.id)!} bps={data.indirect_cost_bps} names={costs.names} />
+                      </div>
                     )}
                   </td>
                   {showCost && (
                     <td className="text-right font-mono max-sm:hidden">
-                      {m.cost?.direct != null ? (
-                        formatRupiah(withIndirect(Number(m.cost.direct), data.indirect_cost_bps))
-                      ) : m.version !== null ? (
+                      {costs?.menu.get(m.id)?.direct != null ? (
+                        <CostCell cost={costs.menu.get(m.id)!} bps={data.indirect_cost_bps} names={costs.names} />
+                      ) : costs?.menu.get(m.id)?.reason === 'no_price' ? (
                         <span className="tag tag-warn font-sans">Harga Belum Lengkap</span>
                       ) : (
                         '—'
@@ -284,8 +294,9 @@ export async function BomView({ business, mode, open }: { business: string; mode
               items={detail.items}
               menus={data.menus
                 .filter(m => m.id !== editing.id && m.kind !== 'bundle')
-                .map(m => ({ id: m.id, name: m.name, cost: m.cost?.direct == null ? null : Number(m.cost.direct) }))}
+                .map(m => ({ id: m.id, name: m.name, cost: costs?.menu.get(m.id)?.direct ?? null }))}
               bps={data.indirect_cost_bps}
+              scope={costs?.label ?? null}
               canEdit={canEdit}
             />
 
@@ -356,8 +367,15 @@ export async function BomView({ business, mode, open }: { business: string; mode
 }
 
 /** Versi, baris, dan item untuk editor satu menu atau pilihan tambahan. */
-async function loadDetail(supabase: Client, business: string, column: 'menu_item_id' | 'modifier_id', target: string, today: string) {
-  const [boms, items, uoms, prices, categories] = await Promise.all([
+async function loadDetail(
+  supabase: Client,
+  business: string,
+  column: 'menu_item_id' | 'modifier_id',
+  target: string,
+  today: string,
+  costs: Costs | null,
+) {
+  const [boms, items, uoms, categories] = await Promise.all([
     supabase
       .from('boms')
       .select('id, kind, version, status, valid_from, note, approved_at')
@@ -365,12 +383,6 @@ async function loadDetail(supabase: Client, business: string, column: 'menu_item
       .order('version', { ascending: false }),
     supabase.from('items').select('id, code, name, stock_uom_id, category_id, active').eq('business_id', business).order('code'),
     supabase.from('uoms').select('id, name').eq('business_id', business),
-    supabase
-      .from('item_prices')
-      .select('item_id, valid_from, unit_price')
-      .eq('business_id', business)
-      .lte('valid_from', today)
-      .order('valid_from', { ascending: false }),
     supabase.from('item_categories').select('id').eq('business_id', business).eq('cost_treatment', 'expense'),
   ])
   const versions = (boms.data ?? []) as BomRow[]
@@ -402,8 +414,6 @@ async function loadDetail(supabase: Client, business: string, column: 'menu_item
   const editLines = source ? lines.filter(l => l.bom_id === source.id).map(toLine) : []
 
   const uomName = new Map((uoms.data ?? []).map(u => [u.id as string, u.name as string]))
-  const priceOf = new Map<string, number>()
-  for (const p of prices.data ?? []) if (!priceOf.has(p.item_id as string)) priceOf.set(p.item_id as string, Number(p.unit_price))
   const expensed = new Set((categories.data ?? []).map(c => c.id as string))
   const used = new Set(editLines.flatMap(l => [l.item_id, l.from_item_id]).filter(Boolean))
   const editorItems: EditorItem[] = (items.data ?? [])
@@ -414,7 +424,9 @@ async function loadDetail(supabase: Client, business: string, column: 'menu_item
       name: i.name as string,
       unit: uomName.get(i.stock_uom_id as string) ?? '',
       // Langsung dibebankan: biaya di BoM 0, sama seperti di Settlement.
-      price: expensed.has(i.category_id as string) ? 0 : (priceOf.get(i.id as string) ?? null),
+      price: expensed.has(i.category_id as string) ? 0 : (costs?.items?.[i.id as string]?.price ?? null),
+      source: costs?.items?.[i.id as string]?.source ?? null,
+      initial: costs?.items?.[i.id as string]?.initial ?? null,
       expensed: expensed.has(i.category_id as string),
     }))
   const itemName = new Map(editorItems.map(i => [i.id, i]))
