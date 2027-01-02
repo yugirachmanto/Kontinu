@@ -1,6 +1,8 @@
 import { ChevronRight, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { PageTitle } from '@/components/page-title'
+import { PastDateIcon } from '@/components/past-date-icon'
+import { businessDateAt } from '@/lib/outbox'
 import { formatDay, requestStatusLabel, type RequestStatus } from '@/lib/purchasing'
 import { requireInventory } from '@/lib/supabase/inventory'
 import { chosenOutlet } from '@/lib/supabase/outlet'
@@ -21,11 +23,17 @@ export default async function RequestsPage({ params }: { params: Promise<{ id: s
   if (chosen) query = query.eq('outlet_id', chosen)
   const [requests, outlets, can] = await Promise.all([
     query,
-    supabase.from('outlets').select('id, name').eq('business_id', id),
+    supabase.from('outlets').select('id, name, timezone, day_cutoff_minutes').eq('business_id', id),
     supabase.rpc('can_i', { target_business: id, target_permission: 'create_request' }),
   ])
   if (requests.error || outlets.error) throw new Error('Data tidak bisa dimuat')
   const outletName = new Map(outlets.data.map(o => [o.id, o.name]))
+  const outletById = new Map(outlets.data.map(o => [o.id, o]))
+  // Tanggal mundur: tanggal dibutuhkan lebih awal daripada hari permintaan dibuat.
+  const past = (r: { outlet_id: string; need_date: string | null; created_at: string }) => {
+    const o = outletById.get(r.outlet_id)
+    return r.need_date !== null && r.need_date < businessDateAt(new Date(r.created_at), o?.timezone ?? 'Asia/Jakarta', o?.day_cutoff_minutes ?? 0)
+  }
   const base = `/usaha/${id}/pembelian/permintaan`
 
   return (
@@ -53,6 +61,12 @@ export default async function RequestsPage({ params }: { params: Promise<{ id: s
                   <span className="small text-ink-muted">
                     {outletName.get(r.outlet_id)}
                     {r.need_date && ` · dibutuhkan ${formatDay(r.need_date)}`}
+                    {past(r) && (
+                      <>
+                        {' '}
+                        <PastDateIcon label="Tanggal sudah lewat saat diminta" focusable={false} />
+                      </>
+                    )}
                   </span>
                 </span>
                 <span className={`tag ${r.status === 'submitted' ? 'tag-warn' : r.status === 'approved' ? 'tag-ok' : ''}`}>
