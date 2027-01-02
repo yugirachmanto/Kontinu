@@ -20,6 +20,10 @@ export const voidReasonName: Record<VoidReason, string> = {
   other: 'Lainnya',
 }
 
+/** Jawaban awal "Sudah Dibuat?" menurut alasan; null = kasir harus memilih. */
+export const madeDefault = (reason: VoidReason | null): boolean | null =>
+  reason === 'complaint' ? true : reason === 'wrong_input' ? false : null
+
 export interface VoidDiscount {
   mode: DiscountMode
   value: number

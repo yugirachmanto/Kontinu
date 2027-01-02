@@ -4,9 +4,11 @@ import { Minus, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ActionForm } from '@/components/action-form'
 import { CancelLink } from '@/components/overlay'
+import { VoidMade } from '@/components/void-made'
 import { formatRupiah } from '@/lib/menu'
 import { newId } from '@/lib/id'
 import {
+  madeDefault,
   refundOptions,
   refundWith,
   remaining,
@@ -40,6 +42,8 @@ export function VoidForm({
   const [all, setAll] = useState(true)
   const [picked, setPicked] = useState<Record<string, number>>({})
   const [reason, setReason] = useState<VoidReason | null>(null)
+  const [madeChoice, setMadeChoice] = useState<boolean | null>(null)
+  const made = madeChoice ?? madeDefault(reason)
   const [note, setNote] = useState('')
   const [methodId, setMethodId] = useState<string | null>(null)
   // Satu id per formulir: kiriman ulang tidak mencatat void dua kali.
@@ -59,12 +63,13 @@ export function VoidForm({
   const refund = plan && method ? refundWith(src, plan.due, method) : null
 
   const request =
-    plan && reason
+    plan && reason && made !== null
       ? JSON.stringify({
           id,
           ...src.ref,
           lines: src.lines.filter(l => take[l.key]).map(l => ({ ...l.ref, qty: take[l.key] })),
           reason,
+          made,
           note: note.trim() || null,
           refunds: refund?.refunds ?? [],
           expected_refund: plan.due,
@@ -134,12 +139,17 @@ export function VoidForm({
         <legend className="mb-2">Alasan</legend>
         <div className="grid grid-cols-2 gap-2">
           {voidReasons.map(r => (
-            <button key={r} type="button" aria-pressed={reason === r} className={`btn ${reason === r ? 'btn-primary' : ''}`} onClick={() => setReason(r)}>
+            <button key={r} type="button" aria-pressed={reason === r} className={`btn ${reason === r ? 'btn-primary' : ''}`} onClick={() => {
+              setReason(r)
+              setMadeChoice(null)
+            }}>
               {voidReasonName[r]}
             </button>
           ))}
         </div>
       </fieldset>
+
+      <VoidMade value={made} onChange={setMadeChoice} />
 
       <label className="block">
         Catatan{reason === 'other' ? '' : ' (Opsional)'}
@@ -195,7 +205,7 @@ export function VoidForm({
           )}
         </section>
       )}
-      {!reason && <p className="small text-ink-muted">Pilih alasan untuk melanjutkan.</p>}
+      {(!reason || made === null) && <p className="small text-ink-muted">Pilih alasan dan jawab Sudah Dibuat untuk melanjutkan.</p>}
     </ActionForm>
   )
 }
